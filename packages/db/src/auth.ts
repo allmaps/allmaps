@@ -14,6 +14,7 @@ import {
 import { getOAuthProxyConfiguration } from './oauth-proxy.js'
 
 export { getOAuthProxyConfiguration } from './oauth-proxy.js'
+import { defaultRoles, userAc } from 'better-auth/plugins/admin/access'
 
 import type { Db } from './db.js'
 import * as authSchema from './schema/auth.js'
@@ -116,7 +117,10 @@ export function createAuth(env: AuthSettings, db: Db) {
     plugins: [
       anonymous(),
       openAPI(),
-      admin(),
+      admin({
+        roles: { ...defaultRoles, collaborator: userAc },
+        adminRoles: ['admin']
+      }),
       organization({
         allowUserToCreateOrganization: false,
         schema: {

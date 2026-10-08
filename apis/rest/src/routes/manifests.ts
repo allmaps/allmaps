@@ -5,7 +5,7 @@ import type { Db } from '@allmaps/db'
 import type { RestEnv } from '@allmaps/env/rest'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
-import { adminDetail } from '../openapi.js'
+import { iiifImportDetail } from '../openapi.js'
 import {
   queryManifests,
   queryManifestCoverage,
@@ -243,12 +243,12 @@ export function createManifestsRoutes(
         return createManifestsFromBody(db, body)
       },
       {
-        admin: true,
+        importIiif: true,
         body: createManifestBodySchema,
         detail: {
           summary: 'Create a IIIF Manifest from a IIIF URL',
           tags: ['Manifests'],
-          ...adminDetail
+          ...iiifImportDetail
         }
       }
     )
