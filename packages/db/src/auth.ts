@@ -14,7 +14,11 @@ import {
 import { getOAuthProxyConfiguration } from './oauth-proxy.js'
 
 export { getOAuthProxyConfiguration } from './oauth-proxy.js'
-import { defaultRoles, userAc } from 'better-auth/plugins/admin/access'
+import { adminAc, defaultAc, userAc } from 'better-auth/plugins/admin/access'
+import {
+  adminAc as organizationOwnerAc,
+  memberAc
+} from 'better-auth/plugins/organization/access'
 
 import type { Db } from './db.js'
 import * as authSchema from './schema/auth.js'
@@ -38,6 +42,20 @@ export function createAuth(env: AuthSettings, db: Db) {
     baseURL,
     secret: env.BETTER_AUTH_SECRET,
     basePath: '/auth',
+    // Organization writes use the REST API's shared authorization and validation.
+    disabledPaths: [
+      '/admin/set-role',
+      '/organization/create',
+      '/organization/update',
+      '/organization/delete',
+      '/organization/update-member-role',
+      '/organization/remove-member',
+      '/organization/leave',
+      '/organization/invite-member',
+      '/organization/cancel-invitation',
+      '/organization/accept-invitation',
+      '/organization/reject-invitation'
+    ],
     database: drizzleAdapter(db, {
       provider: 'pg',
       schema: authSchema,
@@ -118,11 +136,25 @@ export function createAuth(env: AuthSettings, db: Db) {
       anonymous(),
       openAPI(),
       admin({
-        roles: { ...defaultRoles, collaborator: userAc },
+        roles: {
+          user: userAc,
+          collaborator: userAc,
+          // Role writes use the REST policy; account deletion requires database cleanup.
+          admin: defaultAc.newRole({
+            ...adminAc.statements,
+            user: adminAc.statements.user.filter(
+              (action) => action !== 'set-role' && action !== 'delete'
+            )
+          })
+        },
         adminRoles: ['admin']
       }),
       organization({
         allowUserToCreateOrganization: false,
+        disableOrganizationDeletion: true,
+        creatorRole: 'owner',
+        // Owners manage their organization; only Allmaps admins can delete it.
+        roles: { owner: organizationOwnerAc, member: memberAc },
         schema: {
           organization: {
             additionalFields: {
@@ -134,7 +166,7 @@ export function createAuth(env: AuthSettings, db: Db) {
               plan: {
                 type: 'string',
                 required: false,
-                input: true
+                input: false
               },
               displayCollections: {
                 type: 'boolean',
