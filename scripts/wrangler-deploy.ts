@@ -89,8 +89,10 @@ const varArgs: string[] = []
 for (const [key, value] of Object.entries(mergedEnv).sort(([a], [b]) =>
   a.localeCompare(b)
 )) {
+  // Provision this server-only credential with Wrangler secrets, never --var.
   if (
     value === '' ||
+    key === 'LIVE_IMPORT_SECRET' ||
     (usesHyperdrive &&
       (key === 'DATABASE_URL' || key.startsWith('CLOUDFLARE_HYPERDRIVE_')))
   ) {
