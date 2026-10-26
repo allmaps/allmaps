@@ -13,7 +13,9 @@ import {
   queryUserWithOrganizationsById,
   queryUsers,
   queryListWithItems,
-  addItemToList
+  addItemToList,
+  createUserList,
+  deleteUserList
 } from '@allmaps/api-shared/db'
 
 import { createImagesRoutes } from '../src/routes/images.js'
@@ -68,13 +70,13 @@ vi.mock('@allmaps/api-shared/db', () => ({
   queryUserByEmail: vi.fn(),
   queryUsers: vi.fn(),
   queryUserLists: vi.fn(),
-  createUserList: vi.fn(),
+  createUserList: vi.fn(async () => ({ id: 'list-id' })),
   queryListWithItems: vi.fn(async () => undefined),
   updateUserListName: vi.fn(),
   addItemToList: vi.fn(),
   addItemToListByUrl: vi.fn(),
   deleteListItem: vi.fn(),
-  deleteUserList: vi.fn()
+  deleteUserList: vi.fn(async () => ({ success: true }))
 }))
 
 beforeEach(() => vi.clearAllMocks())
@@ -82,11 +84,13 @@ beforeEach(() => vi.clearAllMocks())
 function setup(
   role: string | null,
   plan: string | null = null,
-  memberRole = 'member'
+  memberRole = 'member',
+  currentRole: string | null = role
 ) {
   const db = createMembershipDb(plan, memberRole)
   const { betterAuth, getSession } = createTestAuth(
-    role === null ? null : sessionForRole(role)
+    role === null ? null : sessionForRole(role),
+    currentRole === null ? null : sessionForRole(currentRole)
   )
   const app = new Elysia()
     .decorate('db', db)
@@ -301,4 +305,41 @@ test('collaborator list writes remain restricted to their own user ID', async ()
     'someone-elses-list'
   )
   expect(addItemToList).not.toHaveBeenCalled()
+})
+
+describe.each([
+  ['create', '/lists', { name: 'New list' }, 'POST', createUserList],
+  ['delete', '/lists/list-id', undefined, 'DELETE', deleteUserList]
+] as const)('list %s permissions', (_action, path, body, method, query) => {
+  test.each([
+    [null, 401],
+    ['user', 403],
+    ['collaborator', 200],
+    ['admin', 200]
+  ] as const)('%s receives %i', async (role, status) => {
+    const { app, db, getSession } = setup(role)
+    const response = await app.handle(request(path, body, method))
+
+    expect(response.status).toBe(status)
+    if (status === 200) {
+      expect(query).toHaveBeenCalledWith(
+        db,
+        'user-id',
+        method === 'POST' ? 'New list' : 'list-id'
+      )
+      expect(getSession).toHaveBeenCalledWith(
+        expect.objectContaining({ query: { disableCookieCache: true } })
+      )
+    } else {
+      expect(query).not.toHaveBeenCalled()
+    }
+  })
+
+  test('a revoked collaborator cannot use a cached role', async () => {
+    const { app } = setup('collaborator', null, 'member', 'user')
+    const response = await app.handle(request(path, body, method))
+
+    expect(response.status).toBe(403)
+    expect(query).not.toHaveBeenCalled()
+  })
 })
