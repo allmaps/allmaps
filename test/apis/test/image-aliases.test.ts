@@ -306,24 +306,47 @@ it('resolves missing metadata in REST before Live saves or updates the map', asy
 
 it('resolves alternate services, preserves pixel coordinates and moves the edited image with its history', async () => {
   const api = context.env.PUBLIC_REST_BASE_URL
+  const editorOrigin = 'https://editor.allmaps.org'
   const publisherFetch = globalThis.fetch
   const requests: Request[] = []
+  const handleEditorRequest = async (request: Request) => {
+    request.headers.set('Origin', editorOrigin)
+    const response = await context.rest.handle(request)
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(
+      editorOrigin
+    )
+    expect(response.headers.get('Access-Control-Allow-Credentials')).toBeNull()
+    return response
+  }
   const apiFetch = vi
     .spyOn(globalThis, 'fetch')
     .mockImplementation((url, init) => {
       if (url === `${api}/manifests/${hash(manifestUri)}`) {
         const request = new Request(url, init)
         requests.push(request.clone())
-        return context.rest.handle(request)
+        return handleEditorRequest(request)
       }
       if (String(url).startsWith(api + '/images/'))
-        return context.rest.handle(new Request(url, init))
+        return handleEditorRequest(new Request(url, init))
       return publisherFetch(url, init)
     })
   const source = Manifest.parse(responses.get(manifestUri), {
     keepSource: true
   })
   try {
+    const preflight = await handleEditorRequest(
+      new Request(`${api}/manifests/${hash(manifestUri)}`, {
+        method: 'OPTIONS',
+        headers: {
+          'Access-Control-Request-Method': 'PUT',
+          'Access-Control-Request-Headers': 'content-type'
+        }
+      })
+    )
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get('Access-Control-Allow-Methods')).toContain(
+      'PUT'
+    )
     const initial = await fetchManifestRecord(api, source)
     expect(initial.canvases[0].images[0].uri).toBe(encoded)
     const selected = await resolveEditorImage(api, encoded)
@@ -338,6 +361,14 @@ it('resolves alternate services, preserves pixel coordinates and moves the edite
       url: manifestUri,
       checksum: stored?.checksum
     })
+    const deniedImport = await context.rest.handle(
+      new Request(`${api}/manifests`, {
+        method: 'POST',
+        headers: { Origin: editorOrigin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: manifestUri })
+      })
+    )
+    expect(deniedImport.status).toBe(403)
   } finally {
     apiFetch.mockRestore()
   }

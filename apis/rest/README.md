@@ -159,6 +159,10 @@ organization with a Contributor, Supporter, or Innovator plan, and only from its
 configured domains. Owners without a plan and regular organization members cannot
 import. Owners cannot change domains or plans to expand their import rights.
 
+Editor uses `PUT /images/:imageId` and `PUT /manifests/:manifestId` to open
+individual sources and resolve their metadata. These requests can run without
+an account, including from a different origin when sent without credentials.
+
 Georeference-data imports through `POST /maps` and `PATCH /maps/:mapId` require an
 Admin. This is separate from normal collaborative georeferencing in the Editor.
 REST forwards these imports using the server-only `LIVE_IMPORT_SECRET`; Live

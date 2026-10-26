@@ -30,6 +30,18 @@ import { projections } from './routes/projections.js'
 
 import packageJson from '../package.json' with { type: 'json' }
 
+function isEditorRegistration(request: Request) {
+  // Editor registers one source as it opens, without using a session.
+  return (
+    request.method === 'PUT' &&
+    !request.headers.has('cookie') &&
+    !request.headers.has('authorization') &&
+    /^\/(images|manifests)\/[0-9a-f]{16}\/?$/.test(
+      new URL(request.url).pathname
+    )
+  )
+}
+
 const openApiTags = [
   { name: 'API' },
   { name: 'Maps' },
@@ -85,7 +97,8 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
         !['GET', 'HEAD', 'OPTIONS'].includes(request.method) &&
         ((origin !== null && !trusted) ||
           (origin === null &&
-            request.headers.get('sec-fetch-site') === 'cross-site'))
+            request.headers.get('sec-fetch-site') === 'cross-site')) &&
+        !isEditorRegistration(request)
       ) {
         return status(403, { error: 'Untrusted origin' })
       }

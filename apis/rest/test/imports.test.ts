@@ -2,6 +2,8 @@ import { Elysia } from 'elysia'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
+  createImage,
+  createManifest,
   createImageFromUrl,
   createManifestFromUrl,
   queryImages,
@@ -37,8 +39,8 @@ vi.mock('@allmaps/api-shared/db', () => ({
     id: 'manifest-id',
     uri: url
   })),
-  createImage: vi.fn(),
-  createManifest: vi.fn(),
+  createImage: vi.fn(async (_db, id, uri) => ({ id, uri })),
+  createManifest: vi.fn(async (_db, id, uri) => ({ id, uri })),
   queryImage: vi.fn(),
   queryImages: vi.fn(),
   queryRandomImagesByOrganizationIds: vi.fn(),
@@ -102,6 +104,33 @@ function setup(
     .use(createListsRoutes(betterAuth))
   return { app, db, getSession }
 }
+
+describe.each([
+  ['images', createImage],
+  ['manifests', createManifest]
+] as const)('Editor registration for %s', (resource, create) => {
+  test.each([null, 'user'])('opens a resource as %s', async (role) => {
+    const { app, db, getSession } = setup(role)
+    const resourceId = '0123456789abcdef'
+    const url = 'https://iiif.example/resource'
+    const body =
+      resource === 'images'
+        ? { url, resolve: true }
+        : { url, checksum: 'checksum' }
+    const response = await app.handle(
+      request(`/${resource}/${resourceId}`, body, 'PUT')
+    )
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(create).toHaveBeenCalledExactlyOnceWith(
+      db,
+      resourceId,
+      url,
+      ...(resource === 'images' ? [true] : [])
+    )
+    expect(getSession).not.toHaveBeenCalled()
+  })
+})
 
 describe.each([
   ['images', createImageFromUrl],
