@@ -127,18 +127,25 @@ Account deletion through Better Auth is also disabled: its cascading membership
 deletes would bypass last-owner protection. Account deletion requires transferring
 any sole ownership and cleaning up related data in the database.
 
-| Request context                                     | Maximum results per request |
-| --------------------------------------------------- | --------------------------: |
-| Public                                              |                         200 |
-| User                                                |                         400 |
-| Collaborator                                        |                         600 |
-| Organization-plan member querying that organization |                         600 |
-| Admin                                               |                         600 |
+| Request context                                     | Maximum results per request | Planned maximum pages |
+| --------------------------------------------------- | --------------------------: | --------------------: |
+| Public                                              |                          50 |                     5 |
+| User                                                |                         100 |                    10 |
+| Collaborator                                        |                         500 |                   100 |
+| Organization-plan member querying that organization |                         500 |                   100 |
+| Admin                                               |                         500 |                   100 |
 
 Contributor, Supporter, and Innovator have identical import and query-limit
-permissions. Ownership does not independently raise query limits. Existing endpoint
-default limits are unchanged. Elevated limits and private account data are not
-cached publicly.
+permissions. Ownership does not independently raise query limits. Bounded collection
+queries default to 50 results for every role; higher limits must be requested
+explicitly. Elevated limits and private account data are not cached publicly.
+
+Page caps are configured but are not enforced yet: cursor pagination is the next
+implementation step. They apply per query traversal, not as a daily download quota.
+At the maximum page size, the planned caps allow 250 public results, 1,000 user
+results, and 50,000 results for each elevated tier per traversal. Random sampling
+endpoints remain unpaginated, and complete image/canvas/manifest annotation
+responses remain complete.
 
 ## Imports
 

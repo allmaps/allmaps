@@ -3,7 +3,8 @@ import { describe, expect, test } from 'vitest'
 
 import { createAuth } from '@allmaps/db/auth'
 import { createBetterAuthPlugin } from '@allmaps/api-shared/elysia'
-import { clampLimit, COLLABORATOR_MAX_LIMIT } from '@allmaps/api-shared'
+import { clampLimit, needsElevatedLimitRole } from '@allmaps/api-shared'
+import { MAX_PAGES } from '@allmaps/api-shared/tiers'
 import {
   getUserLimitRole,
   canImportIiif
@@ -17,12 +18,12 @@ import {
 
 describe('query limits', () => {
   test.each([
-    [null, 'public', 200],
-    ['user', 'user', 400],
-    ['collaborator', 'collaborator', 600],
-    ['admin', 'admin', 600],
-    ['owner', 'user', 400],
-    ['unrecognized', 'user', 400]
+    [null, 'public', 50],
+    ['user', 'user', 100],
+    ['collaborator', 'collaborator', 500],
+    ['admin', 'admin', 500],
+    ['owner', 'user', 100],
+    ['unrecognized', 'user', 100]
   ] as const)(
     '%s resolves to %s with a maximum of %i',
     (role, expected, maximum) => {
@@ -32,17 +33,34 @@ describe('query limits', () => {
     }
   )
 
-  test.each([1, 200, 400, 599, 600, 601, 1000])(
+  test.each([1, 50, 100, 499, 500, 501, 1000])(
     'clamps requested collaborator limit %i',
     (limit) => {
-      expect(clampLimit(limit, 'collaborator')).toBe(Math.min(limit, 600))
+      expect(clampLimit(limit, 'collaborator')).toBe(Math.min(limit, 500))
     }
   )
 
-  test('keeps the default and organization-plan maximum', () => {
-    expect(COLLABORATOR_MAX_LIMIT).toBe(600)
-    expect(clampLimit(undefined, 'collaborator')).toBe(50)
-    expect(clampLimit(1000, 'organizationPlanMember')).toBe(600)
+  test.each([
+    ['public', 50, 5],
+    ['user', 100, 10],
+    ['organizationPlanMember', 500, 100],
+    ['collaborator', 500, 100],
+    ['admin', 500, 100]
+  ] as const)('uses the agreed limits for %s', (role, maximum, pages) => {
+    expect(clampLimit(undefined, role)).toBe(50)
+    expect(clampLimit(maximum, role)).toBe(maximum)
+    expect(clampLimit(maximum + 1, role)).toBe(maximum)
+    expect(MAX_PAGES[role]).toBe(pages)
+  })
+
+  test.each([
+    [undefined, false],
+    [50, false],
+    [51, true],
+    [100, true],
+    [500, true]
+  ] as const)('checks the caller role for limit %s', (limit, expected) => {
+    expect(needsElevatedLimitRole(limit)).toBe(expected)
   })
 })
 

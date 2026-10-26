@@ -215,7 +215,7 @@ describe.each([
   })
 })
 
-test('an oversized collaborator request is capped at 600 results in a private response', async () => {
+test('an oversized collaborator request is capped at 500 results in a private response', async () => {
   const { queryImages: actualQueryImages } = await vi.importActual<
     typeof import('../../../packages/api-shared/src/queries/iiif.js')
   >('../../../packages/api-shared/src/queries/iiif.js')
@@ -243,10 +243,10 @@ test('an oversized collaborator request is capped at 600 results in a private re
   expect(response.status).toBe(200)
   expect(response.headers.get('Cache-Control')).toBe('private, no-store')
   const data = (await response.json()) as { id: string }[]
-  expect(data).toHaveLength(600)
-  expect(data.at(-1)?.id).toBe(`${env.PUBLIC_REST_BASE_URL}/images/image-599`)
+  expect(data).toHaveLength(500)
+  expect(data.at(-1)?.id).toBe(`${env.PUBLIC_REST_BASE_URL}/images/image-499`)
   expect(db.query.images.findMany).toHaveBeenCalledWith(
-    expect.objectContaining({ limit: 600 })
+    expect.objectContaining({ limit: 500 })
   )
   expect(queryImages).toHaveBeenCalledWith(
     env.PUBLIC_REST_BASE_URL,
@@ -259,14 +259,14 @@ test('an oversized collaborator request is capped at 600 results in a private re
 test('collaborators can see every organization with their higher limit', async () => {
   const { app } = setup('collaborator')
   const response = await app.handle(
-    new Request('http://localhost/organizations?limit=600')
+    new Request('http://localhost/organizations?limit=500')
   )
   expect(response.status).toBe(200)
   expect(response.headers.get('Cache-Control')).toBe('private, no-store')
   expect(listOrganizationsWithUsers).toHaveBeenCalledWith(
     expect.anything(),
     env.PUBLIC_REST_BASE_URL,
-    expect.objectContaining({ userRole: 'collaborator', limit: 600 })
+    expect.objectContaining({ userRole: 'collaborator', limit: 500 })
   )
   expect(queryOrganizationIdsByUserId).not.toHaveBeenCalled()
   expect(listOrganizationsWithUsersByOrganizationIds).not.toHaveBeenCalled()
