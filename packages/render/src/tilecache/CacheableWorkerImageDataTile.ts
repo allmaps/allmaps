@@ -3,7 +3,7 @@ import { proxy as comlinkProxy, type Remote as ComlinkRemote } from 'comlink'
 import { FetchableTile } from './FetchableTile.js'
 import { CacheableTile, CachedTile } from './CacheableTile.js'
 import { WarpedMapEvent, WarpedMapEventType } from '../shared/events.js'
-import { WorkerPool } from '../workers/PoolWorkers.js'
+import { WorkerPool } from '../workers/WorkerPool.js'
 
 import type { FetchFn } from '@allmaps/types'
 

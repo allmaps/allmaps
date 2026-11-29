@@ -1196,6 +1196,7 @@ export class WarpedMapList<W extends WarpedMap> extends EventTarget {
     }
     this.warpedMapsById = new Map()
     this.zIndices = new Map()
+    this.imagesById = new Map()
     this.geoMaskRTree?.clear()
     this.geoFullMaskRTree?.clear()
     this.geoAffineTransformedMaskRTree?.clear()
@@ -1204,6 +1205,7 @@ export class WarpedMapList<W extends WarpedMap> extends EventTarget {
     this.projectedGeoFullMaskRTree?.clear()
     this.projectedGeoAffineTransformedMaskRTree?.clear()
     this.projectedGeoAffineTransformedFullMaskRTree?.clear()
+
     this.dispatchEvent(new WarpedMapEvent(WarpedMapEventType.CLEARED))
   }
 

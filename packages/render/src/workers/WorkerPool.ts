@@ -1,4 +1,4 @@
-import { wrap as comlinkWrap } from 'comlink'
+import { wrap as comlinkWrap, releaseProxy } from 'comlink'
 
 import type { Remote } from 'comlink'
 
@@ -6,6 +6,7 @@ export class WorkerPool<T> {
   private workers: Worker[] = []
   private wrapped: Remote<T>[] = []
   #outstanding: number[] = []
+  #destroyed = false
 
   constructor(WorkerCtor: new () => Worker, size: number) {
     for (let i = 0; i < size; i++) {
@@ -17,6 +18,9 @@ export class WorkerPool<T> {
   }
 
   acquire(): { worker: Remote<T>; index: number } {
+    if (this.#destroyed) {
+      throw new Error('WorkerPool destroyed')
+    }
     let minIndex = 0
     for (let i = 1; i < this.#outstanding.length; i++) {
       if (this.#outstanding[i] < this.#outstanding[minIndex]) minIndex = i
@@ -26,10 +30,22 @@ export class WorkerPool<T> {
   }
 
   release(index: number) {
+    if (this.#destroyed) {
+      return
+    }
     this.#outstanding[index] = Math.max(0, this.#outstanding[index] - 1)
   }
 
   destroy() {
-    this.workers.forEach((w) => w.terminate())
+    if (this.#destroyed) {
+      return
+    }
+    this.#destroyed = true
+    // Closes comlink's message-port listeners
+    this.wrapped.forEach((remote) => remote[releaseProxy]())
+    this.workers.forEach((worker) => worker.terminate())
+    this.workers = []
+    this.wrapped = []
+    this.#outstanding = []
   }
 }

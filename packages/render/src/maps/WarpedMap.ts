@@ -1021,6 +1021,14 @@ export class WarpedMap extends EventTarget {
     }
   }
 
+  destroy() {
+    if (this.abortController) {
+      this.abortController.abort()
+    }
+    this.clearProjectedTransformerCaches()
+    this.resetForViewport()
+  }
+
   private updateResourceMaskProperties() {
     this.resourceFullMaskBbox = computeBbox(this.resourceFullMask)
     this.resourceFullMaskRectangle = bboxToRectangle(this.resourceFullMaskBbox)
@@ -1177,12 +1185,6 @@ export class WarpedMap extends EventTarget {
   protected clearProjectedTransformerCaches() {
     this.projectedTransformerCache = new Map()
     this.projectedTransformerDoubleCache = new Map()
-  }
-
-  destroy() {
-    if (this.abortController) {
-      this.abortController.abort()
-    }
   }
 }
 

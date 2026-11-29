@@ -250,7 +250,10 @@ export class TriangulatedWarpedMap extends WarpedMap {
       distortionMeasure &&
       !this.options.distortionMeasures.includes(distortionMeasure)
     ) {
-      this.options.distortionMeasures.push(distortionMeasure)
+      this.options.distortionMeasures = [
+        ...this.options.distortionMeasures,
+        distortionMeasure
+      ]
     }
     this.updateTriangulation()
   }
@@ -364,6 +367,11 @@ export class TriangulatedWarpedMap extends WarpedMap {
       this.projectedGeoPreviousTriangulationAppliedMask,
       t
     )
+  }
+
+  destroy() {
+    super.destroy()
+    this.clearResourceTriangulationCaches()
   }
 
   /**

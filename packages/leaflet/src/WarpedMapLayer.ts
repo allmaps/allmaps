@@ -488,28 +488,47 @@ export class WarpedMapLayer
    * @param mapOptions - Map options
    * @param batchOptions - Batch options
    * @returns Batch results of the maps that were added
+   * @throws {ResourceFetchError} If the annotation could not be fetched
    */
   async addGeoreferenceAnnotationByUrl(
     annotationUrl: string,
     mapOptions?: Partial<WebGL2WarpedMapOptions>,
     batchOptions?: Partial<BatchOptions>
   ): Promise<BatchMapResult[]> {
+    BaseWarpedMapLayer.assertRenderer(this.renderer)
+    const renderer = this.renderer
+
     const annotation = await fetchJson(annotationUrl)
+
+    // The layer was removed (or re-added) while fetching
+    if (this.renderer !== renderer) {
+      return []
+    }
 
     return this.addGeoreferenceAnnotation(annotation, mapOptions, batchOptions)
   }
+
   /**
    * Removes a Georeference Annotation by URL
    *
    * @param annotationUrl - URL of a Georeference Annotation
    * @param batchOptions - Batch options
    * @returns Batch results of the maps that were removed
+   * @throws {ResourceFetchError} If the annotation could not be fetched
    */
   async removeGeoreferenceAnnotationByUrl(
     annotationUrl: string,
     batchOptions?: Partial<BatchOptions>
   ): Promise<BatchMapResult[]> {
+    BaseWarpedMapLayer.assertRenderer(this.renderer)
+    const renderer = this.renderer
+
     const annotation = await fetchJson(annotationUrl)
+
+    if (this.renderer !== renderer) {
+      return []
+    }
+
     return this.removeGeoreferenceAnnotation(annotation, batchOptions)
   }
 

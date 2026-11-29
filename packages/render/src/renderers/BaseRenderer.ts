@@ -56,6 +56,8 @@ import type {
 export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
   DEFAULT_SPECIFIC_BASE_RENDER_OPTIONS: SpecificBaseRenderOptions<W>
 
+  destroyed = false
+
   warpedMapList: WarpedMapList<W>
   tileCache: TileCache<D>
   spritesTileCache: TileCache<D>
@@ -1326,7 +1328,13 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
   }
 
   clear() {
-    this.warpedMapList.clear()
+    for (const mapId of this.mapsInViewport) {
+      this.dispatchEvent(
+        new WarpedMapEvent(WarpedMapEventType.WARPEDMAPLEFT, {
+          mapIds: [mapId]
+        })
+      )
+    }
 
     this.previousVisibleMapsInList = new Set()
     this.visibleMapsInList = new Set()
@@ -1336,16 +1344,25 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
     this.mapsWithFetchableTilesForViewport = new Set()
     this.mapsWithRequestedTilesForViewport = new Set()
 
+    this.warpedMapList.clear()
     this.tileCache.clear()
+    this.spritesTileCache.clear()
   }
 
+  /**
+   * Destroys this renderer, its warped map list (also one passed in via
+   * options: ownership transfers) and its tile caches.
+   */
   destroy() {
-    this.removeEventListeners()
-    this.tileCache.destroy()
+    if (this.destroyed) {
+      return
+    }
+    this.destroyed = true
+
+    this.removeEventListeners() // first, so nothing reacts to the teardown
     this.warpedMapList.destroy()
+    this.spritesTileCache.destroy() // before tileCache: it feeds it
     this.tileCache.destroy()
-    this.spritesTileCache.destroy()
-    this.removeEventListeners()
   }
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
