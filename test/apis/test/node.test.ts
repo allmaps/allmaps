@@ -88,18 +88,54 @@ it('runs native TypeScript on Node, serves all APIs and owns a reusable IIIF fix
   }
 })
 
-it('returns a conflict for a direct Live import without saved image metadata', async () => {
+it('returns a conflict for an authenticated Live import without saved image metadata', async () => {
   const response = await fetch(
     configuration.environment.PUBLIC_LIVE_BASE_URL + '/maps',
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${configuration.environment.LIVE_IMPORT_SECRET}`
+      },
       body: JSON.stringify(fixtureMap)
     }
   )
   expect(response.status).toBe(409)
   expect(await response.json()).toMatchObject({
     error: expect.stringContaining('Resolve the image through the REST API')
+  })
+})
+
+it('imports and updates a map through REST with an admin session', async () => {
+  const login = await rest('/__dev/login/local-admin', { method: 'POST' })
+  expect(login.status).toBe(200)
+  const headers = {
+    Cookie: login.headers
+      .getSetCookie()
+      .map((cookie) => cookie.split(';')[0])
+      .join('; '),
+    'Content-Type': 'application/json'
+  }
+  const image = catalog.images.find(({ key }) => key === 'diependorst')!
+  const [map] = parseAnnotation(await (await fetch(image.annotationUri)).json())
+  const created = await rest('/maps', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(map)
+  })
+  expect(created.status).toBe(200)
+  const [saved] = await created.json()
+  expect(saved.imageId).toBe(image.id)
+  expect(saved.mapIds).toHaveLength(1)
+  const updated = await rest(`/maps/${saved.mapIds[0]}`, {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify({ ...map, gcps: map.gcps.slice(0, 3) })
+  })
+  expect(updated.status).toBe(200)
+  expect(await updated.json()).toMatchObject({
+    id: saved.mapIds[0],
+    gcps: map.gcps.slice(0, 3)
   })
 })
 

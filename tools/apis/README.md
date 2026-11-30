@@ -59,6 +59,10 @@ TypeScript rewrites Live's relative `.ts` imports to `.js` during the build.
 These standalone commands retain their configured PostgreSQL connection; use
 `pnpm dev:apis` for the shared PGlite database.
 
+To enable admin georeference imports in the local runner, set
+`LIVE_IMPORT_SECRET` in `.env.localhost.local`. REST and Live share that value.
+See the [Live API setup instructions](../../apis/live/README.md#configure-http-imports).
+
 ## Configure the environment
 
 PGlite works without database credentials. To configure missing local settings:
