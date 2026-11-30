@@ -7,6 +7,7 @@ export type RunnerConfiguration = {
   dataDir?: string
   environment: Record<string, string | undefined>
   seedOnly?: boolean
+  socketPort?: number
   fixturePort?: number
   reuseFixtureServer?: boolean
   migrationsDirectory?: string
@@ -39,6 +40,8 @@ export async function runApis(configuration: RunnerConfiguration) {
           url.hostname.replace(/^\[|\]$/g, '')
         )
       }
+      if (configuration.socketPort !== undefined)
+        await assertAvailable(configuration.socketPort, '127.0.0.1')
       if (configuration.fixturePort !== undefined) {
         if (configuration.reuseFixtureServer === false) {
           for (const hostname of ['localhost', '127.0.0.1'])
@@ -53,6 +56,9 @@ export async function runApis(configuration: RunnerConfiguration) {
         ? await createPgliteContext({
             dataDir: configuration.dataDir,
             environment,
+            socketPort: configuration.seedOnly
+              ? undefined
+              : configuration.socketPort,
             seed: 'demo',
             fixturePort: configuration.fixturePort,
             migrationsDirectory: configuration.migrationsDirectory

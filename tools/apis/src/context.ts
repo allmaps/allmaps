@@ -1,4 +1,5 @@
 import { PGlite } from '@electric-sql/pglite'
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import { readdir } from 'node:fs/promises'
 import { postgis } from '@electric-sql/pglite-postgis'
 import { drizzle } from 'drizzle-orm/pglite'
@@ -43,6 +44,7 @@ async function closeShareDb(shareDb: AllmapsShareDB) {
 export async function createPgliteContext(options: {
   dataDir?: string
   seed?: 'demo'
+  socketPort?: number
   fixturePort?: number
   environment: Record<string, string | undefined>
   migrationsDirectory?: string
@@ -63,19 +65,42 @@ export async function createPgliteContext(options: {
     dataDir: options.dataDir,
     extensions: { postgis }
   })
-  let shareDb: AllmapsShareDB | undefined
-
+  const resources = new AsyncDisposableStack()
+  resources.defer(() => client.close())
   try {
-    const db = drizzle({ client, relations })
     await initializePglite(client, options.migrationsDirectory)
+    let connection: ReturnType<typeof getPgContext> | undefined
+    if (options.socketPort !== undefined) {
+      const socket = new PGLiteSocketServer({
+        db: client,
+        host: '127.0.0.1',
+        port: options.socketPort,
+        maxConnections: 32
+      })
+      await socket.start()
+      resources.defer(() => socket.stop())
+      const address = socket.getServerConn()
+      console.log(`PGlite listening on ${address}`)
+      // Route the APIs and Wrangler through the same transaction queue.
+      connection = getPgContext(
+        `postgresql://postgres:postgres@${address}/postgres`
+      )
+      resources.defer(connection.close)
+    }
+    const db = connection?.db ?? drizzle({ client, relations })
+    const seedClient = connection?.pool ?? client
 
     const env = parseRestEnv(options.environment)
     const { betterAuth, rest, annotations } = createApps(db, env)
-    shareDb = new AllmapsShareDB({ db })
+    const shareDb = new AllmapsShareDB({ db })
+    resources.defer(() => closeShareDb(shareDb))
 
     const seedCatalog =
       options.seed === 'demo'
-        ? await seedDemoData({ client, db, shareDb }, options.fixturePort)
+        ? await seedDemoData(
+            { client: seedClient, db, shareDb },
+            options.fixturePort
+          )
         : undefined
 
     if (seedCatalog) {
@@ -84,7 +109,7 @@ export async function createPgliteContext(options: {
           '/__dev/seed',
           async () => ({
             ...seedCatalog,
-            summary: await getSeedSummary(client, seedCatalog)
+            summary: await getSeedSummary(seedClient, seedCatalog)
           }),
           { detail: { hide: true } }
         )
@@ -98,30 +123,19 @@ export async function createPgliteContext(options: {
     rest.compile()
     annotations.compile()
 
-    const sharedDatabase = shareDb
     return {
       client,
       db,
       seedCatalog,
       env,
       betterAuth,
-      shareDb: sharedDatabase,
+      shareDb,
       rest,
       annotations,
-      async close() {
-        try {
-          await closeShareDb(sharedDatabase)
-        } finally {
-          await client.close()
-        }
-      }
+      close: () => resources.disposeAsync()
     }
   } catch (error) {
-    try {
-      await shareDb?.close()
-    } finally {
-      await client.close()
-    }
+    await resources.disposeAsync()
     throw error
   }
 }

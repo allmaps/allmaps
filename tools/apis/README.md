@@ -63,6 +63,20 @@ To enable admin georeference imports in the local runner, set
 `LIVE_IMPORT_SECRET` in `.env.localhost.local`. REST and Live share that value.
 See the [Live API setup instructions](../../apis/live/README.md#configure-http-imports).
 
+### Share PGlite with Wrangler
+
+Run `pnpm dev:apis --pglite-socket` to expose the runner’s database on
+`127.0.0.1:5432`. Other PostgreSQL clients can connect using
+`postgresql://postgres:postgres@127.0.0.1:5432/postgres`.
+
+For a local Wrangler Worker with a Hyperdrive binding named `HYPERDRIVE`, set
+the following in the terminal where you run Wrangler. Use a Worker HTTP port
+that is free while the API runner is running.
+
+```sh
+export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE='postgresql://postgres:postgres@127.0.0.1:5432/postgres'
+```
+
 ## Configure the environment
 
 PGlite works without database credentials. To configure missing local settings:

@@ -77,6 +77,8 @@ export function startTestRunner(configuration: RunnerConfiguration) {
     ),
     configuration.fixturePort!
   ]
+  if (configuration.socketPort !== undefined)
+    ports.push(configuration.socketPort)
   for (const port of ports) allowTestPort(port)
   assertRunnerConfiguration(configuration)
   return startRunner(configuration, ports)

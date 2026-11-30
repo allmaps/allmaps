@@ -7,6 +7,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import { PGlite } from '@electric-sql/pglite'
 import { postgis } from '@electric-sql/pglite-postgis'
+import { getPgContext, schema } from '@allmaps/db'
 import { parseAnnotation } from '@allmaps/annotation'
 import {
   apiEnvironment,
@@ -23,6 +24,7 @@ import { createTestEnvironment } from './helpers/environment.ts'
 let directory: string
 let configuration: RunnerConfiguration
 let runner: ReturnType<typeof startTestRunner> | undefined
+let socketPort: number
 let catalog: SeedCatalog
 let sessionCookie: string
 
@@ -54,7 +56,8 @@ beforeAll(async () => {
     fixturePort: await unusedPort(),
     reuseFixtureServer: false
   }
-  runner = startTestRunner(configuration)
+  socketPort = await unusedPort()
+  runner = startTestRunner({ ...configuration, socketPort })
   expect(await runner.ready, runner.output).toBe(true)
   catalog = await (await rest('/__dev/seed')).json()
 }, 60000)
@@ -85,6 +88,31 @@ it('runs native TypeScript on Node, serves all APIs and owns a reusable IIIF fix
     expect(pixels.status).toBe(200)
     expect(pixels.headers.get('content-type')).toBe('image/jpeg')
     expect((await pixels.arrayBuffer()).byteLength).toBeGreaterThan(1000)
+  }
+})
+
+it('shares seeded data and committed PostgreSQL writes with the REST API', async () => {
+  const connection = getPgContext(
+    `postgresql://postgres:postgres@127.0.0.1:${socketPort}/postgres`
+  )
+  try {
+    const manifests = await connection.db
+      .select({ id: schema.manifests.id })
+      .from(schema.manifests)
+    expect(manifests.map(({ id }) => id).sort()).toEqual(
+      catalog.manifests.map(({ id }) => id).sort()
+    )
+
+    const manifest = {
+      id: 'socket-test',
+      uri: 'https://example.org/iiif/socket-test'
+    }
+    await connection.db.insert(schema.manifests).values(manifest)
+    const response = await rest('/manifests/' + manifest.id)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ uri: manifest.uri })
+  } finally {
+    await connection.close()
   }
 })
 
