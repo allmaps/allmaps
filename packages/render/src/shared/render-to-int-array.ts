@@ -6,7 +6,8 @@ import {
   pointToPixel,
   closeRing,
   affineTransformPoint,
-  invertAffineTransform
+  invertAffineTransform,
+  computeBbox
 } from '@allmaps/stdlib'
 
 import { GetImageDataValue, GetImageDataSize } from './types.js'
@@ -38,18 +39,20 @@ const CHANNELS = 4
  * @returns
  */
 export async function renderToIntArray<W extends WarpedMap, D>(
+  intArray: Uint8ClampedArray,
   warpedMapList: WarpedMapList<W>,
   tileCache: TileCache<D>,
   viewport: Viewport,
   getImageDataValue: GetImageDataValue<D>,
-  getImageDataSize: GetImageDataSize<D>,
-  intArray: Uint8ClampedArray
+  getImageDataSize: GetImageDataSize<D>
 ): Promise<void> {
   for (const warpedMap of warpedMapList.getWarpedMaps()) {
     if (
       !doBboxesIntersect(
         viewport.projectedGeoRectangleBbox,
-        warpedMap.projectedGeoMaskBbox
+        computeBbox(
+          warpedMap.getProjectedGeoMask({ applyAffineTransform: true })
+        )
       )
     ) {
       continue
@@ -80,11 +83,17 @@ export async function renderToIntArray<W extends WarpedMap, D>(
           canvasPixel
         )
         const resourcePoint =
-          warpedMap.projectedTransformer.transformToResource(projectedGeoPoint)
+          warpedMap.projectedTransformer.transformToResource(
+            affineTransformPoint(
+              invertAffineTransform(warpedMap.projectedGeoAffineTransform),
+              projectedGeoPoint
+            )
+          )
 
         // Apply mask: Check if resourcePoint is inside resource mask
         if (
-          inside(resourcePoint, [closeRing(warpedMap.resourceMask)]) === false
+          inside(resourcePoint, [closeRing(warpedMap.getResourceMask())]) ===
+          false
         ) {
           continue
         }

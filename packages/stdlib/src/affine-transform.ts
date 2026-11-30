@@ -1,6 +1,8 @@
 import { bboxToRectangle, computeBbox } from './bbox.js'
 
 import type { AffineTransform, Point, Matrix4, Bbox } from '@allmaps/types'
+import { isEqualPoint } from './geometry.js'
+import { isEqualArray } from './main.js'
 
 export const identityAffineTransform: AffineTransform = [1, 0, 0, 1, 0, 0]
 
@@ -8,7 +10,7 @@ export function affineTransformPoint(
   affineTransform: AffineTransform,
   point: Point
 ): Point {
-  if (affineTransform === identityAffineTransform) {
+  if (isEqualArray(affineTransform, identityAffineTransform)) {
     return point
   }
 
@@ -25,7 +27,7 @@ export function affineTransformPoints<T extends Point[]>(
   affineTransform: AffineTransform,
   points: T
 ): T {
-  if (affineTransform === identityAffineTransform) {
+  if (isEqualArray(affineTransform, identityAffineTransform)) {
     return points
   }
 
@@ -38,7 +40,7 @@ export function affineTransformBbox(
   affineTransform: AffineTransform,
   bbox: Bbox
 ): Bbox {
-  if (affineTransform === identityAffineTransform) {
+  if (isEqualArray(affineTransform, identityAffineTransform)) {
     return bbox
   }
 
@@ -58,8 +60,10 @@ export function multiplyAffineTransform(
   affineTransform0: AffineTransform,
   affineTransform1: AffineTransform
 ): AffineTransform {
-  if (affineTransform0 === identityAffineTransform) return affineTransform1
-  if (affineTransform1 === identityAffineTransform) return affineTransform0
+  if (isEqualArray(affineTransform0, identityAffineTransform))
+    return affineTransform1
+  if (isEqualArray(affineTransform1, identityAffineTransform))
+    return affineTransform0
 
   const a1 = affineTransform0[0]
   const b1 = affineTransform0[1]
@@ -144,6 +148,8 @@ export function rebaseAffineTransform(
   newToOldAffineTransform?: AffineTransform
 ): AffineTransform {
   if (!newToOldAffineTransform) return affineTransform
+  if (isEqualArray(newToOldAffineTransform, identityAffineTransform))
+    return affineTransform
 
   return multiplyAffineTransform(
     multiplyAffineTransform(
@@ -165,6 +171,7 @@ export function rebaseOriginAffineTransform(
   origin?: Point
 ): AffineTransform {
   if (!origin) return affineTransform
+  if (isEqualPoint(origin, [0, 0])) return affineTransform
 
   return rebaseAffineTransform(
     affineTransform,
@@ -197,6 +204,9 @@ export function composeAffineTransform(
 export function invertAffineTransform(
   affineTransform: AffineTransform
 ): AffineTransform {
+  if (isEqualArray(affineTransform, identityAffineTransform))
+    return affineTransform
+
   const determinant = getAffineTransformDeterminant(affineTransform)
 
   const a = affineTransform[0]
@@ -262,7 +272,7 @@ export function getAffineTransformScales(
 export function getAffineTransformScale(
   affineTransform: AffineTransform
 ): number {
-  if (affineTransform == identityAffineTransform) return 1
+  if (isEqualArray(affineTransform, identityAffineTransform)) return 1
   return Math.sqrt(Math.abs(getAffineTransformDeterminant(affineTransform)))
 }
 

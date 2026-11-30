@@ -21,11 +21,7 @@ import {
   WarpedMapEvent,
   WarpedMapEventType
 } from '../shared/events.js'
-import {
-  createShader,
-  createProgram,
-  createProgramFromSources
-} from '../shared/webgl2.js'
+import { createProgramFromSources } from '../shared/webgl2.js'
 import {
   getCachedFractionalOpaqueRgba,
   getCachedFractionalRgb
