@@ -241,9 +241,10 @@ export class Viewport {
     >
   ): Viewport {
     const projectedGeoConvexHull = warpedMapList.getMapsConvexHull(
-      mergePartialOptions(partialExtendedViewportOptions, {
-        projection: webMercatorProjection
-      })
+      mergePartialOptions(
+        defaultViewportOptions,
+        partialExtendedViewportOptions
+      )
     )
 
     if (!projectedGeoConvexHull) {
@@ -367,9 +368,10 @@ export class Viewport {
     >
   ): Viewport {
     const projectedGeoConvexHull = warpedMapList.getMapsConvexHull(
-      mergePartialOptions(partialExtendedViewportOptions, {
-        projection: webMercatorProjection
-      })
+      mergePartialOptions(
+        defaultViewportOptions,
+        partialExtendedViewportOptions
+      )
     )
 
     if (!projectedGeoConvexHull) {
