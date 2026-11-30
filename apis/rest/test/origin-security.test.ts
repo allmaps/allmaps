@@ -1,13 +1,17 @@
 import { Elysia } from 'elysia'
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { Db } from '@allmaps/db'
-import { setUserRole } from '@allmaps/api-shared/db'
+import { setUserRole, type queryMaps } from '@allmaps/api-shared/db'
 import { createApp } from '../src/app.js'
 import { createTestAuth, env, sessionForRole } from './helpers.js'
 
 vi.mock('@allmaps/api-shared/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@allmaps/api-shared/db')>()),
-  setUserRole: vi.fn(async (_db, id, role) => ({ id, role }))
+  setUserRole: vi.fn(async (_db, id, role) => ({ id, role })),
+  queryMaps: vi.fn(
+    async (_base, _db, { pagination }: Parameters<typeof queryMaps>[2]) =>
+      pagination?.finish([], () => []) ?? []
+  )
 }))
 
 beforeEach(() => vi.clearAllMocks())
@@ -34,11 +38,49 @@ function roleRequest(origin?: string) {
   })
 }
 
-test('rejects a credentialed role change from an untrusted sibling origin', async () => {
-  const response = await setup().handle(roleRequest('https://evil.allmaps.org'))
-  expect(response.status).toBe(403)
-  expect(setUserRole).not.toHaveBeenCalled()
+test.each(['https://evil.allmaps.org', 'https://latest.allmaps.org'])(
+  'rejects a credentialed role change from %s',
+  async (origin) => {
+    const response = await setup().handle(roleRequest(origin))
+    expect(response.status).toBe(403)
+    expect(setUserRole).not.toHaveBeenCalled()
+  }
+)
+
+test('allows a credentialed map query from Latest to use the signed-in limit', async () => {
+  const origin = 'https://latest.allmaps.org'
+  const response = await setup().handle(
+    new Request('https://api.example/maps?limit=250', {
+      headers: { origin, cookie: 'better-auth.session_token=admin' }
+    })
+  )
+  expect(response.status).toBe(200)
+  expect(response.headers.get('access-control-allow-origin')).toBe(origin)
+  expect(response.headers.get('access-control-allow-credentials')).toBe('true')
+  expect(response.headers.get('x-pagination-limit')).toBe('250')
+  expect(response.headers.get('cache-control')).toBe('private, no-store')
 })
+
+test.each([
+  ['https://latest.allmaps.org', '/maps', 'GET', 'true'],
+  ['https://latest.allmaps.org', '/maps', 'POST', null],
+  ['https://latest.allmaps.org', '/users', 'GET', null],
+  ['https://other.allmaps.org', '/maps', 'GET', null]
+] as const)(
+  'scopes credentialed preflights from %s to %s (%s)',
+  async (origin, path, method, credentials) => {
+    const response = await setup().handle(
+      new Request(`https://api.example${path}`, {
+        method: 'OPTIONS',
+        headers: { origin, 'access-control-request-method': method }
+      })
+    )
+    expect(response.headers.get('access-control-allow-origin')).toBe(origin)
+    expect(response.headers.get('access-control-allow-credentials')).toBe(
+      credentials
+    )
+  }
+)
 
 test.each(['https://api.example', 'https://console.allmaps.org', undefined])(
   'allows a role change from trusted or server-side origin %s',

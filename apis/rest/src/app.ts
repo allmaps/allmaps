@@ -89,7 +89,17 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
     .onRequest(({ request, set, status }) => {
       const origin = request.headers.get('origin')
       const trusted = origin !== null && isTrustedBrowserOrigin(origin)
-      if (trusted) set.headers['access-control-allow-credentials'] = 'true'
+      const corsMethod =
+        request.method === 'OPTIONS'
+          ? request.headers.get('access-control-request-method')
+          : request.method
+      const latestMapsRead =
+        origin === 'https://latest.allmaps.org' &&
+        (corsMethod === 'GET' || corsMethod === 'HEAD') &&
+        new URL(request.url).pathname === '/maps'
+      if (trusted || latestMapsRead) {
+        set.headers['access-control-allow-credentials'] = 'true'
+      }
 
       // Browser mutations must come from an explicitly trusted origin. Requests
       // without an Origin remain available to server-side and CLI clients.

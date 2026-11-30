@@ -298,6 +298,8 @@ and require no package build or running development server.
 
 Browser requests with credentials and browser mutations are accepted from the
 REST API's own origin and `https://console.allmaps.org`. When the REST API is
-running on localhost, HTTP localhost origins are also accepted. Public reads
-remain available cross-origin without credentials. Server-side and CLI requests
-without an Origin header remain supported.
+running on localhost, HTTP localhost origins are also accepted.
+`https://latest.allmaps.org` can send credentials when reading `/maps`, so
+signed-in users can request their tier’s higher limits. Public reads remain
+available cross-origin without credentials. Server-side and CLI requests without
+an Origin header remain supported.
