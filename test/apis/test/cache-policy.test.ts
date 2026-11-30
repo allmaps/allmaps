@@ -71,6 +71,7 @@ const privateRoutes = {
     '/users',
     '/users/:userId',
     '/organizations/:organizationId/users',
+    '/organizations/:organizationId/permissions',
     '/login/:provider',
     '/logout'
   ],

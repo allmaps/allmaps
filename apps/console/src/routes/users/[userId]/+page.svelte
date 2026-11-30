@@ -35,7 +35,7 @@
   let isChangingRole = $state(false)
   let selectedOrganizationId = $state('')
   let organizationSearchValue = $state('')
-  let selectedOrganizationRole = $state<'admin' | 'member'>('member')
+  let selectedOrganizationRole = $state<'owner' | 'member'>('member')
   let isAddingToOrganization = $state(false)
   let removingOrganizationId = $state<string | null>(null)
   let error = $state<string | null>(null)

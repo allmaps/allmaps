@@ -11,7 +11,16 @@ import {
   organization,
   oAuthProxy
 } from 'better-auth/plugins'
-import { defaultRoles, userAc } from 'better-auth/plugins/admin/access'
+import {
+  adminAc,
+  defaultAc,
+  defaultRoles,
+  userAc
+} from 'better-auth/plugins/admin/access'
+import {
+  adminAc as organizationOwnerAc,
+  memberAc
+} from 'better-auth/plugins/organization/access'
 import { getOAuthProxyConfiguration } from './oauth-proxy.js'
 
 export { getOAuthProxyConfiguration } from './oauth-proxy.js'
@@ -38,6 +47,19 @@ export function createAuth(env: AuthSettings, db: Db) {
     baseURL,
     secret: env.BETTER_AUTH_SECRET,
     basePath: '/auth',
+    // Organization writes use the REST API's shared authorization and validation.
+    disabledPaths: [
+      '/organization/create',
+      '/organization/update',
+      '/organization/delete',
+      '/organization/update-member-role',
+      '/organization/remove-member',
+      '/organization/leave',
+      '/organization/invite-member',
+      '/organization/cancel-invitation',
+      '/organization/accept-invitation',
+      '/organization/reject-invitation'
+    ],
     database: drizzleAdapter(db, {
       provider: 'pg',
       schema: authSchema,
@@ -118,11 +140,24 @@ export function createAuth(env: AuthSettings, db: Db) {
       anonymous(),
       openAPI(),
       admin({
-        roles: { ...defaultRoles, collaborator: userAc },
+        roles: {
+          ...defaultRoles,
+          collaborator: userAc,
+          // Account deletion could cascade through the last organization owner.
+          admin: defaultAc.newRole({
+            ...adminAc.statements,
+            user: adminAc.statements.user.filter(
+              (action) => action !== 'delete'
+            )
+          })
+        },
         adminRoles: ['admin']
       }),
       organization({
         allowUserToCreateOrganization: false,
+        disableOrganizationDeletion: true,
+        creatorRole: 'owner',
+        roles: { owner: organizationOwnerAc, member: memberAc },
         schema: {
           organization: {
             additionalFields: {
@@ -134,7 +169,7 @@ export function createAuth(env: AuthSettings, db: Db) {
               plan: {
                 type: 'string',
                 required: false,
-                input: true
+                input: false
               },
               displayCollections: {
                 type: 'boolean',
