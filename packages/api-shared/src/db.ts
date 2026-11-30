@@ -7,6 +7,8 @@ export {
   queryManifests,
   createImage,
   createImageFromUrl,
+  createParsedManifest,
+  fetchIiifResource,
   resolveImageServices,
   getSavedImageResource,
   createManifest,

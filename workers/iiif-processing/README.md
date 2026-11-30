@@ -1,0 +1,40 @@
+# IIIF import Worker
+
+Each queue message starts a Cloudflare Workflow that fetches an image information document or manifest and writes it through Hyperdrive. Supply `checksum` to verify the submitted document and `expectedId` to verify its canonical Allmaps ID. For an organization-scoped import, supply `domains` to restrict the fetched URL, redirects and parsed IIIF identifiers.
+
+The queue uses the message ID as the Workflow instance ID so redeliveries can acknowledge an existing instance. The dead-letter queue receives messages that exhaust their retries while starting a Workflow. Once the instance starts, its step retries and final import result are visible in Cloudflare Workflows.
+
+## Local development
+
+From the repository root, start the API runner with a shared PGlite database:
+
+```sh
+pnpm dev:apis --pglite-socket
+```
+
+In a second terminal, start the local queue consumer:
+
+```sh
+pnpm --filter @allmaps/iiif-processing dev
+```
+
+Send a batch to the local Worker, replacing the example URL with a reachable image service's info.json:
+
+```sh
+curl -i http://127.0.0.1:8787/__dev/iiif-queue \
+  -H 'Content-Type: application/json' \
+  -d '[{"body":{"type":"import","resourceType":"image","url":"https://example.org/iiif/map/info.json"}}]'
+```
+
+A 204 response confirms the local queue accepted the batch. The API runner reads the resulting images and manifests from the same PGlite database.
+
+## First deployment
+
+Provision both queues for the target environment before the first deployment.
+
+| Environment | Import queue        | Dead-letter queue        | Worker                  |
+| ----------- | ------------------- | ------------------------ | ----------------------- |
+| Development | iiif-processing-dev | iiif-processing-dev-dead | iiif-processing-develop |
+| Production  | iiif-processing     | iiif-processing-dead     | iiif-processing         |
+
+The API release preflight verifies that every Worker already has its environment's Hyperdrive binding. After provisioning the queues, bootstrap the Worker once with `pnpm --filter @allmaps/iiif-processing run deploy:dev` for development or `pnpm --filter @allmaps/iiif-processing run deploy --env ''` for production. Subsequent enabled API releases deploy it automatically.

@@ -1,0 +1,67 @@
+import { expect, it, vi } from 'vitest'
+import type { ImportTask } from '@allmaps/api-shared/processing'
+import worker from '../../../workers/iiif-processing/src/worker.ts'
+
+vi.mock('cloudflare:workers', () => ({ WorkflowEntrypoint: class {} }))
+vi.mock('cloudflare:workflows', () => ({ NonRetryableError: Error }))
+
+it('acknowledges running workflows on redelivery and retries failed starts', async () => {
+  const messages = ['new', 'already-started', 'failed'].map((id) => ({
+    id,
+    body: {
+      type: 'import',
+      resourceType: 'image',
+      url: `https://publisher.example/${id}/info.json`
+    },
+    ack: vi.fn(),
+    retry: vi.fn()
+  }))
+  const createBatch = vi.fn(async () => ({
+    errors: [
+      { index: 2, code: 10000 },
+      { index: 1, code: 10405 }
+    ]
+  }))
+  await worker.queue(
+    { messages } as unknown as MessageBatch<ImportTask>,
+    { PROCESS: { createBatch } } as unknown as Env
+  )
+  expect(createBatch).toHaveBeenCalledExactlyOnceWith({
+    instances: messages.map(({ id, body }) => ({ id, params: body }))
+  })
+  expect(messages.map((message) => message.ack.mock.calls.length)).toEqual([
+    1, 1, 0
+  ])
+  expect(messages.map((message) => message.retry.mock.calls.length)).toEqual([
+    0, 0, 1
+  ])
+})
+
+it('validates a local import batch before sending it to the queue', async () => {
+  const local = (await import('../../../workers/iiif-processing/src/local.ts'))
+    .default
+  const sendBatch = vi.fn()
+  const env = { IIIF_QUEUE: { sendBatch } } as unknown as Cloudflare.DevEnv
+  const post = (body: unknown) =>
+    local.fetch(
+      new Request('http://127.0.0.1/__dev/iiif-queue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      }),
+      env
+    )
+  const messages = [
+    {
+      body: {
+        type: 'import',
+        resourceType: 'manifest',
+        url: 'https://publisher.example/manifest'
+      }
+    }
+  ]
+  expect((await post([...messages, { body: {} }])).status).toBe(400)
+  expect(sendBatch).not.toHaveBeenCalled()
+  expect((await post(messages)).status).toBe(204)
+  expect(sendBatch).toHaveBeenCalledExactlyOnceWith(messages)
+})
