@@ -4,7 +4,7 @@
   "version": "0.0.2-alpha.1",
   "type": "module",
   "scripts": {
-    "dev": "vite dev --mode localhost",
+    "dev": "vite dev --mode localhost --port $(../../port.js console) --strictPort",
     "build": "vite build",
     "lerna-build": "lerna run build --scope @allmaps/console --include-dependencies",
     "deploy": "node ../../scripts/wrangler-deploy.ts --cwd . --dotenv-file ../../.env.production --dotenv-file ../../.env.production.local",
@@ -15,7 +15,8 @@
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "format": "prettier --ignore-path ../../.gitignore --ignore-path ../../.prettierignore --write .",
     "lint": "prettier --ignore-path ../../.gitignore --ignore-path ../../.prettierignore --check . && eslint .",
-    "types": "wrangler types"
+    "types": "wrangler types",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",
@@ -38,7 +39,8 @@
     "typescript-eslint": "catalog:",
     "vite": "catalog:",
     "vite-plugin-devtools-json": "catalog:",
-    "wrangler": "catalog:"
+    "wrangler": "catalog:",
+    "vitest": "catalog:"
   },
   "dependencies": {
     "@allmaps/annotation": "workspace:^",

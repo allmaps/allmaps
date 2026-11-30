@@ -2,6 +2,7 @@ import { ops, snapshots } from './schema/sharedb.js'
 import {
   users,
   sessions,
+  deviceCodes,
   accounts,
   verifications,
   organizations,
@@ -30,6 +31,7 @@ export const schema = {
   snapshots,
   users,
   sessions,
+  deviceCodes,
   accounts,
   verifications,
   organizations,

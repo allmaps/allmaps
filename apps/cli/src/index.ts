@@ -14,6 +14,10 @@ import { id } from './commands/id.ts'
 import { iiif } from './commands/iiif.ts'
 import { transform } from './commands/transform.ts'
 
+import { login } from './commands/login.ts'
+import { logout } from './commands/logout.ts'
+import { whoami } from './commands/whoami.ts'
+
 const fixedWidth = process.env.NODE_ENV === 'test'
 
 const program = new Command()
@@ -29,6 +33,9 @@ const program = new Command()
   .addCommand(open())
   .addCommand(script())
   .addCommand(transform())
+  .addCommand(login())
+  .addCommand(logout())
+  .addCommand(whoami())
   .configureHelp({
     helpWidth: fixedWidth ? 80 : undefined
   })

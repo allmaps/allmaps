@@ -118,6 +118,12 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
           },
           components: {
             securitySchemes: {
+              bearerAuth: {
+                type: 'http',
+                scheme: 'bearer',
+                description:
+                  'Allmaps CLI session token. Route permissions are unchanged.'
+              },
               sessionCookie: {
                 type: 'apiKey',
                 in: 'cookie',
