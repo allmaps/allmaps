@@ -9,6 +9,7 @@ export {
   createImageFromUrl,
   resolveImageServices,
   getSavedImageResource,
+  createParsedManifest,
   createManifest,
   createManifestFromUrl
 } from './queries/iiif.js'
@@ -19,6 +20,13 @@ export {
   queryImageGeoreferencing,
   queryManifestCoverage
 } from './queries/georeferencing.js'
+
+export {
+  missingManifestMetadataForImage,
+  missingThumbnails,
+  resourceCurrent,
+  sourceRecentlyVerified
+} from './queries/freshness.js'
 
 export { queryMaps } from './queries/maps.js'
 export { archiveMap, archiveImage } from './queries/archive.js'

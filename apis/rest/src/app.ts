@@ -1,3 +1,4 @@
+import type { ImportQueue } from './imports.js'
 import { cors } from '@elysiajs/cors'
 import { openapi } from '@elysiajs/openapi'
 
@@ -42,7 +43,11 @@ const openApiTags = [
   { name: 'Authentication' }
 ]
 
-export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
+export function createApp(
+  env: RestEnv,
+  betterAuth: BetterAuthContext,
+  queue?: ImportQueue
+) {
   const apiDocsUrl = new URL('/apis', env.PUBLIC_DOCS_BASE_URL).href
   const termsUrl = new URL(
     '/terms#hosted-allmaps-services',
@@ -98,10 +103,10 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
     .use(createAuthRoutes(env, betterAuth))
     .use(createMapsRoutes(betterAuth))
     .use(createListsRoutes(betterAuth))
-    .use(createOrganizationsRoutes(env, betterAuth))
-    .use(createManifestsRoutes(env, betterAuth))
+    .use(createOrganizationsRoutes(env, betterAuth, queue))
+    .use(createManifestsRoutes(env, betterAuth, queue))
     .use(createCanvasesRoutes(env, betterAuth))
-    .use(createImagesRoutes(env, betterAuth))
+    .use(createImagesRoutes(env, betterAuth, queue))
     .use(projections)
     .get(
       '/',

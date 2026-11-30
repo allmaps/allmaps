@@ -19,7 +19,9 @@
     "./tiers": "./dist/shared/tiers.js",
     "./types": "./dist/types.js",
     "./projections": "./dist/projections.js",
-    "./response-cache": "./dist/response-cache.js"
+    "./response-cache": "./dist/response-cache.js",
+    "./backfill": "./dist/backfill.js",
+    "./processing": "./dist/processing.js"
   },
   "files": [
     "dist"
@@ -60,7 +62,8 @@
     "lodash-es": "catalog:",
     "point-in-polygon-hao": "catalog:",
     "rbush": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "@allmaps/iiif-inspector": "workspace:^"
   },
   "devDependencies": {
     "@allmaps/types": "workspace:^",

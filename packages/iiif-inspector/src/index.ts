@@ -19,3 +19,11 @@ export type {
   YearCandidateSource,
   YearCandidate
 } from './years.js'
+
+export { getMetadataProcessors } from './processors/index.js'
+export type {
+  JsonValue,
+  MetadataProcessor,
+  ProcessingResource,
+  ResourceType
+} from './processors/index.js'

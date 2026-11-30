@@ -124,6 +124,8 @@ type DbImage = {
 }
 
 type CreateIiifOptions = {
+  verifiedSource?: { url: string; data: unknown }
+  expectedChecksum?: string
   allowedUrlDomains?: string[]
   allowedParsedUriDomains?: string[]
 }
@@ -239,6 +241,7 @@ export async function queryImage(restBaseUrl: string, db: Db, imageId: string) {
       width: true,
       height: true,
       embedded: true,
+      thumbnailUpdatedAt: true,
       updatedAt: true,
       createdAt: true
     },
@@ -344,6 +347,7 @@ export async function queryImages(
       width: true,
       height: true,
       embedded: true,
+      thumbnailUpdatedAt: true,
       updatedAt: true,
       createdAt: true
     },
@@ -443,7 +447,7 @@ export async function queryImages(
   const orderedRows = params.imageIds
     ? params.imageIds
         .map((imageId) => rowsById.get(imageId))
-        .filter((row): row is DbImage => row !== undefined)
+        .filter((row) => row !== undefined)
     : rows
   const apiImages = orderedRows.map((image) => fromDbImage(restBaseUrl, image))
   return responseOptions.singular ? apiImages[0] : apiImages
@@ -629,6 +633,14 @@ export async function queryCanvases(
   } = { expectRows: false, singular: false }
 ) {
   const rows = await db.query.canvases.findMany({
+    extras: {
+      year: (canvas) =>
+        sql<
+          number | null
+        >`(SELECT CASE WHEN count(DISTINCT d.value)=1 THEN min(d.value::integer) END FROM iiif.derived_metadata d JOIN iiif.manifests m ON m.id=d.manifest_id AND m.checksum=d.source_checksum WHERE d.canvas_id = ${canvas.id} AND d.kind='year')`.as(
+          'year'
+        )
+    },
     columns: {
       id: true,
       uri: true,
@@ -757,6 +769,12 @@ export async function queryManifests(
       createdAt: true
     },
     extras: {
+      year: (manifests) =>
+        sql<
+          number | null
+        >`(SELECT (d.value)::integer FROM iiif.derived_metadata d WHERE d.manifest_id = ${manifests.id} AND d.canvas_id IS NULL AND d.kind = 'year' AND d.source_checksum = ${manifests.checksum})`.as(
+          'year'
+        ),
       fetched: (manifests, { sql }) =>
         sql<boolean>`${manifests.data} IS NOT NULL`.as('fetched')
     },
@@ -818,6 +836,12 @@ export async function queryManifests(
         },
         extras: params.manifestId
           ? {
+              year: (canvas) =>
+                sql<
+                  number | null
+                >`(SELECT d.value::integer FROM iiif.derived_metadata d JOIN iiif.manifests m ON m.id=d.manifest_id AND m.checksum=d.source_checksum WHERE d.manifest_id=${params.manifestId} AND d.canvas_id=${canvas.id} AND d.kind='year')`.as(
+                  'year'
+                ),
               imageServicesIndexed: (canvas) =>
                 sql<boolean>`exists (
                   select 1 from ${links}
@@ -872,6 +896,8 @@ export async function storeImage(
   options: CreateIiifOptions = {}
 ) {
   const newImageChecksum = await generateChecksum(newImageData)
+  if (options.expectedChecksum && options.expectedChecksum !== newImageChecksum)
+    throw new ResponseError('Image checksum mismatch', 409)
   const newParsedImage = Image.parse(newImageData)
   const newImageId = await generateId(newParsedImage.uri)
 
@@ -898,6 +924,8 @@ export async function storeImage(
         height: newParsedImage.height,
         data: newImageData,
         checksum: newImageChecksum,
+        updatedAt: new Date(),
+        thumbnailUpdatedAt: sql`CASE WHEN ${schema.images.checksum} IS DISTINCT FROM ${newImageChecksum} THEN NULL ELSE ${schema.images.thumbnailUpdatedAt} END`,
         embedded: false
       }
     })
@@ -937,7 +965,7 @@ export async function getSavedImageResource(db: Db, uri: string) {
 }
 
 export async function resolveImageServices(
-  db: Db,
+  db: DbOrTx,
   serviceUris: readonly string[],
   options: CreateIiifOptions & {
     sourceUrl?: string
@@ -997,7 +1025,9 @@ export async function resolveImageServices(
     }
   }
   const candidates: unknown[] = []
-  const refresh = options.sourceUrl && known?.uri === serviceUris[0]
+  const refresh =
+    options.verifiedSource ||
+    (options.sourceUrl && known?.uri === serviceUris[0])
   if (known?.data && !refresh) candidates.push(known.data)
   for (const uri of serviceUris) {
     if (
@@ -1009,12 +1039,14 @@ export async function resolveImageServices(
       continue
     getHttpUrlDomain(uri)
     try {
-      const data = await fetchJson(
+      const requestedUrl =
         options.sourceUrl && serviceUri(options.sourceUrl) === uri
           ? options.sourceUrl
-          : `${uri.replace(/\/$/, '')}/info.json`,
-        iiifRequestOptions
-      )
+          : `${uri.replace(/\/$/, '')}/info.json`
+      const data =
+        options.verifiedSource?.url === requestedUrl
+          ? options.verifiedSource.data
+          : await fetchJson(requestedUrl, iiifRequestOptions)
       const parsed = Image.parse(data)
       // Independent services may only contribute an additional alias on a
       // domain whose publisher vouched for the association.
@@ -1153,8 +1185,8 @@ async function reconcilePublisherServices(
   return image
 }
 
-async function createParsedManifest(
-  db: Db,
+export async function createParsedManifest(
+  db: DbOrTx,
   newManifestData: unknown,
   manifestUrl: string,
   expectedManifestId?: string,
@@ -1253,10 +1285,19 @@ async function createParsedManifest(
         set: {
           data: newManifestData,
           checksum: newManifestChecksum,
+          label: manifestLabel,
           updatedAt: sql`NOW()`
         }
       })
 
+    await tx
+      .delete(schema.manifestsToCanvases)
+      .where(
+        and(
+          eq(schema.manifestsToCanvases.manifestId, newManifestId),
+          sql`canvas_id NOT IN (SELECT jsonb_array_elements_text(${JSON.stringify(canvases.map((canvas) => generateImageHash(canvas.uri)))}::jsonb))`
+        )
+      )
     // Bound the number of SQL parameters even for very large manifests.
     for (let offset = 0; offset < canvases.length; offset += 500) {
       const chunk = canvases.slice(offset, offset + 500)
@@ -1311,6 +1352,7 @@ async function createParsedManifest(
         .onConflictDoUpdate({
           target: schema.canvases.id,
           set: {
+            label: sql`excluded.label`,
             width: sql`excluded.width`,
             height: sql`excluded.height`,
             updatedAt: sql`NOW()`
@@ -1341,7 +1383,7 @@ async function createParsedManifest(
 }
 
 export async function createImageFromUrl(
-  db: Db,
+  db: DbOrTx,
   newImageUrl: string,
   options: CreateIiifOptions = {}
 ) {
@@ -1432,11 +1474,17 @@ export async function createManifestFromUrl(
 export async function createManifest(
   db: Db,
   newManifestId: string,
-  newManifestUrl: string
+  newManifestUrl: string,
+  expectedChecksum?: string
 ) {
   const response = await fetchUrl(newManifestUrl, iiifRequestOptions)
   const newManifestData: unknown = await response.json()
 
+  if (
+    expectedChecksum &&
+    (await generateChecksum(newManifestData)) !== expectedChecksum
+  )
+    throw new ResponseError('Checksum mismatch', 409)
   return createParsedManifest(
     db,
     newManifestData,

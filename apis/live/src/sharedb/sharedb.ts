@@ -1,4 +1,11 @@
 import {
+  sendTasks,
+  type ImportQueue,
+  type ProcessingTask
+} from '@allmaps/api-shared/processing'
+import {
+  missingManifestMetadataForImage,
+  missingThumbnails,
   canonicalImageId,
   lockImageIds,
   getSavedImageResource
@@ -48,6 +55,8 @@ type PersistEntry = {
 
 export default class AllmapsShareDB {
   db: Db
+  private readonly processingQueue?: ImportQueue
+  private readonly thumbnailsEnabled: boolean
   shareDb: ShareDB
   connection: ReturnType<ShareDB['connect']>
   latestSnapshotByImageId = new Map<string, ShareDB.Snapshot>()
@@ -71,7 +80,13 @@ export default class AllmapsShareDB {
   readonly SNAPSHOT_MAX_WAIT_MS = 10 /* seconds */ * 1000
   readonly SNAPSHOT_IDLE_TTL_MS = 2 /* minutes */ * 60 * 1000
 
-  constructor(postgresContext: { db: Db }) {
+  constructor(
+    postgresContext: { db: Db },
+    thumbnailsEnabled = false,
+    processingQueue?: ImportQueue
+  ) {
+    this.processingQueue = processingQueue
+    this.thumbnailsEnabled = thumbnailsEnabled
     this.db = postgresContext.db
 
     const shareDbPostgresDb = new ShareDbPostgresDb(postgresContext)
@@ -246,7 +261,7 @@ export default class AllmapsShareDB {
 
     const imageChecksum = await generateChecksum(maps)
 
-    await this.db.transaction(async (tx) => {
+    const georeferenced = await this.db.transaction(async (tx) => {
       await lockImageIds(tx, [imageId])
       if ((await canonicalImageId(tx, imageId)) !== imageId) return
       // An alias promotion can populate an empty document while its initial
@@ -297,6 +312,7 @@ export default class AllmapsShareDB {
           )
         )
 
+      let hasGeoreferencedMap = false
       // Then, insert new maps
       for (const unvalidatedMap of dbMaps3) {
         const map = DbMap3Schema.parse(unvalidatedMap)
@@ -343,6 +359,8 @@ export default class AllmapsShareDB {
           }
         }
 
+        if (geoMask) hasGeoreferencedMap = true
+
         const wktResourceMask = resourceMaskValid
           ? `POLYGON((${resourceMask.map((p) => `${p[0]} ${p[1]}`).join(',')}))`
           : null
@@ -385,7 +403,31 @@ export default class AllmapsShareDB {
             }
           })
       }
+      return hasGeoreferencedMap
     })
+
+    if (georeferenced && this.processingQueue) {
+      try {
+        const tasks: ProcessingTask[] = await missingManifestMetadataForImage(
+          this.db,
+          imageId
+        )
+        if (
+          this.thumbnailsEnabled &&
+          (await missingThumbnails(this.db, 'image', imageId)).length
+        ) {
+          tasks.push({ type: 'thumbnail', imageId })
+        }
+        await sendTasks(this.processingQueue, tasks)
+      } catch (error) {
+        // The map is already committed. The scheduled scan repairs missing outputs.
+        console.error(
+          'Could not queue derived outputs for image',
+          imageId,
+          error
+        )
+      }
+    }
   }
 
   onWebSocketConnection(ws: WebSocket) {

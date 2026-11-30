@@ -13,11 +13,14 @@ type Environment = Record<string, string | undefined>
 type Command = (args: string[], environment: Environment) => Promise<string>
 type Request = typeof fetch
 type WorkerConfigReader = (
-  api: 'rest' | 'annotations'
+  api: 'rest' | 'annotations' | 'iiif-processing'
 ) => ReturnType<typeof readWorkerConfiguration>
 const readConfig: WorkerConfigReader = (api) =>
   readWorkerConfiguration(
-    new URL(`../apis/${api}/wrangler.jsonc`, import.meta.url)
+    new URL(
+      `../${api === 'iiif-processing' ? 'workers' : 'apis'}/${api}/wrangler.jsonc`,
+      import.meta.url
+    )
   )
 
 function required(environment: Environment, name: string) {
@@ -43,8 +46,8 @@ export function releaseTarget(environment: Environment) {
     branch: development ? 'develop' : 'main',
     sha,
     workers: development
-      ? ['rest-develop', 'annotations-develop']
-      : ['rest', 'annotations'],
+      ? ['rest-develop', 'annotations-develop', 'iiif-processing-develop']
+      : ['rest', 'annotations', 'iiif-processing'],
     wranglerArguments: ['--env', development ? 'dev' : ''],
     healthUrls: [
       `https://${development ? 'dev.' : ''}api.allmaps.org/`,
@@ -59,18 +62,20 @@ function releaseConfiguration(
   configuration: WorkerConfigReader
 ) {
   const target = releaseTarget(environment)
-  const workers = (['rest', 'annotations'] as const).map((api, index) => {
-    const worker = hyperdriveTarget(
-      configuration(api),
-      target.branch === 'develop' ? 'dev' : undefined
-    )
-    if (worker.workerName !== target.workers[index]) {
-      throw new Error(
-        'Configured Worker name does not match the release environment.'
+  const workers = (['rest', 'annotations', 'iiif-processing'] as const).map(
+    (api, index) => {
+      const worker = hyperdriveTarget(
+        configuration(api),
+        target.branch === 'develop' ? 'dev' : undefined
       )
+      if (worker.workerName !== target.workers[index]) {
+        throw new Error(
+          'Configured Worker name does not match the release environment.'
+        )
+      }
+      return worker
     }
-    return worker
-  })
+  )
   return {
     target,
     workers,
@@ -289,12 +294,16 @@ export async function deploy(
     },
     request
   )
-  for (const api of ['rest', 'annotations']) {
+  for (const workspace of [
+    '@allmaps/iiif-processing',
+    '@allmaps/api-rest',
+    '@allmaps/api-annotations'
+  ]) {
     console.log(
       await command(
         [
           '--filter',
-          `@allmaps/api-${api}`,
+          workspace,
           'exec',
           'wrangler',
           'deploy',

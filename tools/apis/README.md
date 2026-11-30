@@ -59,6 +59,11 @@ TypeScript rewrites Live's relative `.ts` imports to `.js` during the build.
 These standalone commands retain their configured PostgreSQL connection; use
 `pnpm dev:apis` for the shared PGlite database.
 
+To share this PGlite database with the IIIF processing Worker, start the runner
+with `pnpm dev:apis --pglite-socket`. The APIs and Wrangler can then connect
+through the loopback socket on the default PostgreSQL port (5432). In this mode,
+REST and Live publish IIIF tasks to the local processing Worker on port 8787. See the [local Workflow commands](../../workers/iiif-processing/README.md#local-development).
+
 ## Configure the environment
 
 PGlite works without database credentials. To configure missing local settings:

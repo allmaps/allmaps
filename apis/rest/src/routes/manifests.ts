@@ -1,7 +1,12 @@
+import {
+  submit,
+  importBody,
+  verifiedImportBody,
+  type ImportQueue
+} from '../imports.js'
 import { t } from 'elysia'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
-import type { Db } from '@allmaps/db'
 import type { RestEnv } from '@allmaps/env/rest'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
@@ -10,7 +15,6 @@ import {
   queryManifests,
   queryManifestCoverage,
   createManifest,
-  createManifestFromUrl,
   queryMaps
 } from '@allmaps/api-shared/db'
 import {
@@ -34,24 +38,10 @@ const mapsQuerySchema = t.Object({
   modifiedBefore: t.Optional(t.String())
 })
 
-const createManifestBodySchema = t.Union([
-  t.Object({ url: t.String() }),
-  t.Array(t.Object({ url: t.String() }))
-])
-
-type CreateManifestBody = { url: string } | { url: string }[]
-
-async function createManifestsFromBody(db: Db, body: CreateManifestBody) {
-  if (Array.isArray(body)) {
-    return Promise.all(body.map(({ url }) => createManifestFromUrl(db, url)))
-  }
-
-  return createManifestFromUrl(db, body.url)
-}
-
 export function createManifestsRoutes(
   env: RestEnv,
-  betterAuth: BetterAuthContext
+  betterAuth: BetterAuthContext,
+  queue?: ImportQueue
 ) {
   return createElysia({ name: 'manifests' })
     .use(createBetterAuthPlugin(betterAuth))
@@ -240,28 +230,46 @@ export function createManifestsRoutes(
       '/manifests',
       ({ db, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return createManifestsFromBody(db, body)
+        return submit(db, queue, 'manifest', body)
       },
       {
         admin: true,
-        body: createManifestBodySchema,
+        body: importBody,
         detail: {
-          summary: 'Create a IIIF Manifest from a IIIF URL',
+          summary: 'Queue IIIF Manifest imports',
           tags: ['Manifests'],
-          ...adminDetail
+          ...adminDetail,
+          description:
+            'Admin only. Returns HTTP 202 when the queue accepts the submitted resources.'
         }
       }
     )
     .put(
       '/manifests/:manifestId',
+      ({ db, params, body }) =>
+        submit(
+          db,
+          queue,
+          'manifest',
+          body,
+          { expectedId: params.manifestId },
+          env.THUMBNAILS_ENABLED
+        ),
+      {
+        params: t.Object({ manifestId: t.String() }),
+        body: verifiedImportBody,
+        detail: { hide: true, summary: 'Submit a verified IIIF import' }
+      }
+    )
+    .post(
+      '/manifests/:manifestId/resolve',
       async ({ db, params, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        // TODO: add checkseum and check checksum matches manifest at URL before creating/updating
-        return createManifest(db, params.manifestId, body.url)
+        return createManifest(db, params.manifestId, body.url, body.checksum)
       },
       {
         params: t.Object({ manifestId: t.String() }),
-        body: t.Object({ url: t.String(), checksum: t.String() }),
+        body: verifiedImportBody,
         detail: {
           hide: true,
           summary: 'Create or update a IIIF Manifest from a IIIF URL',

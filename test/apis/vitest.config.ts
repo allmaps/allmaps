@@ -16,7 +16,7 @@ export default defineConfig({
     }
   },
   test: {
-    include: ['test/**/*.test.ts'],
+    include: ['test/**/*.test.ts', 'worker/**/*.test.ts'],
     setupFiles: ['./test/helpers/setup.ts'],
     testTimeout: 30000,
     hookTimeout: 60000,

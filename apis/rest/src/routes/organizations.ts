@@ -1,3 +1,4 @@
+import { submit, importBody, type ImportQueue } from '../imports.js'
 import { t } from 'elysia'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
@@ -18,15 +19,12 @@ import {
   createOrganization,
   updateOrganization,
   deleteOrganization,
-  createImageFromUrl,
-  createManifestFromUrl,
   queryImages,
   queryCanvases,
   queryManifests
 } from '@allmaps/api-shared/db'
 import {
   ORGANIZATION_PLANS,
-  ResponseError,
   needsElevatedLimitRole,
   normalizeOrganizationsQueryParams,
   setCacheControl
@@ -76,13 +74,6 @@ const querySchema = t.Object({
   limit: t.Optional(t.Number())
 })
 
-const createIiifBodySchema = t.Union([
-  t.Object({ url: t.String() }),
-  t.Array(t.Object({ url: t.String() }))
-])
-
-type CreateIiifBody = { url: string } | { url: string }[]
-
 const organizationMutationDetail = {
   security: [{ sessionCookie: [] }],
   'x-badges': [{ name: 'Admin or organization plan member', color: '#df0' }]
@@ -98,17 +89,6 @@ const organizationsQuerySchema = t.Object({
   ),
   slug: t.Optional(t.Array(t.String()))
 })
-
-async function createIiifFromBody<T>(
-  body: CreateIiifBody,
-  create: (url: string) => Promise<T>
-) {
-  if (Array.isArray(body)) {
-    return Promise.all(body.map(({ url }) => create(url)))
-  }
-
-  return create(body.url)
-}
 
 async function listOrganizationsForRequest({
   auth,
@@ -174,7 +154,8 @@ function organizationsToGeojson(
 
 export function createOrganizationsRoutes(
   env: RestEnv,
-  betterAuth: BetterAuthContext
+  betterAuth: BetterAuthContext,
+  queue?: ImportQueue
 ) {
   const { auth } = betterAuth
 
@@ -324,20 +305,20 @@ export function createOrganizationsRoutes(
           return status(403, { error: 'Forbidden' })
         }
 
-        return createIiifFromBody(body, (url) =>
-          createManifestFromUrl(db, url, {
-            allowedUrlDomains: organization.domains
-          })
-        )
+        return submit(db, queue, 'manifest', body, {
+          domains: organization.domains
+        })
       },
       {
         auth: true,
         params: t.Object({ organizationId: t.String() }),
-        body: createIiifBodySchema,
+        body: importBody,
         detail: {
-          summary: 'Create a IIIF Manifest for a single organization',
+          summary: 'Queue IIIF Manifest imports',
           tags: ['Organizations'],
-          ...organizationMutationDetail
+          ...organizationMutationDetail,
+          description:
+            'Returns HTTP 202 when the queue accepts the submitted resources.'
         }
       }
     )
@@ -438,21 +419,20 @@ export function createOrganizationsRoutes(
           return status(403, { error: 'Forbidden' })
         }
 
-        return createIiifFromBody(body, (url) =>
-          createImageFromUrl(db, url, {
-            allowedUrlDomains: organization.domains,
-            allowedParsedUriDomains: organization.domains
-          })
-        )
+        return submit(db, queue, 'image', body, {
+          domains: organization.domains
+        })
       },
       {
         auth: true,
         params: t.Object({ organizationId: t.String() }),
-        body: createIiifBodySchema,
+        body: importBody,
         detail: {
-          summary: 'Create a IIIF Image for a single organization',
+          summary: 'Queue IIIF Image imports',
           tags: ['Organizations'],
-          ...organizationMutationDetail
+          ...organizationMutationDetail,
+          description:
+            'Returns HTTP 202 when the queue accepts the submitted resources.'
         }
       }
     )

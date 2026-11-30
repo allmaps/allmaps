@@ -311,7 +311,7 @@ it('resolves alternate services, preserves pixel coordinates and moves the edite
   const apiFetch = vi
     .spyOn(globalThis, 'fetch')
     .mockImplementation((url, init) => {
-      if (url === `${api}/manifests/${hash(manifestUri)}`) {
+      if (String(url).startsWith(`${api}/manifests/${hash(manifestUri)}`)) {
         const request = new Request(url, init)
         requests.push(request.clone())
         return context.rest.handle(request)
@@ -330,7 +330,7 @@ it('resolves alternate services, preserves pixel coordinates and moves the edite
     expect(selected).toMatchObject({ uri: canonical, data: info(canonical) })
     const revisited = await fetchManifestRecord(api, source)
     expect(revisited.canvases[0].images[0].uri).toBe(canonical)
-    expect(requests.map(({ method }) => method)).toEqual(['GET', 'PUT', 'GET'])
+    expect(requests.map(({ method }) => method)).toEqual(['GET', 'POST', 'GET'])
     const stored = await context.db.query.manifests.findFirst({
       where: { id: hash(manifestUri) }
     })
@@ -574,11 +574,17 @@ it('leaves a legacy document with existing edits reachable when discovery finds 
   expect(original.status).toBe(200)
   expect((await original.json()).maps).toHaveLength(1)
   const edit = await context.rest.handle(
-    new Request(context.env.PUBLIC_REST_BASE_URL + '/images/' + saved.imageId, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: legacy + '/info.json', resolve: true })
-    })
+    new Request(
+      context.env.PUBLIC_REST_BASE_URL +
+        '/images/' +
+        saved.imageId +
+        '/resolve',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: legacy + '/info.json' })
+      }
+    )
   )
   expect(await edit.json()).toMatchObject({ uri: legacy, data: info(moved) })
   const history = await queryImageChecksums(
@@ -864,7 +870,7 @@ it.each([true, false])(
       const endpoint = api + '/manifests/' + hash(manifest)
       expect(requests).toEqual([
         'GET ' + endpoint,
-        'PUT ' + endpoint,
+        'POST ' + endpoint + '/resolve',
         'GET ' + sourceUrl,
         'GET ' + endpoint
       ])
@@ -1035,10 +1041,10 @@ it.each([false, true])(
       ).rejects.toMatchObject({ status: 409 })
       const endpoint = context.env.PUBLIC_REST_BASE_URL + '/images/' + hash(uri)
       const metadata = await context.rest.handle(
-        new Request(endpoint, {
-          method: 'PUT',
+        new Request(endpoint + '/resolve', {
+          method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: uri + '/info.json', resolve: true })
+          body: JSON.stringify({ url: uri + '/info.json' })
         })
       )
       expect(metadata.status).toBe(200)

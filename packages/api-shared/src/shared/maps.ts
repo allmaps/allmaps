@@ -158,6 +158,7 @@ function getAllmaps(
           }))
         }
       : undefined,
+    year: dbRow.year ?? undefined,
     scale: dbRow.scale ? toFixed(dbRow.scale, 6) : undefined,
     area: dbRow.area ? toFixed(dbRow.area, 2) : undefined
   }
