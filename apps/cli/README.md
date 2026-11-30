@@ -19,12 +19,17 @@ Commands:
   analyze                      analyze maps
   attach [options] [files...]  attach maps
   fetch                        fetch IIIF images
+  frame [options] [files...]   compute best viewport frame for georeferenced
+                               maps
   iiif                         parse and generate IIIF resources
   id [urls...]                 generate Allmaps IDs from input URLs
   open                         open maps in Allmaps Viewer
   script                       generate Bash scripts
   transform                    transform resource coordinates to geospatial
                                coordinates and vice versa
+  login [options]              sign in to Allmaps through your browser
+  logout [options]             revoke your CLI session and remove saved login
+  whoami [options]             show the account signed in to the CLI
   help [command]               display help for command
 
 For more details about Allmaps, see https://allmaps.org
@@ -55,6 +60,42 @@ allmaps --help
 ```bash
 allmaps <command> --help
 ```
+
+### Sign in to Allmaps
+
+```bash
+allmaps login
+allmaps whoami
+allmaps logout
+```
+
+`login` opens Allmaps Console in your browser. Choose a sign-in provider if prompted,
+check the code against your terminal, and approve the request. Requests expire
+in five minutes. Use `allmaps login --no-browser` to open the printed URL manually,
+including on another device.
+
+The CLI stores its session in macOS Keychain, Windows Credential Manager, or a
+Linux Secret Service provider such as GNOME Keyring or KWallet. The credential
+store must be available and unlocked; credentials are never saved as plain text.
+A CLI session expires after seven days without renewal and must be approved
+again after 30 days. Logout revokes that CLI session and removes its saved
+credential. If the API is unreachable, the local credential is still removed
+and the command reports that remote revocation failed.
+
+`allmaps whoami --json` prints account information and session expiry dates,
+without the session token. Existing local annotation and transformation commands
+do not require login. Signing in grants the permissions of your Allmaps account.
+
+For development or another Allmaps API, pass the same URL to each command:
+
+```bash
+allmaps login --api-url http://localhost:5499
+allmaps whoami --api-url http://localhost:5499
+allmaps logout --api-url http://localhost:5499
+```
+
+The default is `https://api.allmaps.org`. Credentials are stored separately for
+each API URL. HTTPS is required except for localhost.
 
 ### Development
 

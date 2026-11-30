@@ -25,6 +25,7 @@ import { getOAuthProxyConfiguration } from './oauth-proxy.js'
 
 export { getOAuthProxyConfiguration } from './oauth-proxy.js'
 
+import { createCliAuthOptions } from './cli-auth.js'
 import type { Db } from './db.js'
 import * as authSchema from './schema/auth.js'
 import { lists as listsSchema } from './schema/lists.js'
@@ -42,6 +43,8 @@ export function createAuth(env: AuthSettings, db: Db) {
 
   const hostname = new URL(baseURL).hostname
   const useAllmapsCookieDomain = hostname.endsWith('.allmaps.org')
+
+  const cliAuth = createCliAuthOptions(env.BETTER_AUTH_DEVICE_VERIFICATION_URL)
 
   const auth = betterAuth({
     baseURL,
@@ -193,15 +196,18 @@ export function createAuth(env: AuthSettings, db: Db) {
               secret: proxy.secret
             })
           ]
-        : [])
+        : []),
+      ...cliAuth.plugins
     ] as const,
     session: {
+      ...cliAuth.session,
       cookieCache: {
         enabled: true,
         maxAge: 5 * 60 // Cache for 5 minutes
       }
     },
     databaseHooks: {
+      ...cliAuth.databaseHooks,
       user: {
         create: {
           after: async (user) => {
