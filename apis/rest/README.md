@@ -150,3 +150,32 @@ Administrators can assign the Collaborator role through the Console user profile
 or `POST /auth/admin/set-role`. REST includes `collaborator` as the account's role
 in user and session responses. Collaborators currently have the same access as
 regular users.
+
+## Organization permissions and IIIF imports
+
+Organization memberships use `owner` and `member`. The role migration keeps
+existing owners, converts legacy organization admins to owners, and normalizes
+other membership roles. Global account roles are unaffected.
+
+| Action                                                    | Organization member | Organization owner                              | Collaborator | Allmaps admin |
+| --------------------------------------------------------- | ------------------- | ----------------------------------------------- | ------------ | ------------- |
+| View organization members                                 | Own organization    | Own organization                                | Any          | Any           |
+| Edit name, logo, homepage, or location                    | No                  | Own organization                                | Any          | Any           |
+| Add and remove regular members                            | No                  | Own organization                                | Any          | Any           |
+| Manage owners, domain rules, slugs, or collection display | No                  | No                                              | Any          | Any           |
+| Create or delete an organization, or change its plan      | No                  | No                                              | No           | Any           |
+| Import IIIF images and manifests                          | No                  | Own organization with eligible plan and domains | Any          | Any           |
+
+An organization must keep its last owner. Use the REST organization routes for
+settings and membership changes. Better Auth's organization write routes and
+account deletion are disabled so they cannot bypass these rules.
+
+`POST /images` and `POST /manifests` require an admin or collaborator.
+Organization owners may use `POST /organizations/:organizationId/images` and
+`POST /organizations/:organizationId/manifests` on their own Contributor,
+Supporter, or Innovator organization. Source URLs, redirect targets, and IIIF
+resource IDs must match configured organization domains. A scoped import can
+refresh an existing IIIF resource.
+
+Editor uses the existing single-resource `PUT` routes when opening a source.
+Those routes retain their existing behavior.

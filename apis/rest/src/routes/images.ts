@@ -5,7 +5,7 @@ import type { Db } from '@allmaps/db'
 import type { RestEnv } from '@allmaps/env/rest'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
-import { adminDetail } from '../openapi.js'
+import { adminDetail, iiifImportDetail } from '../openapi.js'
 import {
   migrateImage,
   archiveImage,
@@ -341,12 +341,12 @@ export function createImagesRoutes(
         return createImagesFromBody(db, body)
       },
       {
-        admin: true,
+        importIiif: true,
         body: createImageBodySchema,
         detail: {
           summary: 'Create a single IIIF Image from a IIIF URL',
           tags: ['Images'],
-          ...adminDetail
+          ...iiifImportDetail
         }
       }
     )
