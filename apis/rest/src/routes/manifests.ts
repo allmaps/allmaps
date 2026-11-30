@@ -10,7 +10,7 @@ import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { RestEnv } from '@allmaps/env/rest'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
-import { adminDetail } from '../openapi.js'
+import { iiifImportDetail } from '../openapi.js'
 import {
   queryManifests,
   queryManifestCoverage,
@@ -233,14 +233,12 @@ export function createManifestsRoutes(
         return submit(db, queue, 'manifest', body)
       },
       {
-        admin: true,
+        importIiif: true,
         body: importBody,
         detail: {
           summary: 'Queue IIIF Manifest imports',
           tags: ['Manifests'],
-          ...adminDetail,
-          description:
-            'Admin only. Returns HTTP 202 when the queue accepts the submitted resources.'
+          ...iiifImportDetail
         }
       }
     )

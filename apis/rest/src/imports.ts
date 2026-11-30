@@ -33,7 +33,7 @@ export async function submit(
     if (!['https:', 'http:'].includes(parsed.protocol))
       throw new ResponseError('Expected an HTTP URL', 400)
     if (options.domains && !options.domains.includes(parsed.hostname))
-      throw new ResponseError('Domain not allowed', 403)
+      throw new ResponseError(`Domain not allowed: ${parsed.hostname}`, 403)
   }
   if (
     options.expectedId &&

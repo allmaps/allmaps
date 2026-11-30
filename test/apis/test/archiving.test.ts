@@ -429,7 +429,10 @@ describe('admin archiving', () => {
     ).toBe(false)
     for (const path of ['/maps/{mapId}', '/images/{imageId}']) {
       const operation = specification.paths[path].delete
-      expect(operation.security).toEqual([{ sessionCookie: [] }])
+      expect(operation.security).toEqual([
+        { sessionCookie: [] },
+        { bearerAuth: [] }
+      ])
       expect(operation.description).toContain('without deleting')
       expect(operation.description).toContain('unarchives')
     }

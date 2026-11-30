@@ -3,6 +3,7 @@ import {
   pgTable,
   text,
   timestamp,
+  integer,
   boolean,
   jsonb,
   index,
@@ -62,9 +63,33 @@ export const sessions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     impersonatedBy: text('impersonated_by'),
-    activeOrganizationId: text('active_organization_id')
+    activeOrganizationId: text('active_organization_id'),
+    cliExpiresAt: timestamp('cli_expires_at')
   },
-  (table) => [index('sessions_userId_idx').on(table.userId)]
+  (table) => [
+    index('sessions_userId_idx').on(table.userId),
+    check(
+      'sessions_cli_expiry',
+      sql`${table.cliExpiresAt} IS NULL OR ${table.expiresAt} <= ${table.cliExpiresAt}`
+    )
+  ]
+)
+
+export const deviceCodes = pgTable(
+  'device_codes',
+  {
+    id: text('id').primaryKey(),
+    deviceCode: text('device_code').notNull().unique(),
+    userCode: text('user_code').notNull().unique(),
+    userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at').notNull(),
+    status: text('status').notNull(),
+    lastPolledAt: timestamp('last_polled_at'),
+    pollingInterval: integer('polling_interval'),
+    clientId: text('client_id'),
+    scope: text('scope')
+  },
+  (table) => [index('device_codes_expires_at_idx').on(table.expiresAt)]
 )
 
 export const accounts = pgTable(

@@ -6,6 +6,7 @@ import { ResponseError } from '@allmaps/api-shared'
 import {
   sourceRecentlyVerified,
   missingThumbnails,
+  fetchIiifResource,
   createParsedManifest,
   createImageFromUrl
 } from '@allmaps/api-shared/db'
@@ -48,7 +49,11 @@ export async function importResource(
         )
       if (saved) return { ...saved, checksum: task.checksum }
     }
-    const response = await fetchSource(task.url)
+    const response = await fetchIiifResource(
+      task.url,
+      task.domains,
+      AbortSignal.timeout(30000)
+    )
     const data: unknown = await response.json()
     const checksum = await generateChecksum(data)
     if (task.checksum && checksum !== task.checksum)
@@ -78,8 +83,7 @@ export async function importResource(
     }
     const options = {
       allowedUrlDomains: task.domains,
-      allowedParsedUriDomains:
-        task.resourceType === 'image' ? task.domains : undefined
+      allowedParsedUriDomains: task.domains
     }
     const result =
       task.resourceType === 'manifest'

@@ -155,6 +155,39 @@ function assertAllowedDomain(
   }
 }
 
+// Scoped imports must validate redirects before making another request.
+export async function fetchIiifResource(
+  url: string,
+  allowedDomains?: string[],
+  signal?: AbortSignal
+) {
+  const requestOptions = { ...iiifRequestOptions, signal }
+  if (!allowedDomains) return fetchUrl(url, requestOptions)
+
+  const maxRedirects = 5
+  for (let redirects = 0; redirects <= maxRedirects; redirects++) {
+    assertAllowedDomain(getHttpUrlDomain(url), allowedDomains)
+    let response: Response
+    try {
+      response = await fetch(url, { ...requestOptions, redirect: 'manual' })
+    } catch (error) {
+      // Preserve the usual IIIF network error handling.
+      return fetchUrl(url, requestOptions, () => Promise.reject(error))
+    }
+    const location = response.headers.get('Location')
+    if (!location || ![301, 302, 303, 307, 308].includes(response.status)) {
+      return fetchUrl(url, requestOptions, async () => response)
+    }
+    await response.body?.cancel()
+    try {
+      url = new URL(location, url).href
+    } catch {
+      throw new ResponseError('Invalid IIIF redirect URL', 502)
+    }
+  }
+  throw new ResponseError('Too many IIIF redirects', 502)
+}
+
 function fromDbManifest(restBaseUrl: string, dbManifest: DbManifest) {
   return {
     ...dbManifest,
@@ -1036,15 +1069,25 @@ export async function resolveImageServices(
       continue
     getHttpUrlDomain(uri)
     try {
-      const requestedUrl =
-        options.sourceUrl && serviceUri(options.sourceUrl) === uri
-          ? options.sourceUrl
-          : `${uri.replace(/\/$/, '')}/info.json`
-      const data =
+      const sourceUrl = options.sourceUrl
+      const isSource = sourceUrl && serviceUri(sourceUrl) === uri
+      const requestedUrl = isSource
+        ? sourceUrl
+        : `${uri.replace(/\/$/, '')}/info.json`
+      const domains = isSource
+        ? options.allowedUrlDomains
+        : (options.allowedParsedUriDomains ?? options.allowedUrlDomains)
+      const data: unknown =
         options.verifiedSource?.url === requestedUrl
           ? options.verifiedSource.data
-          : await fetchJson(requestedUrl, iiifRequestOptions)
+          : await (await fetchIiifResource(requestedUrl, domains)).json()
       const parsed = Image.parse(data)
+      if (options.allowedParsedUriDomains) {
+        assertAllowedDomain(
+          getHttpUrlDomain(parsed.uri),
+          options.allowedParsedUriDomains
+        )
+      }
       // Independent services may only contribute an additional alias on a
       // domain whose publisher vouched for the association.
       if (
@@ -1056,7 +1099,11 @@ export async function resolveImageServices(
       }
       candidates.push(data)
     } catch (error) {
-      if (serviceUris.length === 1) throw error
+      if (
+        serviceUris.length === 1 ||
+        (error instanceof ResponseError && error.status === 403)
+      )
+        throw error
     }
   }
   if (!candidates.length)
@@ -1086,10 +1133,11 @@ export async function resolveImageServices(
       getHttpUrlDomain(canonicalUri),
       options.allowedParsedUriDomains
     )
-    data = await fetchJson(
+    const response = await fetchIiifResource(
       `${canonicalUri.replace(/\/$/, '')}/info.json`,
-      iiifRequestOptions
+      options.allowedParsedUriDomains ?? options.allowedUrlDomains
     )
+    data = await response.json()
     if (Image.parse(data).uri !== canonicalUri)
       throw new ResponseError('Inconsistent canonical image ID', 409)
   }
@@ -1201,6 +1249,18 @@ export async function createParsedManifest(
       getHttpUrlDomain(newParsedManifest.uri),
       options.allowedParsedUriDomains
     )
+    for (const canvas of newParsedManifest.canvases) {
+      assertAllowedDomain(
+        getHttpUrlDomain(canvas.uri),
+        options.allowedParsedUriDomains
+      )
+      for (const uri of [canvas.image.uri, ...canvas.image.serviceUris]) {
+        assertAllowedDomain(
+          getHttpUrlDomain(uri),
+          options.allowedParsedUriDomains
+        )
+      }
+    }
   }
 
   if (expectedManifestId && newManifestId !== expectedManifestId) {
@@ -1459,7 +1519,10 @@ export async function createManifestFromUrl(
     getHttpUrlDomain(newManifestUrl),
     options.allowedUrlDomains
   )
-  const response = await fetchUrl(newManifestUrl, iiifRequestOptions)
+  const response = await fetchIiifResource(
+    newManifestUrl,
+    options.allowedUrlDomains
+  )
   const newManifestData: unknown = await response.json()
 
   return createParsedManifest(

@@ -95,7 +95,8 @@
       const prev = segments[i - 1]
 
       let label: string
-      if (seg === 'users') label = 'Users'
+      if (i === 0 && seg === 'cli') label = 'CLI'
+      else if (seg === 'users') label = 'Users'
       else if (seg === 'organizations') label = 'Organizations'
       else if (seg === 'profile') label = 'Profile'
       else if (seg === 'lists') label = 'Lists'

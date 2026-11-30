@@ -43,7 +43,7 @@ CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="${NEON_DEV_DATABASE_UR
 
 ## Imports
 
-Public `PUT /images/:id` and `PUT /manifests/:id` require `{url, checksum}`. A current source with up-to-date outputs returns an empty `204`. Admin and organization-scoped import POSTs accept a single resource or a batch. All import routes return an empty `202` after the queue accepts the work. If a send fails, the API returns `503` and clients can retry. Workers check the stored source and outputs on retries.
+Public `PUT /images/:id` and `PUT /manifests/:id` require `{url, checksum}`. A current source with up-to-date outputs returns an empty `204`. Admins and collaborators can submit a single resource or a batch. Organization owners with an eligible plan can submit resources within their configured domains. The worker applies these domain restrictions to redirects and IIIF resource IDs. All import routes return an empty `202` after the queue accepts the work. If a send fails, the API returns `503` and clients can retry. Workers check the stored source and outputs on retries.
 
 Use the 16-character checksum from `@allmaps/id` on the parsed source JSON. Workers verify the checksum and expected canonical identifier when fetching public imports. Matching sources become eligible for upstream verification after 30 days. Editor resolves aliases through its synchronous resolution endpoints and submits imports independently.
 

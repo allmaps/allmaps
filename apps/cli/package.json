@@ -53,9 +53,11 @@
     "@allmaps/transform": "workspace:^",
     "@allmaps/types": "workspace:^",
     "@commander-js/extra-typings": "catalog:",
+    "@napi-rs/keyring": "^2.1.1",
     "commander": "catalog:",
     "open": "^10.1.2",
-    "stream-json": "catalog:"
+    "stream-json": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",
@@ -70,7 +72,6 @@
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:",
-    "zod": "catalog:"
+    "vitest": "catalog:"
   }
 }

@@ -290,6 +290,29 @@ it('validates the submitted proxy payload and stores the canonical metadata on e
   }
 })
 
+it.for(['image', 'manifest'] as const)(
+  'checks the publisher domain before following a scoped %s redirect',
+  async (resourceType, { onTestFinished }) => {
+    const url = 'https://publisher.example/source'
+    const fetchFn = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.redirect('https://other.example/source'))
+    onTestFinished(() => fetchFn.mockRestore())
+    await expect(
+      importResource(context.db, {
+        type: 'import',
+        resourceType,
+        url,
+        domains: ['publisher.example']
+      })
+    ).rejects.toMatchObject({ status: 403 })
+    expect(fetchFn).toHaveBeenCalledExactlyOnceWith(
+      url,
+      expect.objectContaining({ redirect: 'manual' })
+    )
+  }
+)
+
 it('rebuilds unchanged manifest links after the publisher approves a service domain', async ({
   onTestFinished
 }) => {
@@ -328,12 +351,12 @@ it('rebuilds unchanged manifest links after the publisher approves a service dom
   const task = {
     type: 'import',
     resourceType: 'manifest',
-    url,
-    domains: ['registration.example']
+    url
   } as const
-  const register = () =>
-    importResource(db, { ...task, domains: [...task.domains] })
-  const { id } = await register()
+  await expect(
+    importResource(db, { ...task, domains: ['registration.example'] })
+  ).rejects.toMatchObject({ status: 403 })
+  const { id } = await importResource(db, task)
   const links = schema.manifestsToCanvases
   const services = () =>
     db
@@ -346,7 +369,10 @@ it('rebuilds unchanged manifest links after the publisher approves a service dom
     url: 'scans.registration.example',
     type: 'domain'
   })
-  await register()
+  await importResource(db, {
+    ...task,
+    domains: ['registration.example', 'scans.registration.example']
+  })
   expect(await services()).toEqual([{ services: [preferred, alternate] }])
 })
 

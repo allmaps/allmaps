@@ -10,7 +10,7 @@ alias it returns a short-lived `302` to that record. New image IDs hash the exac
 service URI declared in the preferred service's `info.json`. Dimensions come
 from the same response. Registering a manifest stores its canvas links without
 requesting image metadata. When Editor opens an image for editing, it sends
-`PUT /images/:imageId` with `{"url":"…/info.json","resolve":true}` to obtain
+`POST /images/:imageId/resolve` with `{"url":"…/info.json"}` to obtain
 the current document URI and full metadata. Verified metadata is reused.
 Services listed together on a painting body can share
 an image when the manifest publisher controls their domains. Discovery uses
@@ -26,9 +26,23 @@ The manifest detail response reports `imageServicesIndexed` per canvas.
 Editor refreshes a previously registered manifest when it first encounters
 an unindexed canvas with multiple services.
 
-An administrator can move one image with `PATCH /images/:imageId` and a body
-such as `{"url":"https://library.example/iiif/new-id/info.json"}`. The operation
-compares the destination’s pixel dimensions with the source’s saved `info.json`.
+An administrator can move an image when its IIIF service URI changes. For
+example, if `https://maps.example.org/iiif/2/sheet-7` moves to
+`https://maps.example.org/iiif/3/atlas-sheet-007`, send the current Allmaps
+image ID in the path and the destination’s `info.json` URL in the body.
+
+```http
+PATCH /images/7a06f5f02697de35
+Content-Type: application/json
+
+{"infoJsonUrl":"https://maps.example.org/iiif/3/atlas-sheet-007/info.json"}
+```
+
+Allmaps derives the new canonical image ID from the service URI declared in
+that document. In this example the response is
+`{"id":"66074fe40d552035","uri":"https://maps.example.org/iiif/3/atlas-sheet-007"}`.
+
+The operation compares the destination’s pixel dimensions with the source’s saved `info.json`.
 If the source metadata is missing, Allmaps resolves it before comparing. A size
 mismatch returns `409`. A successful move preserves the current maps and Canvas
 links and repoints the alias group. An existing alias can be promoted, including one
@@ -114,3 +128,53 @@ network calls are mocked; state handling, encrypted transport and session writes
 are real. Ordinary Google login, session and account-linking tests also run.
 No deployed browser login has been verified before the develop PR is merged and
 the preview code is deployed.
+
+## Browser access
+
+REST returns credentialed CORS headers for its own origin and HTTPS origins
+with exactly one subdomain under `allmaps.org`. For example, Viewer and Latest
+can use the signed-in user's session. The response echoes the exact origin.
+The apex domain, nested subdomains, and nonstandard ports are outside the
+wildcard. A localhost REST instance also trusts HTTP localhost origins for
+local Console development.
+
+Public reads are available cross-origin without credentials. Editor can
+resolve a single image or manifest with a credential-free `POST /:type/:id/resolve`
+and submit it with `PUT /:type/:id`, where `:type` is `images` or `manifests`. Other browser writes require a trusted origin. Direct CLI and
+server-side requests without a browser origin continue to use normal route
+authentication and permissions.
+
+## Collaborator accounts
+
+Administrators can assign the Collaborator role through the Console user profile
+or `POST /auth/admin/set-role`. REST includes `collaborator` as the account's role
+in user and session responses. Collaborators currently have the same access as
+regular users.
+
+## Organization permissions and IIIF imports
+
+Organization memberships use `owner` and `member`. The role migration keeps
+existing owners, converts legacy organization admins to owners, and normalizes
+other membership roles. Global account roles are unaffected.
+
+| Action                                                    | Organization member | Organization owner                              | Collaborator | Allmaps admin |
+| --------------------------------------------------------- | ------------------- | ----------------------------------------------- | ------------ | ------------- |
+| View organization members                                 | Own organization    | Own organization                                | Any          | Any           |
+| Edit name, logo, homepage, or location                    | No                  | Own organization                                | Any          | Any           |
+| Add and remove regular members                            | No                  | Own organization                                | Any          | Any           |
+| Manage owners, domain rules, slugs, or collection display | No                  | No                                              | Any          | Any           |
+| Create or delete an organization, or change its plan      | No                  | No                                              | No           | Any           |
+| Import IIIF images and manifests                          | No                  | Own organization with eligible plan and domains | Any          | Any           |
+
+An organization must keep its last owner. Use the REST organization routes for
+settings and membership changes. Better Auth's organization write routes and
+account deletion are disabled so they cannot bypass these rules.
+
+`POST /images` and `POST /manifests` require an admin or collaborator.
+Organization owners may use `POST /organizations/:organizationId/images` and
+`POST /organizations/:organizationId/manifests` on their own Contributor,
+Supporter, or Innovator organization. Source URLs, redirect targets, and IIIF
+resource IDs must match configured organization domains. A scoped import can
+refresh an existing IIIF resource.
+
+Import POSTs return an empty `202` after the queue accepts the resources. Editor submits a single image or manifest with a URL and checksum using `PUT`. A fresh resource returns `204`. The worker verifies queued submissions in the background.
