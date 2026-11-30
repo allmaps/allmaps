@@ -161,8 +161,13 @@ async function listOrganizationsForRequest({
     }
   }
 
-  setCacheControl(set, 'public-medium')
-  return listOrganizations(db, env.PUBLIC_REST_BASE_URL, queryParams)
+  const elevated =
+    userRole !== 'public' && needsElevatedLimitRole(queryParams.limit)
+  setCacheControl(set, elevated ? 'private-no-store' : 'public-medium')
+  return listOrganizations(db, env.PUBLIC_REST_BASE_URL, {
+    ...queryParams,
+    userRole
+  })
 }
 
 function organizationsToGeojson(

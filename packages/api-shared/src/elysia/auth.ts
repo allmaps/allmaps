@@ -129,7 +129,7 @@ export function createBetterAuthPlugin<TEnv = Record<string, unknown>>(
           const session = await getOptionalSession()
           const userRole = getUserLimitRole(session?.user)
 
-          if (userRole === 'admin') {
+          if (userRole === 'admin' || userRole === 'collaborator') {
             return userRole
           }
 

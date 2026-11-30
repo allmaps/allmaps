@@ -87,7 +87,7 @@ headers, errors, and request cache-bypass directives also prevent shared reuse.
 
 Cache keys preserve the exact path and complete query string, representation,
 Origin, Accept and Accept-Encoding headers, host, and API/version namespace. The namespaces are
-`rest-v4` and `annotations-v3`; bump them if response semantics or visibility
+`rest-v5` and `annotations-v4`; bump them if response semantics or visibility
 rules change. Cache failures fall back to the handler. Writes and socket cleanup
 run through `waitUntil`. Responses report `X-Allmaps-Cache: HIT|MISS|BYPASS`.
 
@@ -106,7 +106,7 @@ a new location can still miss.
 Writes do not purge these public responses immediately. Credentialed reads and
 explicit no-cache requests go to the database, without storing their response.
 
-Here and Latest omit credentials for map searches within the public limit of 200,
+Here and Latest omit credentials for map searches within the public limit of 50,
 including for signed-in visitors. Larger requests retain `credentials: 'include'`
 so the user's tier still applies. The limit is shared by the API and browser
 helper in `@allmaps/stdlib`. List management and personalized organization requests

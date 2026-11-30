@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   createImageFromUrl,
   createManifestFromUrl,
-  queryOrganizationById
+  queryOrganizationById,
+  listOrganizations
 } from '@allmaps/api-shared/db'
 
 import { createImagesRoutes } from '../src/routes/images.js'
@@ -197,3 +198,23 @@ describe.each([
     expect(create).not.toHaveBeenCalled()
   })
 })
+
+test.each([
+  [50, 'public'],
+  [51, 'private']
+] as const)(
+  'uses the signed-in limit for users without memberships requesting %i organizations',
+  async (limit, cache) => {
+    const { app } = setup('user')
+    const response = await app.handle(
+      new Request(`http://localhost/organizations?limit=${limit}`)
+    )
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Cache-Control')).toContain(cache)
+    expect(listOrganizations).toHaveBeenCalledWith(
+      expect.anything(),
+      env.PUBLIC_REST_BASE_URL,
+      expect.objectContaining({ limit, userRole: 'user' })
+    )
+  }
+)

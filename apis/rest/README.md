@@ -153,6 +153,25 @@ or `POST /auth/admin/set-role`. REST includes `collaborator` as the account's ro
 in user and session responses. Collaborators currently have the same access as
 regular users.
 
+## API item and page limits
+
+Bounded collection queries default to 50 items. Supply a positive integer for
+`limit` to request a different size. The API caps the result
+according to the caller. REST and Annotations use the same limits.
+
+| Caller | Maximum items per request | Planned maximum pages per traversal |
+| --- | ---: | ---: |
+| Public or anonymous session | 50 | 5 |
+| Signed-in user | 100 | 10 |
+| Collaborator | 500 | 100 |
+| Member of a qualifying plan querying that organization | 500 | 100 |
+| Allmaps admin | 500 | 100 |
+
+Contributor, Supporter, and Innovator qualify for the organization limit.
+Members use their account limit outside that organization. Complete map and
+annotation responses for an individual IIIF resource still include every map.
+The page caps take effect when the APIs support cursor pagination.
+
 ## Organization permissions and IIIF imports
 
 Organization memberships use `owner` and `member`. The role migration keeps
