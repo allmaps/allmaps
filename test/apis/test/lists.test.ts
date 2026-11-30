@@ -130,6 +130,92 @@ describe('list access and Starred item limits', () => {
     )!
   }
 
+  it('lets Viewer use its session to manage Starred items', async () => {
+    const origin = 'https://viewer.allmaps.org'
+    const headers = { ...(await login('local-editor')), Origin: origin }
+    const { id } = starredList('local-editor')
+    const { id: imageId } = context.seedCatalog!.images[0]
+    const path = `/lists/${id}/items`
+    const session = await rest('/auth/get-session', { headers })
+    expect(session.status).toBe(200)
+    expect(await session.json()).toMatchObject({
+      user: { slug: 'local-editor' }
+    })
+
+    const preflight = await rest(path + '/url', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: origin,
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'content-type'
+      }
+    })
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get('Access-Control-Allow-Methods')).toContain(
+      'POST'
+    )
+
+    const added = await rest(path + '/url', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        url: `https://annotations.allmaps.org/images/${imageId}`
+      })
+    })
+    expect(added.status).toBe(200)
+    const removed = await rest(path + `?imageId=${imageId}`, {
+      method: 'DELETE',
+      headers
+    })
+    expect(removed.status).toBe(200)
+
+    for (const response of [session, preflight, added, removed]) {
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBe(origin)
+      expect(response.headers.get('Access-Control-Allow-Credentials')).toBe(
+        'true'
+      )
+    }
+  })
+
+  it('restricts browser writes while allowing public reads and direct API calls', async () => {
+    const headers = await login('local-editor')
+    const { id } = starredList('local-editor')
+    const { id: imageId } = context.seedCatalog!.images[0]
+    const path = `/lists/${id}/items`
+    const add = (requestHeaders: HeadersInit) =>
+      rest(path, {
+        method: 'POST',
+        headers: requestHeaders,
+        body: JSON.stringify({ imageId })
+      })
+
+    for (const origin of [
+      'http://viewer.allmaps.org',
+      'https://allmaps.org',
+      'https://nested.viewer.allmaps.org',
+      'https://viewer.allmaps.org:8443',
+      'https://viewer.allmaps.org.example'
+    ]) {
+      const read = await rest('/projections', { headers: { Origin: origin } })
+      expect(read.status).toBe(200)
+      expect(read.headers.get('Access-Control-Allow-Origin')).toBe(origin)
+      expect(read.headers.get('Access-Control-Allow-Credentials')).toBeNull()
+
+      const write = await add({ ...headers, Origin: origin })
+      expect(write.status, origin).toBe(403)
+      expect(write.headers.get('Access-Control-Allow-Credentials')).toBeNull()
+    }
+
+    expect(
+      (await add({ ...headers, 'Sec-Fetch-Site': 'cross-site' })).status
+    ).toBe(403)
+    expect((await add(headers)).status).toBe(200)
+    expect(
+      (await rest(path + `?imageId=${imageId}`, { method: 'DELETE', headers }))
+        .status
+    ).toBe(200)
+  })
+
   it.each(['local-editor', 'local-member'])(
     'lets %s manage their own Starred items without managing lists',
     async (slug) => {
