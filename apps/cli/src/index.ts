@@ -11,6 +11,7 @@ import { fetch } from './commands/fetch.ts'
 import { frame } from './commands/frame.ts'
 import { open } from './commands/open.ts'
 import { id } from './commands/id.ts'
+import { importIiif } from './commands/import.ts'
 import { iiif } from './commands/iiif.ts'
 import { transform } from './commands/transform.ts'
 
@@ -29,6 +30,7 @@ const program = new Command()
   .addCommand(fetch())
   .addCommand(frame())
   .addCommand(iiif())
+  .addCommand(importIiif())
   .addCommand(id())
   .addCommand(open())
   .addCommand(script())
