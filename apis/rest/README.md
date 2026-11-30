@@ -177,5 +177,10 @@ Supporter, or Innovator organization. Source URLs, redirect targets, and IIIF
 resource IDs must match configured organization domains. A scoped import can
 refresh an existing IIIF resource.
 
+Georeference imports through `POST /maps` and `PATCH /maps/:mapId` require an
+Allmaps admin. REST checks the current session, then forwards the import to Live
+using the shared `LIVE_IMPORT_SECRET`. Configure both services before deployment.
+See the [Live API setup instructions](../live/README.md#configure-http-imports).
+
 Editor uses the existing single-resource `PUT` routes when opening a source.
 Those routes retain their existing behavior.

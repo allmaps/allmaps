@@ -13,7 +13,7 @@ if (!env.DATABASE_URL) {
 const database = getPgContext(env.DATABASE_URL)
 const shareDb = new AllmapsShareDB(database)
 
-const { server, wss } = createLiveServer(shareDb)
+const { server, wss } = createLiveServer(shareDb, env)
 
 console.log(`⚡ Allmaps Live API starting...`)
 
