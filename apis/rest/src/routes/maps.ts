@@ -194,7 +194,7 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
           ...adminDetail,
           summary: 'Archive a map',
           description:
-            'Archive a map so it drops out of map searches. Direct reads and historical annotations remain available. The next saved Editor change on the image unarchives the image and all its maps. Allmaps admins only.',
+            'Archive a map without deleting its data. Archiving removes the map from map searches. Direct reads and historical annotations remain available. The next saved Editor change on the image unarchives the image and all its maps. Allmaps admins only.',
           tags: ['Maps'],
           responses: archiveResponses
         }

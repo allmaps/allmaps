@@ -121,7 +121,7 @@ export function createImagesRoutes(
           ...adminDetail,
           summary: 'Archive an image and its maps',
           description:
-            'Archive an image and all of its maps. Direct reads and historical annotations remain available. The next saved Editor change on the image unarchives the image and all its maps. Allmaps admins only.',
+            'Archive an image and all of its maps without deleting their data. Direct reads and historical annotations remain available. The next saved Editor change on the image unarchives the image and all its maps. Allmaps admins only.',
           tags: ['Images'],
           responses: archiveResponses
         }
