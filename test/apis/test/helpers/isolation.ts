@@ -11,7 +11,7 @@ import ports from '../../../../ports.json' with { type: 'json' }
 
 let root: string | undefined
 const allowedPorts = new Set<number>()
-const developmentPorts = new Set<number>(Object.values(ports))
+const developmentPorts = new Set<number>([...Object.values(ports), 5432])
 
 export function testDirectory() {
   if (!root) throw new Error('API test isolation has not been installed')
@@ -182,6 +182,7 @@ export function assertRunnerConfiguration(configuration: {
   database: string
   dataDir?: string
   environment: Record<string, string | undefined>
+  socketPort?: number
   fixturePort?: number
   migrationsDirectory?: string
   reuseFixtureServer?: boolean
@@ -204,5 +205,7 @@ export function assertRunnerConfiguration(configuration: {
       throw new Error('API tests require local HTTP')
     assertConnection(url.hostname.replace(/^\[|\]$/g, ''), url.port)
   }
+  if (configuration.socketPort !== undefined)
+    assertConnection('127.0.0.1', configuration.socketPort)
   assertConnection('127.0.0.1', configuration.fixturePort)
 }
