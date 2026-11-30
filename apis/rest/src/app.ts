@@ -1,7 +1,7 @@
+import { paginationHeaders, setCacheControl } from '@allmaps/api-shared'
 import { cors } from '@elysiajs/cors'
 import { openapi } from '@elysiajs/openapi'
 
-import { setCacheControl } from '@allmaps/api-shared'
 import {
   createCachePolicy,
   documentMapQueryParameters,
@@ -105,7 +105,13 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
         return status(403, { error: 'Untrusted origin' })
       }
     })
-    .use(cors({ origin: () => true, credentials: false }))
+    .use(
+      cors({
+        origin: () => true,
+        credentials: false,
+        exposeHeaders: paginationHeaders
+      })
+    )
     .use(createCachePolicy())
     .onAfterHandle(documentMapQueryParameters)
     .use(

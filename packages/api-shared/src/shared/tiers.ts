@@ -36,7 +36,6 @@ export const MAX_LIMITS: Record<UserRole, number> = {
   admin: ADMIN_MAX_LIMIT
 }
 
-// Page caps are policy only until cursor pagination enforces them.
 export const MAX_PAGES: Record<UserRole, number> = {
   public: PUBLIC_MAX_PAGES,
   user: USER_MAX_PAGES,

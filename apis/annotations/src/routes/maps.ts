@@ -1,17 +1,21 @@
 import { apiExamples, mapsQuerySchema } from '@allmaps/api-shared/elysia'
-import { generateAnnotation, type GeoreferencedMap } from '@allmaps/annotation'
-import { queryMaps } from '@allmaps/api-shared/db'
 import {
+  createPagination,
+  paginationQueryProperties,
+  paginationDetail,
   normalizeMapsQueryParams,
   queryRandom,
   setCacheControl
 } from '@allmaps/api-shared'
+import { t } from 'elysia'
+
+import { generateAnnotation, type GeoreferencedMap } from '@allmaps/annotation'
+import { queryMaps } from '@allmaps/api-shared/db'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { AnnotationsEnv } from '@allmaps/env/annotations'
 
 import { createElysia, createBetterAuthPlugin, RegExpRoute } from '../elysia.js'
-import { readAnnotationQuery } from '../query.js'
 
 const mapRoute = new RegExpRoute<{
   mapId: string
@@ -34,18 +38,21 @@ export function createMapsRoutes(
     .get(
       '/maps',
       async ({ request, env, db, set, getLimitRole }) => {
-        const { filters, userRole } = await readAnnotationQuery(
+        const queryParams = normalizeMapsQueryParams(request)
+        const userRole = await getLimitRole()
+        const pagination = await createPagination(
           request,
-          getLimitRole
-        )
-        setCacheControl(
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          queryParams.intersectsWith || queryParams.containedBy
+            ? 'maps:scale:v1'
+            : 'maps:updated:v1'
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
           db,
-          { ...filters, userRole },
+          { ...queryParams, userRole, pagination },
           {
             id: request.url,
             format: 'annotation',
@@ -56,8 +63,12 @@ export function createMapsRoutes(
         )
       },
       {
-        query: mapsQuerySchema,
+        query: t.Object({
+          ...mapsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get Georeference Annotations',
           description:
             'Search current georeferenced maps and return an `AnnotationPage`. Filter by location, source domain, scale, area, or modification date. Each annotation identifies the IIIF resource and includes ground control points and a mask where available. For example, `GET /maps?intersects=52.01,4.36&limit=10`.',
@@ -68,18 +79,21 @@ export function createMapsRoutes(
     .get(
       '/maps.geojson',
       async ({ request, env, db, set, getLimitRole }) => {
-        const { filters, userRole } = await readAnnotationQuery(
+        const queryParams = normalizeMapsQueryParams(request)
+        const userRole = await getLimitRole()
+        const pagination = await createPagination(
           request,
-          getLimitRole
-        )
-        setCacheControl(
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          queryParams.intersectsWith || queryParams.containedBy
+            ? 'maps:scale:v1'
+            : 'maps:updated:v1'
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
           db,
-          { ...filters, userRole },
+          { ...queryParams, userRole, pagination },
           {
             id: request.url,
             format: 'geojson',
@@ -90,8 +104,12 @@ export function createMapsRoutes(
         )
       },
       {
-        query: mapsQuerySchema,
+        query: t.Object({
+          ...mapsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get map footprints as GeoJSON',
           description:
             'Return a GeoJSON `FeatureCollection` with one geographic footprint per matching map. Each feature includes the map record in `properties`. For example, `GET /maps.geojson?containedBy=51.98,4.30,52.05,4.42&limit=10`.',

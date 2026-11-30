@@ -110,10 +110,10 @@ test.each([
     const response = await app.handle(new Request(url))
     expect(response.status).toBe(200)
     expect(db.query.images.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ limit: maximum })
+      expect.objectContaining({ limit: maximum + 1 })
     )
     expect(response.headers.get('Cache-Control')).toContain(
-      maximum > 50 ? 'private' : 'public'
+      role ? 'private' : 'public'
     )
   }
 )

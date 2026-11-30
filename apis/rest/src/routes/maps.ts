@@ -1,3 +1,11 @@
+import {
+  createPagination,
+  paginationQueryProperties,
+  paginationDetail,
+  ResponseError,
+  normalizeMapsQueryParams,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
 import type { DocumentDecoration } from 'elysia'
 
@@ -9,18 +17,13 @@ import {
 
 import { validateGeoreferencedMap } from '@allmaps/annotation'
 import type { Db } from '@allmaps/db'
+
 import {
   queryMaps,
   queryChecksums,
   archiveMap,
   resolveImageServices
 } from '@allmaps/api-shared/db'
-import {
-  ResponseError,
-  needsElevatedLimitRole,
-  normalizeMapsQueryParams,
-  setCacheControl
-} from '@allmaps/api-shared'
 
 import {
   RegExpRoute,
@@ -204,17 +207,20 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
       '/maps',
       async ({ request, env, db, set, getLimitRole }) => {
         const queryParams = normalizeMapsQueryParams(request)
-        const userRole = needsElevatedLimitRole(queryParams.limit)
-          ? await getLimitRole()
-          : 'public'
-        setCacheControl(
+        const userRole = await getLimitRole()
+        const pagination = await createPagination(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          queryParams.intersectsWith || queryParams.containedBy
+            ? 'maps:scale:v1'
+            : 'maps:updated:v1'
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
           db,
-          { ...queryParams, userRole },
+          { ...queryParams, userRole, pagination },
           {
             format: 'map',
             expectRows: false,
@@ -224,8 +230,12 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
         )
       },
       {
-        query: restMapsQuerySchema,
+        query: t.Object({
+          ...restMapsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get maps',
           description:
             'Search current georeferenced map records. ' +
@@ -241,17 +251,20 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
       '/maps.geojson',
       async ({ request, env, db, set, getLimitRole }) => {
         const queryParams = normalizeMapsQueryParams(request)
-        const userRole = needsElevatedLimitRole(queryParams.limit)
-          ? await getLimitRole()
-          : 'public'
-        setCacheControl(
+        const userRole = await getLimitRole()
+        const pagination = await createPagination(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          queryParams.intersectsWith || queryParams.containedBy
+            ? 'maps:scale:v1'
+            : 'maps:updated:v1'
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
           db,
-          { ...queryParams, userRole },
+          { ...queryParams, userRole, pagination },
           {
             format: 'geojson',
             expectRows: false,
@@ -261,8 +274,12 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
         )
       },
       {
-        query: restMapsQuerySchema,
+        query: t.Object({
+          ...restMapsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get maps as GeoJSON',
           description:
             'Search current georeferenced maps and return a GeoJSON `FeatureCollection` with one geographic footprint per result. Each feature includes the map record in `properties`. For example, `GET /maps.geojson?containedBy=51.98,4.30,52.05,4.42&limit=10`.',

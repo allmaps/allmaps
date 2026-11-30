@@ -159,7 +159,7 @@ Bounded collection queries default to 50 items. Supply a positive integer for
 `limit` to request a different size. The API caps the result
 according to the caller. REST and Annotations use the same limits.
 
-| Caller | Maximum items per request | Planned maximum pages per traversal |
+| Caller | Maximum items per request | Maximum pages per traversal |
 | --- | ---: | ---: |
 | Public or anonymous session | 50 | 5 |
 | Signed-in user | 100 | 10 |
@@ -170,7 +170,48 @@ according to the caller. REST and Annotations use the same limits.
 Contributor, Supporter, and Innovator qualify for the organization limit.
 Members use their account limit outside that organization. Complete map and
 annotation responses for an individual IIIF resource still include every map.
-The page caps take effect when the APIs support cursor pagination.
+
+## Cursor pagination
+
+Request a collection such as `GET /images?limit=20`. Follow the URL marked
+`rel="next"` or `rel="prev"` in the `Link` response header. Each URL preserves
+the filters and effective page size. Start a new traversal to change them.
+
+These routes support cursors:
+
+- REST `/images`, `/canvases`, `/manifests`, `/maps`, and `/maps.geojson`.
+- REST `/organizations`, `/organizations.geojson`, and the images, canvases, and
+  manifests collections under `/organizations/:organizationId`.
+- REST `/users` for Allmaps admins.
+- Annotations `/maps`, `/maps.geojson`, `/organizations/:slug`, and
+  `/organizations/:slug.geojson`.
+
+The APIs return their usual array, FeatureCollection, or AnnotationPage. Browser
+clients can read the following response headers through CORS.
+
+| Header | Meaning |
+| --- | --- |
+| `Link` | Available next and previous pages. An empty page after deletions links back to the first page with `rel="first"`. |
+| `X-Pagination-Limit` | Effective items per page. |
+| `X-Pagination-Returned-Count` | Items returned on this page. |
+| `X-Pagination-Page` | One-based page number. |
+| `X-Pagination-Max-Pages` | Current caller’s page cap. |
+| `X-Pagination-Limited` | `true` when the cap prevents returning a next link even though more rows exist. |
+
+Cursors expire 24 hours after the first page. The API signs them with
+`BETTER_AUTH_SECRET` and verifies the endpoint, filters, order, and page size
+on subsequent requests. Rotating that secret invalidates existing cursors.
+Invalid or expired tokens return HTTP 400. Each request applies the current
+caller's limits. Following a cursor that exceeds those limits returns HTTP 403.
+
+Each page reads current data. IIIF resources sort by ID, organizations by name
+and ID, and users by creation time and ID. Maps sort by update time, or by scale
+for spatial queries, with the full map key breaking ties. Changes to a sort key
+during traversal can move an item between pages.
+
+The `20261130214553_pagination-ordering` migration adds the indexes for the
+organization and user directories and extends the latest georeferenced maps
+index with the map key.
 
 ## Organization permissions and IIIF imports
 

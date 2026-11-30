@@ -28,7 +28,7 @@ export default {
       request,
       {
         cache: caches.default,
-        namespace: 'rest-v5',
+        namespace: 'rest-v6',
         waitUntil: (promise) => executionContext.waitUntil(promise)
       },
       async () => {

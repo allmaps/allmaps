@@ -1,3 +1,14 @@
+import {
+  createPagination,
+  paginationQueryProperties,
+  paginationDetail,
+  ResponseError,
+  clampLimit,
+  needsElevatedLimitRole,
+  normalizeMapsQueryParams,
+  queryRandom,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
 
 import { apiExamples } from '@allmaps/api-shared/elysia'
@@ -27,14 +38,6 @@ import {
   queryMaps,
   queryImageChecksums
 } from '@allmaps/api-shared/db'
-import {
-  ResponseError,
-  clampLimit,
-  needsElevatedLimitRole,
-  normalizeMapsQueryParams,
-  queryRandom,
-  setCacheControl
-} from '@allmaps/api-shared'
 
 const imageParams = t.Object({
   imageId: t.String({
@@ -129,24 +132,34 @@ export function createImagesRoutes(
     )
     .get(
       '/images',
-      async ({ env, db, query, set, getLimitRole }) => {
-        const userRole = needsElevatedLimitRole(query.limit)
-          ? await getLimitRole()
-          : 'public'
-        setCacheControl(
+      async ({ request, env, db, query, set, getLimitRole }) => {
+        const userRole = await getLimitRole()
+        const pagination = await createPagination(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          'images:id:v1'
         )
         return queryImages(
           env.PUBLIC_REST_BASE_URL,
           db,
-          { georeferenced: query.georeferenced, limit: query.limit, userRole },
+          {
+            georeferenced: query.georeferenced,
+            limit: query.limit,
+            userRole,
+            pagination
+          },
           { expectRows: false, singular: false }
         )
       },
       {
-        query: imagesQuerySchema,
+        query: t.Object({
+          ...imagesQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get IIIF Images',
           description:
             'List indexed IIIF image records. Use `georeferenced=false` to find images without a current map record. A current record can include unfinished georeferencing. For example, `GET /images?georeferenced=false&limit=10`.',

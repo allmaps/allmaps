@@ -37,6 +37,9 @@ export const users = pgTable(
     slug: text('slug')
   },
   (table) => [
+    index('users_created_at_id_idx')
+      .on(table.createdAt, table.id)
+      .where(sql`${table.isAnonymous} = false`),
     uniqueIndex('users_slug_uidx')
       .on(table.slug)
       .where(sql`${table.slug} IS NOT NULL`),
@@ -147,6 +150,7 @@ export const organizations = pgTable(
     location: jsonb('location').$type<OrganizationLocation>()
   },
   (table) => [
+    index('organizations_name_id_idx').on(table.name, table.id),
     uniqueIndex('organizations_slug_uidx').on(table.slug),
     check(
       'organizations_slug_format',

@@ -1,3 +1,13 @@
+import {
+  createPagination,
+  paginationQueryProperties,
+  paginationDetail,
+  clampLimit,
+  needsElevatedLimitRole,
+  normalizeMapsQueryParams,
+  queryRandom,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
 
 import { apiExamples } from '@allmaps/api-shared/elysia'
@@ -20,13 +30,6 @@ import {
   createManifestFromUrl,
   queryMaps
 } from '@allmaps/api-shared/db'
-import {
-  clampLimit,
-  needsElevatedLimitRole,
-  normalizeMapsQueryParams,
-  queryRandom,
-  setCacheControl
-} from '@allmaps/api-shared'
 
 const manifestParams = t.Object({
   manifestId: t.String({
@@ -53,18 +56,24 @@ export function createManifestsRoutes(
     .use(createBetterAuthPlugin(betterAuth))
     .get(
       '/manifests',
-      async ({ db, env, query, set, getLimitRole }) => {
-        const userRole = needsElevatedLimitRole(query.limit)
-          ? await getLimitRole()
-          : 'public'
-        setCacheControl(
+      async ({ request, db, env, query, set, getLimitRole }) => {
+        const userRole = await getLimitRole()
+        const pagination = await createPagination(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          'manifests:id:v1'
         )
         return queryManifests(
           env.PUBLIC_REST_BASE_URL,
           db,
-          { georeferenced: query.georeferenced, limit: query.limit, userRole },
+          {
+            georeferenced: query.georeferenced,
+            limit: query.limit,
+            userRole,
+            pagination
+          },
           { expectRows: false, singular: false }
         )
       },
@@ -76,9 +85,11 @@ export function createManifestsRoutes(
                 'Filter by whether any indexed canvas has an image with a current map record. Unfinished maps also count.'
             })
           ),
-          limit: resourceLimitSchema
+          limit: resourceLimitSchema,
+          ...paginationQueryProperties
         }),
         detail: {
+          ...paginationDetail,
           summary: 'Get IIIF Manifests',
           description:
             'List indexed IIIF Manifest records with links to their canvases and images. Use `georeferenced=true` to select manifests with at least one current map record on a linked image. For example, `GET /manifests?georeferenced=true&limit=10`.',

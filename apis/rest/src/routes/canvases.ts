@@ -1,3 +1,13 @@
+import {
+  createPagination,
+  paginationQueryProperties,
+  paginationDetail,
+  clampLimit,
+  needsElevatedLimitRole,
+  normalizeMapsQueryParams,
+  queryRandom,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
 
 import { apiExamples } from '@allmaps/api-shared/elysia'
@@ -8,13 +18,6 @@ import type { RestEnv } from '@allmaps/env/rest'
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
 import { resourceLimitSchema, resourceMapsQuerySchema } from '../openapi.js'
 import { queryCanvases, queryMaps } from '@allmaps/api-shared/db'
-import {
-  clampLimit,
-  needsElevatedLimitRole,
-  normalizeMapsQueryParams,
-  queryRandom,
-  setCacheControl
-} from '@allmaps/api-shared'
 
 const canvasParams = t.Object({
   canvasId: t.String({
@@ -41,24 +44,34 @@ export function createCanvasesRoutes(
     .use(createBetterAuthPlugin(betterAuth))
     .get(
       '/canvases',
-      async ({ db, env, query, set, getLimitRole }) => {
-        const userRole = needsElevatedLimitRole(query.limit)
-          ? await getLimitRole()
-          : 'public'
-        setCacheControl(
+      async ({ request, db, env, query, set, getLimitRole }) => {
+        const userRole = await getLimitRole()
+        const pagination = await createPagination(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          'canvases:id:v1'
         )
         return queryCanvases(
           env.PUBLIC_REST_BASE_URL,
           db,
-          { georeferenced: query.georeferenced, limit: query.limit, userRole },
+          {
+            georeferenced: query.georeferenced,
+            limit: query.limit,
+            userRole,
+            pagination
+          },
           { expectRows: false, singular: false }
         )
       },
       {
-        query: canvasesQuerySchema,
+        query: t.Object({
+          ...canvasesQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get IIIF Canvases',
           description:
             'List indexed IIIF Canvas records with links to images and manifests. Use `georeferenced=true` to select canvases with a current map record on a linked image. For example, `GET /canvases?georeferenced=true&limit=10`.',
