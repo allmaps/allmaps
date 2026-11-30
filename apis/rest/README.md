@@ -26,9 +26,23 @@ The manifest detail response reports `imageServicesIndexed` per canvas.
 Editor refreshes a previously registered manifest when it first encounters
 an unindexed canvas with multiple services.
 
-An administrator can move one image with `PATCH /images/:imageId` and a body
-such as `{"url":"https://library.example/iiif/new-id/info.json"}`. The operation
-compares the destination’s pixel dimensions with the source’s saved `info.json`.
+An administrator can move an image when its IIIF service URI changes. For
+example, if `https://maps.example.org/iiif/2/sheet-7` moves to
+`https://maps.example.org/iiif/3/atlas-sheet-007`, send the current Allmaps
+image ID in the path and the destination’s `info.json` URL in the body.
+
+```http
+PATCH /images/7a06f5f02697de35
+Content-Type: application/json
+
+{"infoJsonUrl":"https://maps.example.org/iiif/3/atlas-sheet-007/info.json"}
+```
+
+Allmaps derives the new canonical image ID from the service URI declared in
+that document. In this example the response is
+`{"id":"66074fe40d552035","uri":"https://maps.example.org/iiif/3/atlas-sheet-007"}`.
+
+The operation compares the destination’s pixel dimensions with the source’s saved `info.json`.
 If the source metadata is missing, Allmaps resolves it before comparing. A size
 mismatch returns `409`. A successful move preserves the current maps and Canvas
 links and repoints the alias group. An existing alias can be promoted, including one
