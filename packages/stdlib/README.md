@@ -10,7 +10,7 @@ MIT
 
 ### `PUBLIC_API_MAX_LIMIT`
 
-Maximum number of maps available without authentication in the Allmaps APIs (`200`).
+Maximum number of maps available without authentication in the Allmaps APIs (`50`).
 
 ### `angle(line)`
 

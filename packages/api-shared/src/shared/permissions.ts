@@ -20,7 +20,7 @@ export function getUserLimitRole(
   user: SessionUser | null | undefined
 ): UserRole {
   if (!isSignedInUser(user)) return 'public'
-  if (user?.role === 'admin') return 'admin'
+  if (user?.role === 'admin' || user?.role === 'collaborator') return user.role
   return 'user'
 }
 

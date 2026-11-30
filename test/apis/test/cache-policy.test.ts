@@ -298,7 +298,7 @@ describe('cache policies for every REST and annotations endpoint', () => {
   }
   for (const api of ['rest', 'annotations'] as const) {
     it.each([
-      ['/maps?limit=200', 30],
+      ['/maps?limit=50', 30],
       ['/manifests/:manifestId', 300]
     ] as const)(
       `${api}: changed data becomes visible after %s expires`,
@@ -360,20 +360,20 @@ describe('cache policies for every REST and annotations endpoint', () => {
     )
 
     it(`${api}: preserves signed-in access to elevated map limits`, async () => {
-      // More than 200 real rows makes a silently lost session observable.
+      // More than 50 real rows makes a silently lost session observable.
       await context.client.query(
         `
         INSERT INTO maps (id, image_id, checksum, image_checksum, version, latest, data, resource_mask, geo_mask)
         SELECT 'cace9000' || lpad(to_hex(n), 8, '0'), image_id, checksum, image_checksum,
           version, latest, data, resource_mask, geo_mask
-        FROM maps CROSS JOIN generate_series(1, 205) AS n
+        FROM maps CROSS JOIN generate_series(1, 55) AS n
         WHERE id = $1 AND latest`,
         [replacements.mapId]
       )
       try {
-        const publicRead = await request(api, '/maps?limit=201')
+        const publicRead = await request(api, '/maps?limit=51')
         const origin = 'https://latest.allmaps.org'
-        const signedInRead = await request(api, '/maps?limit=201', {
+        const signedInRead = await request(api, '/maps?limit=51', {
           headers: { Cookie: cookie, ...(api === 'rest' && { Origin: origin }) }
         })
         if (api === 'rest') {
@@ -390,10 +390,10 @@ describe('cache policies for every REST and annotations endpoint', () => {
         const signedInData = await signedInRead.json()
         expect(
           api === 'rest' ? publicData.length : publicData.items.length
-        ).toBe(200)
+        ).toBe(50)
         expect(
           api === 'rest' ? signedInData.length : signedInData.items.length
-        ).toBe(201)
+        ).toBe(51)
         expect(signedInRead.headers.get('Cache-Control')).toBe(privatePolicy)
       } finally {
         await context.client.query("DELETE FROM maps WHERE id LIKE 'cace9000%'")

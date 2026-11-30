@@ -28,7 +28,7 @@ export default {
       request,
       {
         cache: caches.default,
-        namespace: 'annotations-v3',
+        namespace: 'annotations-v4',
         waitUntil: (promise) => executionContext.waitUntil(promise)
       },
       async () => {

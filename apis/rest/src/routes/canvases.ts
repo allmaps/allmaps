@@ -66,7 +66,7 @@ export function createCanvasesRoutes(
           ? await getLimitRole()
           : 'public'
         setCacheControl(set, 'private-no-store')
-        const limit = clampLimit(query.limit ?? 100, userRole)
+        const limit = clampLimit(query.limit, userRole)
         return queryRandom(
           limit,
           async (op, randomId, queryLimit) => {

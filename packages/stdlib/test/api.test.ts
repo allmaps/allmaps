@@ -8,12 +8,12 @@ import {
 } from '../src/api.js'
 
 describe('public API reads', () => {
-  it.each([1, 50, 100, PUBLIC_API_MAX_LIMIT])(
+  it.each([1, PUBLIC_API_MAX_LIMIT - 1, PUBLIC_API_MAX_LIMIT])(
     'omits credentials for a public map limit of %s',
     (limit) => expect(getMapQueryCredentials(limit)).toBe('omit')
   )
 
-  it.each([PUBLIC_API_MAX_LIMIT + 1, 400, 600, 0, -1, 1.5, NaN, Infinity])(
+  it.each([PUBLIC_API_MAX_LIMIT + 1, 100, 500, 0, -1, 1.5, NaN, Infinity])(
     'preserves authentication for elevated or invalid limit %s',
     (limit) => expect(getMapQueryCredentials(limit)).toBe('include')
   )

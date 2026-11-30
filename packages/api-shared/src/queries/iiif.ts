@@ -457,7 +457,7 @@ export async function queryImages(
       : undefined,
     limit: responseOptions.singular
       ? 1
-      : clampLimit(params.limit ?? 100, params.userRole)
+      : clampLimit(params.limit, params.userRole)
   })
 
   if (responseOptions.expectRows && rows.length === 0) {
@@ -744,7 +744,7 @@ export async function queryCanvases(
       : undefined,
     limit: responseOptions.singular
       ? 1
-      : clampLimit(params.limit ?? 100, params.userRole)
+      : clampLimit(params.limit, params.userRole)
   })
 
   if (responseOptions.expectRows && rows.length === 0) {
@@ -880,7 +880,7 @@ export async function queryManifests(
       : undefined,
     limit: responseOptions.singular
       ? 1
-      : clampLimit(params.limit ?? 100, params.userRole)
+      : clampLimit(params.limit, params.userRole)
   })
 
   if (responseOptions.expectRows && rows.length === 0) {
