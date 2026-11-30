@@ -1,7 +1,7 @@
+import { paginationHeaders, setCacheControl } from '@allmaps/api-shared'
 import { cors } from '@elysiajs/cors'
 import { openapi } from '@elysiajs/openapi'
 
-import { setCacheControl } from '@allmaps/api-shared'
 import {
   createCachePolicy,
   getLoginProviders
@@ -30,6 +30,18 @@ import { projections } from './routes/projections.js'
 
 import packageJson from '../package.json' with { type: 'json' }
 
+function isEditorRegistration(request: Request) {
+  // Editor registers one source as it opens, without using a session.
+  return (
+    request.method === 'PUT' &&
+    !request.headers.has('cookie') &&
+    !request.headers.has('authorization') &&
+    /^\/(images|manifests)\/[0-9a-f]{16}\/?$/.test(
+      new URL(request.url).pathname
+    )
+  )
+}
+
 const openApiTags = [
   { name: 'API' },
   { name: 'Maps' },
@@ -50,18 +62,64 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
   ).href
 
   const betterAuthPlugin = createBetterAuthPlugin(betterAuth)
+  const restOrigin = new URL(env.PUBLIC_REST_BASE_URL).origin
+  const consoleOrigin = env.PUBLIC_CONSOLE_BASE_URL
+    ? new URL(env.PUBLIC_CONSOLE_BASE_URL).origin
+    : undefined
+  const isLocal = new URL(restOrigin).hostname === 'localhost'
+  const isTrustedBrowserOrigin = (origin: string) => {
+    if (origin === restOrigin || origin === consoleOrigin) {
+      return true
+    }
+    if (!isLocal) return false
+    try {
+      const url = new URL(origin)
+      return url.protocol === 'http:' && url.hostname === 'localhost'
+    } catch {
+      return false
+    }
+  }
   return createElysia({
     name: 'app'
   })
     .use(betterAuthPlugin)
-    .derive(({ request }) => ({
-      getOptionalSession: () =>
-        betterAuth.auth.api.getSession({ headers: request.headers })
-    }))
     .decorate('error', error)
     .decorate('redirect', redirect)
     .onError(handleApiError)
-    .use(cors({ origin: () => true }))
+    .onRequest(({ request, set, status }) => {
+      const origin = request.headers.get('origin')
+      const trusted = origin !== null && isTrustedBrowserOrigin(origin)
+      const corsMethod =
+        request.method === 'OPTIONS'
+          ? request.headers.get('access-control-request-method')
+          : request.method
+      const latestMapsRead =
+        origin === 'https://latest.allmaps.org' &&
+        (corsMethod === 'GET' || corsMethod === 'HEAD') &&
+        new URL(request.url).pathname === '/maps'
+      if (trusted || latestMapsRead) {
+        set.headers['access-control-allow-credentials'] = 'true'
+      }
+
+      // Browser mutations must come from an explicitly trusted origin. Requests
+      // without an Origin remain available to server-side and CLI clients.
+      if (
+        !['GET', 'HEAD', 'OPTIONS'].includes(request.method) &&
+        ((origin !== null && !trusted) ||
+          (origin === null &&
+            request.headers.get('sec-fetch-site') === 'cross-site')) &&
+        !isEditorRegistration(request)
+      ) {
+        return status(403, { error: 'Untrusted origin' })
+      }
+    })
+    .use(
+      cors({
+        origin: () => true,
+        credentials: false,
+        exposeHeaders: paginationHeaders
+      })
+    )
     .use(createCachePolicy())
     .use(
       openapi({

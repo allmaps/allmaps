@@ -1,3 +1,13 @@
+import {
+  createPagination,
+  paginationQueryProperties,
+  paginationDetail,
+  clampLimit,
+  needsElevatedLimitRole,
+  normalizeMapsQueryParams,
+  queryRandom,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
@@ -5,13 +15,6 @@ import type { RestEnv } from '@allmaps/env/rest'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
 import { queryCanvases, queryMaps } from '@allmaps/api-shared/db'
-import {
-  clampLimit,
-  needsElevatedLimitRole,
-  normalizeMapsQueryParams,
-  queryRandom,
-  setCacheControl
-} from '@allmaps/api-shared'
 
 const canvasesQuerySchema = t.Object({
   georeferenced: t.Optional(t.Boolean()),
@@ -39,24 +42,37 @@ export function createCanvasesRoutes(
     .use(createBetterAuthPlugin(betterAuth))
     .get(
       '/canvases',
-      async ({ db, env, query, set, getLimitRole }) => {
-        const userRole = needsElevatedLimitRole(query.limit)
-          ? await getLimitRole()
-          : 'public'
-        setCacheControl(
+      async ({ request, db, env, query, set, getLimitRole }) => {
+        const userRole = await getLimitRole()
+        const pagination = await createPagination(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          'canvases:id:v1'
         )
         return queryCanvases(
           env.PUBLIC_REST_BASE_URL,
           db,
-          { georeferenced: query.georeferenced, limit: query.limit, userRole },
+          {
+            georeferenced: query.georeferenced,
+            limit: query.limit,
+            userRole,
+            pagination
+          },
           { expectRows: false, singular: false }
         )
       },
       {
-        query: canvasesQuerySchema,
-        detail: { summary: 'Get IIIF Canvases', tags: ['Canvases'] }
+        query: t.Object({
+          ...canvasesQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
+        detail: {
+          ...paginationDetail,
+          summary: 'Get IIIF Canvases',
+          tags: ['Canvases']
+        }
       }
     )
     .get(

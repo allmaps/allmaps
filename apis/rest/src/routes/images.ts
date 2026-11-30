@@ -1,3 +1,14 @@
+import {
+  createPagination,
+  paginationQueryProperties,
+  paginationDetail,
+  ResponseError,
+  clampLimit,
+  needsElevatedLimitRole,
+  normalizeMapsQueryParams,
+  queryRandom,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
@@ -5,7 +16,7 @@ import type { Db } from '@allmaps/db'
 import type { RestEnv } from '@allmaps/env/rest'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
-import { adminDetail } from '../openapi.js'
+import { adminDetail, iiifImportDetail } from '../openapi.js'
 import {
   migrateImage,
   archiveImage,
@@ -18,14 +29,6 @@ import {
   queryMaps,
   queryImageChecksums
 } from '@allmaps/api-shared/db'
-import {
-  ResponseError,
-  clampLimit,
-  needsElevatedLimitRole,
-  normalizeMapsQueryParams,
-  queryRandom,
-  setCacheControl
-} from '@allmaps/api-shared'
 
 const imagesQuerySchema = t.Object({
   georeferenced: t.Optional(t.Boolean()),
@@ -94,24 +97,37 @@ export function createImagesRoutes(
     )
     .get(
       '/images',
-      async ({ env, db, query, set, getLimitRole }) => {
-        const userRole = needsElevatedLimitRole(query.limit)
-          ? await getLimitRole()
-          : 'public'
-        setCacheControl(
+      async ({ request, env, db, query, set, getLimitRole }) => {
+        const userRole = await getLimitRole()
+        const pagination = await createPagination(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          'images:id:v1'
         )
         return queryImages(
           env.PUBLIC_REST_BASE_URL,
           db,
-          { georeferenced: query.georeferenced, limit: query.limit, userRole },
+          {
+            georeferenced: query.georeferenced,
+            limit: query.limit,
+            userRole,
+            pagination
+          },
           { expectRows: false, singular: false }
         )
       },
       {
-        query: imagesQuerySchema,
-        detail: { summary: 'Get IIIF Images', tags: ['Images'] }
+        query: t.Object({
+          ...imagesQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
+        detail: {
+          ...paginationDetail,
+          summary: 'Get IIIF Images',
+          tags: ['Images']
+        }
       }
     )
     .get(
@@ -341,12 +357,12 @@ export function createImagesRoutes(
         return createImagesFromBody(db, body)
       },
       {
-        admin: true,
+        importIiif: true,
         body: createImageBodySchema,
         detail: {
           summary: 'Create a single IIIF Image from a IIIF URL',
           tags: ['Images'],
-          ...adminDetail
+          ...iiifImportDetail
         }
       }
     )

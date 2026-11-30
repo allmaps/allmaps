@@ -1,3 +1,13 @@
+import {
+  createPagination,
+  paginationQueryProperties,
+  paginationDetail,
+  clampLimit,
+  needsElevatedLimitRole,
+  normalizeMapsQueryParams,
+  queryRandom,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
@@ -5,7 +15,7 @@ import type { Db } from '@allmaps/db'
 import type { RestEnv } from '@allmaps/env/rest'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
-import { adminDetail } from '../openapi.js'
+import { iiifImportDetail } from '../openapi.js'
 import {
   queryManifests,
   queryManifestCoverage,
@@ -13,13 +23,6 @@ import {
   createManifestFromUrl,
   queryMaps
 } from '@allmaps/api-shared/db'
-import {
-  clampLimit,
-  needsElevatedLimitRole,
-  normalizeMapsQueryParams,
-  queryRandom,
-  setCacheControl
-} from '@allmaps/api-shared'
 
 const mapsQuerySchema = t.Object({
   imageServiceDomain: t.Optional(t.String()),
@@ -57,27 +60,37 @@ export function createManifestsRoutes(
     .use(createBetterAuthPlugin(betterAuth))
     .get(
       '/manifests',
-      async ({ db, env, query, set, getLimitRole }) => {
-        const userRole = needsElevatedLimitRole(query.limit)
-          ? await getLimitRole()
-          : 'public'
-        setCacheControl(
+      async ({ request, db, env, query, set, getLimitRole }) => {
+        const userRole = await getLimitRole()
+        const pagination = await createPagination(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          'manifests:id:v1'
         )
         return queryManifests(
           env.PUBLIC_REST_BASE_URL,
           db,
-          { georeferenced: query.georeferenced, limit: query.limit, userRole },
+          {
+            georeferenced: query.georeferenced,
+            limit: query.limit,
+            userRole,
+            pagination
+          },
           { expectRows: false, singular: false }
         )
       },
       {
         query: t.Object({
           georeferenced: t.Optional(t.Boolean()),
-          limit: t.Optional(t.Number())
+          ...paginationQueryProperties
         }),
-        detail: { summary: 'Get IIIF Manifests', tags: ['Manifests'] }
+        detail: {
+          ...paginationDetail,
+          summary: 'Get IIIF Manifests',
+          tags: ['Manifests']
+        }
       }
     )
     .get(
@@ -243,12 +256,12 @@ export function createManifestsRoutes(
         return createManifestsFromBody(db, body)
       },
       {
-        admin: true,
+        importIiif: true,
         body: createManifestBodySchema,
         detail: {
           summary: 'Create a IIIF Manifest from a IIIF URL',
           tags: ['Manifests'],
-          ...adminDetail
+          ...iiifImportDetail
         }
       }
     )

@@ -1,8 +1,13 @@
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 
 import * as authSchema from '@allmaps/db/schema/auth'
 
+import { ResponseError } from '../shared/errors.js'
+
 import { clampLimit } from '../shared/limits.js'
+
+import { paginationWhere, paginationOrder } from '../shared/pagination.js'
+import type { Pagination, PaginationColumn } from '../shared/pagination.js'
 
 import type { Db } from '@allmaps/db'
 import type { UserRole } from '../shared/limits.js'
@@ -360,10 +365,19 @@ export async function queryUsers(
   restBaseUrl: string,
   limit?: number,
   includeOrganizations = false,
-  userRole?: UserRole
+  userRole?: UserRole,
+  pagination?: Pagination
 ) {
+  const columns = (users: typeof authSchema.users): PaginationColumn[] => [
+    { column: users.createdAt, direction: 'asc', type: 'string' },
+    { column: users.id, direction: 'asc', type: 'string' }
+  ]
   if (includeOrganizations) {
-    const users = await db.query.users.findMany({
+    let users = await db.query.users.findMany({
+      extras: {
+        cursorCreatedAt: (users) =>
+          sql<string>`${users.createdAt}::text`.as('cursorCreatedAt')
+      },
       with: {
         members: {
           columns: {
@@ -384,23 +398,78 @@ export async function queryUsers(
         }
       },
       where: {
+        RAW: pagination
+          ? (users) => paginationWhere(pagination, columns(users)) ?? sql`TRUE`
+          : undefined,
         isAnonymous: {
           eq: false
         }
       },
-      orderBy: (users, { asc }) => asc(users.createdAt),
-      limit: clampLimit(limit, userRole)
+      orderBy: (users, { asc }) =>
+        pagination
+          ? paginationOrder(pagination, columns(users))
+          : [asc(users.createdAt), asc(users.id)],
+      limit: pagination?.fetchLimit ?? clampLimit(limit, userRole)
     })
 
+    if (pagination)
+      users = await pagination.finish(users, (user) => [
+        user.cursorCreatedAt,
+        user.id
+      ])
     return users.map((user) => fromDbUser(restBaseUrl, user))
   }
 
-  const users = await db
-    .select()
-    .from(authSchema.users)
-    .where(eq(authSchema.users.isAnonymous, false))
-    .orderBy(authSchema.users.createdAt)
-    .limit(clampLimit(limit, userRole))
-
+  let users = await db.query.users.findMany({
+    extras: {
+      cursorCreatedAt: (users) =>
+        sql<string>`${users.createdAt}::text`.as('cursorCreatedAt')
+    },
+    where: {
+      isAnonymous: { eq: false },
+      RAW: pagination
+        ? (users) => paginationWhere(pagination, columns(users)) ?? sql`TRUE`
+        : undefined
+    },
+    orderBy: (users, { asc }) =>
+      pagination
+        ? paginationOrder(pagination, columns(users))
+        : [asc(users.createdAt), asc(users.id)],
+    limit: pagination?.fetchLimit ?? clampLimit(limit, userRole)
+  })
+  if (pagination)
+    users = await pagination.finish(users, (user) => [
+      user.cursorCreatedAt,
+      user.id
+    ])
   return users.map((user) => fromDbUser(restBaseUrl, user))
+}
+
+// Keep Admin assignment and removal database-only, including concurrent promotions.
+export async function setUserRole(
+  db: Db,
+  userId: string,
+  role: 'user' | 'collaborator'
+) {
+  const [user] = await db
+    .update(authSchema.users)
+    .set({ role, updatedAt: new Date() })
+    .where(
+      and(
+        eq(authSchema.users.id, userId),
+        eq(authSchema.users.isAnonymous, false),
+        or(isNull(authSchema.users.role), ne(authSchema.users.role, 'admin'))
+      )
+    )
+    .returning({ id: authSchema.users.id, role: authSchema.users.role })
+  if (user) return user
+  const existing = await db.query.users.findFirst({
+    columns: { id: true },
+    where: { id: { eq: userId } }
+  })
+  if (!existing) throw new ResponseError('User not found', 404)
+  throw new ResponseError(
+    'Admin roles and anonymous accounts cannot be changed here',
+    403
+  )
 }

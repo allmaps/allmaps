@@ -54,7 +54,8 @@ export {
   queryOrganizationMembersById,
   queryUserById,
   queryUserByEmail,
-  queryUsers
+  queryUsers,
+  setUserRole
 } from './queries/auth.js'
 
 export {
@@ -78,3 +79,5 @@ export {
   deleteOrganization
 } from './queries/organizations.js'
 export { normalizeDomain } from './shared/urls.js'
+
+export { changeOrganizationMember } from './queries/members.js'

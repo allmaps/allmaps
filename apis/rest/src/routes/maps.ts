@@ -1,23 +1,31 @@
+import {
+  createPagination,
+  paginationQueryProperties,
+  paginationDetail,
+  ResponseError,
+  normalizeMapsQueryParams,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
-
 import { validateGeoreferencedMap } from '@allmaps/annotation'
 import type { Db } from '@allmaps/db'
+
 import {
   queryMaps,
   queryChecksums,
   archiveMap,
   resolveImageServices
 } from '@allmaps/api-shared/db'
-import {
-  ResponseError,
-  needsElevatedLimitRole,
-  normalizeMapsQueryParams,
-  setCacheControl
-} from '@allmaps/api-shared'
 
-import { RegExpRoute, createElysia, createBetterAuthPlugin } from '../elysia.js'
+import {
+  RegExpRoute,
+  createElysia,
+  createBetterAuthPlugin,
+  error
+} from '../elysia.js'
 import { adminDetail } from '../openapi.js'
 import type { BetterAuthContext } from '@allmaps/db/auth'
+import type { RestEnv } from '@allmaps/env/rest'
 
 const mapsQuerySchema = t.Object({
   limit: t.Optional(t.Number()),
@@ -42,12 +50,25 @@ const mapRoute = new RegExpRoute<{
   /^(?<mapId>[0-9a-f]{16})(@(?<version>[0-9a-f]{16}))?(\.(?<ext>geojson))?$/
 )
 
-async function writeMaps(
-  db: Db,
-  liveBaseUrl: string,
-  body: unknown,
-  mapId?: string
-) {
+async function writeMaps(db: Db, env: RestEnv, body: unknown, mapId?: string) {
+  if (!env.LIVE_IMPORT_SECRET) {
+    return error(503, 'Georeference imports are not configured')
+  }
+
+  const path =
+    mapId === undefined ? '/maps' : `/maps/${encodeURIComponent(mapId)}`
+  const url = new URL(`${env.PUBLIC_LIVE_BASE_URL}${path}`)
+  const localHttp =
+    url.protocol === 'http:' &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  if (
+    (url.protocol !== 'https:' && !localHttp) ||
+    url.username ||
+    url.password
+  ) {
+    return error(503, 'Live imports require HTTPS or local HTTP')
+  }
+
   const mapOrMaps = validateGeoreferencedMap(body)
   if (mapId !== undefined && Array.isArray(mapOrMaps))
     throw new ResponseError('body must be a single map', 400)
@@ -60,12 +81,22 @@ async function writeMaps(
   )
   for (const uri of serviceUris) await resolveImageServices(db, [uri])
 
-  const path = mapId === undefined ? '/maps' : `/maps/${mapId}`
-  const response = await fetch(`${liveBaseUrl}${path}`, {
+  const response = await fetch(url, {
     method: mapId === undefined ? 'POST' : 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${env.LIVE_IMPORT_SECRET}`
+    },
+    redirect: 'error',
     body: JSON.stringify(mapOrMaps)
   })
+
+  if (response.status === 401 || response.status === 403) {
+    return error(502, 'Live import authentication failed')
+  }
+  if (response.status === 503) {
+    return error(503, 'Georeference imports are unavailable')
+  }
 
   if (!response.ok) {
     const data = await response.json().catch(() => ({}))
@@ -104,17 +135,20 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
       '/maps',
       async ({ request, env, db, set, getLimitRole }) => {
         const queryParams = normalizeMapsQueryParams(request)
-        const userRole = needsElevatedLimitRole(queryParams.limit)
-          ? await getLimitRole()
-          : 'public'
-        setCacheControl(
+        const userRole = await getLimitRole()
+        const pagination = await createPagination(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          queryParams.intersectsWith || queryParams.containedBy
+            ? 'maps:scale:v1'
+            : 'maps:updated:v1'
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
           db,
-          { ...queryParams, userRole },
+          { ...queryParams, userRole, pagination },
           {
             format: 'map',
             expectRows: false,
@@ -124,25 +158,31 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
         )
       },
       {
-        query: mapsQuerySchema,
-        detail: { summary: 'Get maps', tags: ['Maps'] }
+        query: t.Object({
+          ...mapsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
+        detail: { ...paginationDetail, summary: 'Get maps', tags: ['Maps'] }
       }
     )
     .get(
       '/maps.geojson',
       async ({ request, env, db, set, getLimitRole }) => {
         const queryParams = normalizeMapsQueryParams(request)
-        const userRole = needsElevatedLimitRole(queryParams.limit)
-          ? await getLimitRole()
-          : 'public'
-        setCacheControl(
+        const userRole = await getLimitRole()
+        const pagination = await createPagination(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          queryParams.intersectsWith || queryParams.containedBy
+            ? 'maps:scale:v1'
+            : 'maps:updated:v1'
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
           db,
-          { ...queryParams, userRole },
+          { ...queryParams, userRole, pagination },
           {
             format: 'geojson',
             expectRows: false,
@@ -152,15 +192,22 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
         )
       },
       {
-        query: mapsQuerySchema,
-        detail: { summary: 'Get maps as GeoJSON', tags: ['Maps'] }
+        query: t.Object({
+          ...mapsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
+        detail: {
+          ...paginationDetail,
+          summary: 'Get maps as GeoJSON',
+          tags: ['Maps']
+        }
       }
     )
     .post(
       '/maps',
       async ({ env, db, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return writeMaps(db, env.PUBLIC_LIVE_BASE_URL, body)
+        return writeMaps(db, env, body)
       },
       {
         admin: true,
@@ -212,7 +259,7 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
       '/maps/:mapId',
       async ({ env, db, params, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return writeMaps(db, env.PUBLIC_LIVE_BASE_URL, body, params.mapId)
+        return writeMaps(db, env, body, params.mapId)
       },
       {
         admin: true,

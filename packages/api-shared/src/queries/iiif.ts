@@ -1,3 +1,4 @@
+import * as iiifSchema from '@allmaps/db/schema/iiif'
 import {
   and,
   arrayContains,
@@ -35,6 +36,8 @@ import {
   registerImageAliases
 } from './image-aliases.js'
 import type { Db, DbOrTx, DbTransaction } from '@allmaps/db'
+import { paginationWhere, paginationOrder } from '../shared/pagination.js'
+import type { Pagination, PaginationColumn } from '../shared/pagination.js'
 import type { UserRole } from '../shared/limits.js'
 
 const iiifRequestOptions = {
@@ -327,6 +330,7 @@ export async function queryImages(
     imageIds?: string[]
     organizationId?: string
     georeferenced?: boolean
+    pagination?: Pagination
     limit?: number
     randomImageId?: string
     randomImageIdOp?: 'gt' | 'lte'
@@ -337,7 +341,14 @@ export async function queryImages(
     singular: boolean
   } = { expectRows: false, singular: false }
 ) {
-  const rows = await db.query.images.findMany({
+  const pagination =
+    responseOptions.singular || params.randomImageId
+      ? undefined
+      : params.pagination
+  const columns = (images: typeof iiifSchema.images): PaginationColumn[] => [
+    { column: images.id, direction: 'asc', type: 'string' }
+  ]
+  let rows = await db.query.images.findMany({
     columns: {
       id: true,
       uri: true,
@@ -352,10 +363,14 @@ export async function queryImages(
         sql<boolean>`${images.data} IS NOT NULL`.as('fetched')
     },
     where: {
-      RAW: (image) => sql`NOT EXISTS (
-        SELECT 1 FROM ${schema.imageAliases} WHERE ${schema.imageAliases.imageId} = ${image.id}
-        AND ${schema.imageAliases.canonicalImageId} <> ${image.id}
-      )`,
+      RAW: (image) =>
+        and(
+          sql`NOT EXISTS (
+            SELECT 1 FROM ${schema.imageAliases} WHERE ${schema.imageAliases.imageId} = ${image.id}
+            AND ${schema.imageAliases.canonicalImageId} <> ${image.id}
+          )`,
+          pagination ? paginationWhere(pagination, columns(image)) : undefined
+        )!,
       id: {
         eq: params.imageId,
         in: params.imageIds,
@@ -424,13 +439,17 @@ export async function queryImages(
         }
       }
     },
-    orderBy: params.randomImageId
-      ? (images, { asc }) => asc(images.id)
-      : undefined,
+    orderBy: pagination
+      ? (images) => paginationOrder(pagination, columns(images))
+      : params.randomImageId
+        ? (images, { asc }) => asc(images.id)
+        : undefined,
     limit: responseOptions.singular
       ? 1
-      : clampLimit(params.limit ?? 100, params.userRole)
+      : (pagination?.fetchLimit ?? clampLimit(params.limit, params.userRole))
   })
+
+  if (pagination) rows = await pagination.finish(rows, (row) => [row.id])
 
   if (responseOptions.expectRows && rows.length === 0) {
     const message = params.imageId
@@ -618,6 +637,7 @@ export async function queryCanvases(
     canvasId?: string
     organizationId?: string
     georeferenced?: boolean
+    pagination?: Pagination
     limit?: number
     randomCanvasId?: string
     randomCanvasIdOp?: 'gt' | 'lte'
@@ -628,7 +648,16 @@ export async function queryCanvases(
     singular: boolean
   } = { expectRows: false, singular: false }
 ) {
-  const rows = await db.query.canvases.findMany({
+  const pagination =
+    responseOptions.singular || params.randomCanvasId
+      ? undefined
+      : params.pagination
+  const columns = (
+    canvases: typeof iiifSchema.canvases
+  ): PaginationColumn[] => [
+    { column: canvases.id, direction: 'asc', type: 'string' }
+  ]
+  let rows = await db.query.canvases.findMany({
     columns: {
       id: true,
       uri: true,
@@ -639,6 +668,10 @@ export async function queryCanvases(
       createdAt: true
     },
     where: {
+      RAW: pagination
+        ? (canvases) =>
+            paginationWhere(pagination, columns(canvases)) ?? sql`TRUE`
+        : undefined,
       id: {
         eq: params.canvasId,
         ...(params.randomCanvasIdOp === 'gt'
@@ -711,13 +744,17 @@ export async function queryCanvases(
         }
       }
     },
-    orderBy: params.randomCanvasId
-      ? (canvases, { asc }) => asc(canvases.id)
-      : undefined,
+    orderBy: pagination
+      ? (canvases) => paginationOrder(pagination, columns(canvases))
+      : params.randomCanvasId
+        ? (canvases, { asc }) => asc(canvases.id)
+        : undefined,
     limit: responseOptions.singular
       ? 1
-      : clampLimit(params.limit ?? 100, params.userRole)
+      : (pagination?.fetchLimit ?? clampLimit(params.limit, params.userRole))
   })
+
+  if (pagination) rows = await pagination.finish(rows, (row) => [row.id])
 
   if (responseOptions.expectRows && rows.length === 0) {
     const message = params.canvasId
@@ -737,6 +774,7 @@ export async function queryManifests(
     manifestId?: string
     organizationId?: string
     georeferenced?: boolean
+    pagination?: Pagination
     limit?: number
     randomManifestId?: string
     randomManifestIdOp?: 'gt' | 'lte'
@@ -748,7 +786,16 @@ export async function queryManifests(
   } = { expectRows: false, singular: false }
 ) {
   const links = schema.manifestsToCanvases
-  const rows = await db.query.manifests.findMany({
+  const pagination =
+    responseOptions.singular || params.randomManifestId
+      ? undefined
+      : params.pagination
+  const columns = (
+    manifests: typeof iiifSchema.manifests
+  ): PaginationColumn[] => [
+    { column: manifests.id, direction: 'asc', type: 'string' }
+  ]
+  let rows = await db.query.manifests.findMany({
     columns: {
       id: true,
       uri: true,
@@ -761,6 +808,10 @@ export async function queryManifests(
         sql<boolean>`${manifests.data} IS NOT NULL`.as('fetched')
     },
     where: {
+      RAW: pagination
+        ? (manifests) =>
+            paginationWhere(pagination, columns(manifests)) ?? sql`TRUE`
+        : undefined,
       id: {
         eq: params.manifestId,
         ...(params.randomManifestIdOp === 'gt'
@@ -847,13 +898,17 @@ export async function queryManifests(
         }
       }
     },
-    orderBy: params.randomManifestId
-      ? (manifests, { asc }) => asc(manifests.id)
-      : undefined,
+    orderBy: pagination
+      ? (manifests) => paginationOrder(pagination, columns(manifests))
+      : params.randomManifestId
+        ? (manifests, { asc }) => asc(manifests.id)
+        : undefined,
     limit: responseOptions.singular
       ? 1
-      : clampLimit(params.limit ?? 100, params.userRole)
+      : (pagination?.fetchLimit ?? clampLimit(params.limit, params.userRole))
   })
+
+  if (pagination) rows = await pagination.finish(rows, (row) => [row.id])
 
   if (responseOptions.expectRows && rows.length === 0) {
     const message = params.manifestId
@@ -1169,6 +1224,16 @@ async function createParsedManifest(
       getHttpUrlDomain(newParsedManifest.uri),
       options.allowedParsedUriDomains
     )
+    for (const canvas of newParsedManifest.canvases) {
+      assertAllowedDomain(
+        getHttpUrlDomain(canvas.uri),
+        options.allowedParsedUriDomains
+      )
+      assertAllowedDomain(
+        getHttpUrlDomain(canvas.image.uri),
+        options.allowedParsedUriDomains
+      )
+    }
   }
 
   if (expectedManifestId && newManifestId !== expectedManifestId) {
