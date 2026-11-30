@@ -275,7 +275,7 @@ test('an oversized collaborator request is capped at 500 results in a private re
   expect(data).toHaveLength(500)
   expect(data.at(-1)?.id).toBe(`${env.PUBLIC_REST_BASE_URL}/images/image-499`)
   expect(db.query.images.findMany).toHaveBeenCalledWith(
-    expect.objectContaining({ limit: 500 })
+    expect.objectContaining({ limit: 501 })
   )
   expect(queryImages).toHaveBeenCalledWith(
     env.PUBLIC_REST_BASE_URL,

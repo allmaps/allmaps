@@ -1,19 +1,21 @@
+import {
+  createPagination,
+  paginationQueryProperties,
+  paginationDetail,
+  ResponseError,
+  normalizeMapsQueryParams,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
-
 import { validateGeoreferencedMap } from '@allmaps/annotation'
 import type { Db } from '@allmaps/db'
+
 import {
   queryMaps,
   queryChecksums,
   archiveMap,
   resolveImageServices
 } from '@allmaps/api-shared/db'
-import {
-  ResponseError,
-  needsElevatedLimitRole,
-  normalizeMapsQueryParams,
-  setCacheControl
-} from '@allmaps/api-shared'
 
 import {
   RegExpRoute,
@@ -48,17 +50,13 @@ const mapRoute = new RegExpRoute<{
   /^(?<mapId>[0-9a-f]{16})(@(?<version>[0-9a-f]{16}))?(\.(?<ext>geojson))?$/
 )
 
-async function writeMaps(
-  db: Db,
-  env: RestEnv,
-  body: unknown,
-  mapId?: string
-) {
+async function writeMaps(db: Db, env: RestEnv, body: unknown, mapId?: string) {
   if (!env.LIVE_IMPORT_SECRET) {
     return error(503, 'Georeference imports are not configured')
   }
 
-  const path = mapId === undefined ? '/maps' : `/maps/${encodeURIComponent(mapId)}`
+  const path =
+    mapId === undefined ? '/maps' : `/maps/${encodeURIComponent(mapId)}`
   const url = new URL(`${env.PUBLIC_LIVE_BASE_URL}${path}`)
   const localHttp =
     url.protocol === 'http:' &&
@@ -137,17 +135,20 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
       '/maps',
       async ({ request, env, db, set, getLimitRole }) => {
         const queryParams = normalizeMapsQueryParams(request)
-        const userRole = needsElevatedLimitRole(queryParams.limit)
-          ? await getLimitRole()
-          : 'public'
-        setCacheControl(
+        const userRole = await getLimitRole()
+        const pagination = await createPagination(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          queryParams.intersectsWith || queryParams.containedBy
+            ? 'maps:scale:v1'
+            : 'maps:updated:v1'
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
           db,
-          { ...queryParams, userRole },
+          { ...queryParams, userRole, pagination },
           {
             format: 'map',
             expectRows: false,
@@ -157,25 +158,31 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
         )
       },
       {
-        query: mapsQuerySchema,
-        detail: { summary: 'Get maps', tags: ['Maps'] }
+        query: t.Object({
+          ...mapsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
+        detail: { ...paginationDetail, summary: 'Get maps', tags: ['Maps'] }
       }
     )
     .get(
       '/maps.geojson',
       async ({ request, env, db, set, getLimitRole }) => {
         const queryParams = normalizeMapsQueryParams(request)
-        const userRole = needsElevatedLimitRole(queryParams.limit)
-          ? await getLimitRole()
-          : 'public'
-        setCacheControl(
+        const userRole = await getLimitRole()
+        const pagination = await createPagination(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          queryParams.intersectsWith || queryParams.containedBy
+            ? 'maps:scale:v1'
+            : 'maps:updated:v1'
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
           db,
-          { ...queryParams, userRole },
+          { ...queryParams, userRole, pagination },
           {
             format: 'geojson',
             expectRows: false,
@@ -185,8 +192,15 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
         )
       },
       {
-        query: mapsQuerySchema,
-        detail: { summary: 'Get maps as GeoJSON', tags: ['Maps'] }
+        query: t.Object({
+          ...mapsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
+        detail: {
+          ...paginationDetail,
+          summary: 'Get maps as GeoJSON',
+          tags: ['Maps']
+        }
       }
     )
     .post(

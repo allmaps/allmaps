@@ -1,12 +1,19 @@
 import { mapsQuerySchema } from '@allmaps/api-shared/elysia'
-import { ResponseError, setCacheControl } from '@allmaps/api-shared'
+import {
+  createPagination,
+  paginationQueryProperties,
+  paginationDetail,
+  ResponseError,
+  normalizeMapsQueryParams
+} from '@allmaps/api-shared'
+import { t } from 'elysia'
+
 import { queryMaps, queryOrganizationBySlug } from '@allmaps/api-shared/db'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { AnnotationsEnv } from '@allmaps/env/annotations'
 
 import { createElysia, createBetterAuthPlugin, RegExpRoute } from '../elysia.js'
-import { readAnnotationQuery } from '../query.js'
 
 const organizationRoute = new RegExpRoute<{
   organizationSlug: string
@@ -36,22 +43,28 @@ export function createOrganizationsRoutes(
           throw new ResponseError('Organization not found', 404)
         }
 
-        const { filters, userRole } = await readAnnotationQuery(request, () =>
-          getOrganizationLimitRole({ slug: organizationSlug })
-        )
-        setCacheControl(
+        const filters = normalizeMapsQueryParams(request)
+        const userRole = await getOrganizationLimitRole({
+          slug: organizationSlug
+        })
+        const pagination = await createPagination(
+          request,
           set,
-          userRole === 'public' ? 'public-medium' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          filters.intersectsWith || filters.containedBy
+            ? 'maps:scale:v1'
+            : 'maps:updated:v1'
         )
-
         const format = ext === 'geojson' ? 'geojson' : 'annotation'
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
           db,
           {
             ...filters,
+            organizationSlug,
             userRole,
-            organizationSlug
+            pagination
           },
           {
             id: request.url,
@@ -64,8 +77,12 @@ export function createOrganizationsRoutes(
       },
       {
         params: organizationRoute.params,
-        query: mapsQuerySchema,
+        query: t.Object({
+          ...mapsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get Georeference Annotations for a single organization',
           tags: ['Organizations']
         }

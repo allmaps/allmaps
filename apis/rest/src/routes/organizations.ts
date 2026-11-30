@@ -1,3 +1,13 @@
+import {
+  createPagination,
+  paginationQueryProperties,
+  paginationDetail,
+  ORGANIZATION_PLANS,
+  getUserLimitRole,
+  isOrganizationManager,
+  normalizeOrganizationsQueryParams,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
@@ -24,15 +34,6 @@ import {
   queryCanvases,
   queryManifests
 } from '@allmaps/api-shared/db'
-import {
-  ORGANIZATION_PLANS,
-  ResponseError,
-  getUserLimitRole,
-  isOrganizationManager,
-  needsElevatedLimitRole,
-  normalizeOrganizationsQueryParams,
-  setCacheControl
-} from '@allmaps/api-shared'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
 import { adminDetail, organizationOwnerDetail } from '../openapi.js'
@@ -136,11 +137,18 @@ async function listOrganizationsForRequest({
 }) {
   const queryParams = normalizeOrganizationsQueryParams(request)
   const userRole = getUserLimitRole(session?.user)
+  const pagination = await createPagination(
+    request,
+    set,
+    env.BETTER_AUTH_SECRET,
+    userRole,
+    'organizations:name:v1'
+  )
 
   if (session && isOrganizationManager(session.user.role)) {
-    setCacheControl(set, 'private-no-store')
     return listOrganizationsWithUsers(db, env.PUBLIC_REST_BASE_URL, {
       ...queryParams,
+      pagination,
       userRole
     })
   }
@@ -152,18 +160,20 @@ async function listOrganizationsForRequest({
     )
 
     if (organizationIds.length > 0) {
-      setCacheControl(set, 'private-no-store')
       return listOrganizationsWithUsersByOrganizationIds(
         db,
         env.PUBLIC_REST_BASE_URL,
         organizationIds,
-        { ...queryParams, userRole }
+        { ...queryParams, userRole, pagination }
       )
     }
   }
 
-  setCacheControl(set, 'public-medium')
-  return listOrganizations(db, env.PUBLIC_REST_BASE_URL, queryParams)
+  return listOrganizations(db, env.PUBLIC_REST_BASE_URL, {
+    ...queryParams,
+    userRole,
+    pagination
+  })
 }
 
 function organizationsToGeojson(
@@ -202,8 +212,15 @@ export function createOrganizationsRoutes(
           set
         }),
       {
-        query: organizationsQuerySchema,
-        detail: { summary: 'Get all organizations', tags: ['Organizations'] }
+        query: t.Object({
+          ...organizationsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
+        detail: {
+          ...paginationDetail,
+          summary: 'Get all organizations',
+          tags: ['Organizations']
+        }
       }
     )
     .get(
@@ -219,8 +236,12 @@ export function createOrganizationsRoutes(
           })
         ),
       {
-        query: organizationsQuerySchema,
+        query: t.Object({
+          ...organizationsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get all organizations as GeoJSON',
           tags: ['Organizations']
         }
@@ -302,17 +323,25 @@ export function createOrganizationsRoutes(
     )
     .get(
       '/organizations/:organizationId/manifests',
-      async ({ env, db, params, query, set, getOrganizationLimitRole }) => {
-        const userRole = needsElevatedLimitRole(query.limit)
-          ? await getOrganizationLimitRole({
-              id: params.organizationId
-            })
-          : 'public'
-        setCacheControl(
+      async ({
+        request,
+        env,
+        db,
+        params,
+        query,
+        set,
+        getOrganizationLimitRole
+      }) => {
+        const userRole = await getOrganizationLimitRole({
+          id: params.organizationId
+        })
+        const pagination = await createPagination(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          'manifests:id:v1'
         )
-
         return queryManifests(
           env.PUBLIC_REST_BASE_URL,
           db,
@@ -320,14 +349,19 @@ export function createOrganizationsRoutes(
             organizationId: params.organizationId,
             georeferenced: query.georeferenced,
             limit: query.limit,
-            userRole
+            userRole,
+            pagination
           },
           { expectRows: false, singular: false }
         )
       },
       {
-        query: querySchema,
+        query: t.Object({
+          ...querySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get IIIF Manifests for a single organization',
           tags: ['Organizations']
         }
@@ -389,17 +423,25 @@ export function createOrganizationsRoutes(
     )
     .get(
       '/organizations/:organizationId/canvases',
-      async ({ env, db, params, query, set, getOrganizationLimitRole }) => {
-        const userRole = needsElevatedLimitRole(query.limit)
-          ? await getOrganizationLimitRole({
-              id: params.organizationId
-            })
-          : 'public'
-        setCacheControl(
+      async ({
+        request,
+        env,
+        db,
+        params,
+        query,
+        set,
+        getOrganizationLimitRole
+      }) => {
+        const userRole = await getOrganizationLimitRole({
+          id: params.organizationId
+        })
+        const pagination = await createPagination(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          'canvases:id:v1'
         )
-
         return queryCanvases(
           env.PUBLIC_REST_BASE_URL,
           db,
@@ -407,14 +449,19 @@ export function createOrganizationsRoutes(
             organizationId: params.organizationId,
             georeferenced: query.georeferenced,
             limit: query.limit,
-            userRole
+            userRole,
+            pagination
           },
           { expectRows: false, singular: false }
         )
       },
       {
-        query: querySchema,
+        query: t.Object({
+          ...querySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get IIIF Canvases for a single organization',
           tags: ['Organizations']
         }
@@ -422,17 +469,25 @@ export function createOrganizationsRoutes(
     )
     .get(
       '/organizations/:organizationId/images',
-      async ({ env, db, params, query, set, getOrganizationLimitRole }) => {
-        const userRole = needsElevatedLimitRole(query.limit)
-          ? await getOrganizationLimitRole({
-              id: params.organizationId
-            })
-          : 'public'
-        setCacheControl(
+      async ({
+        request,
+        env,
+        db,
+        params,
+        query,
+        set,
+        getOrganizationLimitRole
+      }) => {
+        const userRole = await getOrganizationLimitRole({
+          id: params.organizationId
+        })
+        const pagination = await createPagination(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          'images:id:v1'
         )
-
         return queryImages(
           env.PUBLIC_REST_BASE_URL,
           db,
@@ -440,14 +495,19 @@ export function createOrganizationsRoutes(
             organizationId: params.organizationId,
             georeferenced: query.georeferenced,
             limit: query.limit,
-            userRole
+            userRole,
+            pagination
           },
           { expectRows: false, singular: false }
         )
       },
       {
-        query: querySchema,
+        query: t.Object({
+          ...querySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get IIIF Images for a single organization',
           tags: ['Organizations']
         }

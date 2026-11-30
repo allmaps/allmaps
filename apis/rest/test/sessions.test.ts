@@ -38,7 +38,7 @@ test('composed guards and access helpers share one fresh session read', async ()
 })
 
 test.each([null, sessionForRole('user')])(
-  'a fresh session result supersedes the cookie cache: %j',
+  'limit roles always use a fresh session: %j',
   async (currentSession) => {
     const { betterAuth, getSession } = createTestAuth(
       sessionForRole('admin'),
@@ -54,12 +54,11 @@ test.each([null, sessionForRole('user')])(
 
     const response = await app.handle(new Request('http://localhost/'))
     expect(await response.json()).toEqual({
-      before: 'admin',
+      before: currentSession ? 'user' : 'public',
       after: currentSession ? 'user' : 'public'
     })
-    expect(getSession).toHaveBeenCalledTimes(2)
+    expect(getSession).toHaveBeenCalledTimes(1)
     expect(getSession.mock.calls.map(([options]) => options.query)).toEqual([
-      { disableCookieCache: false },
       { disableCookieCache: true }
     ])
   }

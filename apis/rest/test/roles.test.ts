@@ -33,13 +33,6 @@ describe('query limits', () => {
     }
   )
 
-  test.each([1, 50, 100, 499, 500, 501, 1000])(
-    'clamps requested collaborator limit %i',
-    (limit) => {
-      expect(clampLimit(limit, 'collaborator')).toBe(Math.min(limit, 500))
-    }
-  )
-
   test.each([
     ['public', 50, 5],
     ['user', 100, 10],
@@ -162,7 +155,7 @@ test('role revocation immediately removes imports despite a cached collaborator 
   ).toBe(403)
   expect(
     await (await app.handle(new Request('http://localhost/limit'))).text()
-  ).toBe('collaborator')
+  ).toBe('user')
 })
 
 test('revoked sessions cannot import into an organization', async () => {

@@ -1,6 +1,12 @@
+import {
+  createPagination,
+  paginationQueryProperties,
+  paginationDetail,
+  setCacheControl,
+  isOrganizationManager
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
 
-import { setCacheControl, isOrganizationManager } from '@allmaps/api-shared'
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import { createElysia, createBetterAuthPlugin, error } from '../elysia.js'
 import {
@@ -30,20 +36,29 @@ export function createAuthRoutes(env: RestEnv, betterAuth: BetterAuthContext) {
     .use(createBetterAuthPlugin(betterAuth))
     .get(
       '/users',
-      async ({ db, env, query, set, getLimitRole }) => {
-        setCacheControl(set, 'private-no-store')
+      async ({ request, db, env, query, set, getLimitRole }) => {
+        const userRole = await getLimitRole()
+        const pagination = await createPagination(
+          request,
+          set,
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          'users:created:v1'
+        )
         return queryUsers(
           db,
           env.PUBLIC_REST_BASE_URL,
           query.limit,
           true,
-          await getLimitRole()
+          userRole,
+          pagination
         )
       },
       {
         organizationManager: true,
-        query: t.Object({ limit: t.Optional(t.Number()) }),
+        query: t.Object(paginationQueryProperties),
         detail: {
+          ...paginationDetail,
           summary: 'Get all users',
           tags: ['Authentication'],
           ...organizationManagerDetail

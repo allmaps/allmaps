@@ -1,4 +1,5 @@
-import { eq, type SQL } from 'drizzle-orm'
+import { eq, sql, type SQL } from 'drizzle-orm'
+import { schema } from '@allmaps/db/schema'
 import { canonicalImageIdSql } from './image-aliases.js'
 import { mapFilters, imageFilters } from './map-filters.js'
 
@@ -13,6 +14,9 @@ import {
 import { fromDbRow } from '../shared/maps.js'
 
 import type { Polygon } from 'geojson'
+
+import { paginationWhere, paginationOrder } from '../shared/pagination.js'
+import type { PaginationColumn } from '../shared/pagination.js'
 
 import type { Db } from '@allmaps/db'
 
@@ -53,7 +57,27 @@ export async function queryMaps(
   // Explicit historical versions remain available even when archived.
   const excludeArchived = onlyLatest && responseOptions.excludeArchived
 
-  const rows = await db.query.maps.findMany({
+  const pagination =
+    !responseOptions.singular &&
+    responseOptions.resultScope === 'bounded' &&
+    !params.randomMapId
+      ? params.pagination
+      : undefined
+  const columns = (maps: typeof schema.maps): PaginationColumn[] => [
+    isGeospatialQuery
+      ? {
+          column: maps.scale,
+          direction: 'desc',
+          type: 'number',
+          nullable: true
+        }
+      : { column: maps.updatedAt, direction: 'desc', type: 'string' },
+    { column: maps.id, direction: 'desc', type: 'string' },
+    { column: maps.imageId, direction: 'desc', type: 'string' },
+    { column: maps.checksum, direction: 'desc', type: 'string' },
+    { column: maps.version, direction: 'desc', type: 'number' }
+  ]
+  let rows = await db.query.maps.findMany({
     columns: {
       id: true,
       imageId: true,
@@ -67,6 +91,8 @@ export async function queryMaps(
       updatedAt: true
     },
     extras: {
+      cursorUpdatedAt: (maps, { sql }) =>
+        sql<string>`${maps.updatedAt}::text`.as('cursorUpdatedAt'),
       geoMask: (maps, { sql }) =>
         responseOptions.format === 'geojson'
           ? sql<Polygon>`ST_AsGeoJSON(${maps.geoMask})::json`.as('geoMask')
@@ -134,6 +160,12 @@ export async function queryMaps(
       ...mapFilters(params),
       AND: [
         {
+          RAW: (maps) =>
+            pagination
+              ? (paginationWhere(pagination, columns(maps)) ?? sql`TRUE`)
+              : sql`TRUE`
+        },
+        {
           id: {
             eq: params.mapId,
             ...addRandomMapFilters(params)
@@ -177,6 +209,7 @@ export async function queryMaps(
       }
     },
     orderBy: (maps, { asc, desc }) => {
+      if (pagination) return paginationOrder(pagination, columns(maps))
       if (params.randomMapId) {
         return asc(maps.id)
       } else if (isGeospatialQuery) {
@@ -189,10 +222,20 @@ export async function queryMaps(
       ? 1
       : responseOptions.resultScope === 'complete'
         ? undefined
-        : clampLimit(params.limit, params.userRole)
+        : (pagination?.fetchLimit ?? clampLimit(params.limit, params.userRole))
   })
 
+  if (pagination)
+    rows = await pagination.finish(rows, (row) => [
+      isGeospatialQuery ? row.scale : row.cursorUpdatedAt,
+      row.id,
+      row.imageId,
+      row.checksum,
+      row.version
+    ])
+
   if (
+    !pagination &&
     rows.length === 0 &&
     (responseOptions.expectRows ||
       (responseOptions.expectIiifResource &&

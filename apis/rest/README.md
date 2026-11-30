@@ -127,25 +127,77 @@ Account deletion through Better Auth is also disabled: its cascading membership
 deletes would bypass last-owner protection. Account deletion requires transferring
 any sole ownership and cleaning up related data in the database.
 
-| Request context                                     | Maximum results per request | Planned maximum pages |
-| --------------------------------------------------- | --------------------------: | --------------------: |
-| Public                                              |                          50 |                     5 |
-| User                                                |                         100 |                    10 |
-| Collaborator                                        |                         500 |                   100 |
-| Organization-plan member querying that organization |                         500 |                   100 |
-| Admin                                               |                         500 |                   100 |
+| Request context                                     | Maximum results per request | Maximum pages |
+| --------------------------------------------------- | --------------------------: | ------------: |
+| Public                                              |                          50 |             5 |
+| User                                                |                         100 |            10 |
+| Collaborator                                        |                         500 |           100 |
+| Organization-plan member querying that organization |                         500 |           100 |
+| Admin                                               |                         500 |           100 |
 
 Contributor, Supporter, and Innovator have identical import and query-limit
 permissions. Ownership does not independently raise query limits. Bounded collection
 queries default to 50 results for every role; higher limits must be requested
 explicitly. Elevated limits and private account data are not cached publicly.
 
-Page caps are configured but are not enforced yet: cursor pagination is the next
-implementation step. They apply per query traversal, not as a daily download quota.
-At the maximum page size, the planned caps allow 250 public results, 1,000 user
-results, and 50,000 results for each elevated tier per traversal. Random sampling
-endpoints remain unpaginated, and complete image/canvas/manifest annotation
-responses remain complete.
+Page caps apply per query traversal, not as a daily download quota.
+At the maximum page size, the caps allow 250 public results, 1,000 user results,
+and 50,000 results for each elevated tier per traversal.
+
+## Cursor pagination
+
+Bounded collections accept `limit` (a positive integer, default 50) and `cursor`.
+Start with a normal request, for example `GET /images?limit=50`, then follow the
+URLs in the `Link` response header. Do not construct cursors yourself or change
+filters/page size while following a cursor. Restart without a cursor to change
+those options. Requests above the role's item limit are clamped on the first page.
+
+This applies to:
+
+- REST `/images`, `/canvases`, `/manifests`, `/maps`, `/maps.geojson`, `/users`,
+  `/organizations`, and `/organizations.geojson`.
+- REST `/organizations/:organizationId/images`, `/canvases`, and `/manifests`.
+- Annotations `/maps`, `/maps.geojson`, and `/organizations/:slug` (including GeoJSON).
+
+Response bodies retain their existing array, FeatureCollection, or AnnotationPage
+shape. Pagination metadata is supplied through headers, exposed through CORS:
+
+| Header                        | Meaning                                                                                                        |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `Link`                        | Available `rel="next"` and `rel="prev"` URLs. An empty page after deletions supplies `rel="first"` to restart. |
+| `X-Pagination-Limit`          | Effective items per page, fixed throughout the traversal.                                                      |
+| `X-Pagination-Returned-Count` | Number of items in this response, not a dataset total.                                                         |
+| `X-Pagination-Page`           | One-based position in this traversal.                                                                          |
+| `X-Pagination-Max-Pages`      | Current caller's page cap.                                                                                     |
+| `X-Pagination-Limited`        | `true` when more results exist but the page cap prevents a next link.                                          |
+
+There are no exact totals or arbitrary numbered-page jumps. Random sampling routes
+remain unpaginated. Single-resource responses, complete image/canvas/manifest map
+or annotation responses, and existing list/export routes retain their behavior.
+
+Cursors are HMAC-signed using the existing `BETTER_AUTH_SECRET` with a dedicated
+pagination signature prefix. They bind the endpoint, query filters, ordering,
+page size, and traversal position. They expire 24 hours after the traversal starts;
+following links does not extend this expiry. Rotating the secret invalidates old
+cursors. Cursor contents are encoded, not encrypted; they contain sorting keys and pagination metadata, not credentials.
+
+Every request checks a fresh session and, where relevant, the current organization
+membership/plan. A role downgrade can reject a previously valid cursor with 403;
+invalid, changed, or expired cursors return 400. Paginated responses use
+`Cache-Control: private, no-store`.
+
+Queries seek from the cursor boundary and fetch at most `limit + 1` parent rows.
+IIIF resources sort by ID; organizations by name and ID; users by creation time and
+ID; maps by updated time (or scale for spatial queries) and their full primary key.
+Timestamp cursor values preserve PostgreSQL microseconds. Spatial ordering handles
+null scales explicitly. Each page reads current data: updates to sort keys can
+move records between pages, so a traversal is not a consistent export snapshot.
+
+The `20261130120000_pagination-ordering` migration adds organization/user ordering
+indexes and extends the existing latest-georeferenced-map timestamp index with its
+primary-key tie-breakers. Apply it through the normal migration workflow before
+rolling out pagination. Spatial filtering retains the existing GiST index; real
+workload benchmarks should guide any additional scale or relationship indexes.
 
 ## Imports
 
@@ -170,9 +222,8 @@ requires the same credential. Missing configuration disables imports with HTTP 5
 [Live setup instructions](../live/README.md#configure-the-shared-secret).
 
 Session loading delegates to Better Auth, sharing reads within each request.
-Imports and management operations use fresh sessions, so database role revocations
-take effect immediately. Query limits can take up to five minutes to reflect a role
-change because of the session cookie cache.
+Imports, management operations, and query-limit checks use fresh sessions, so
+database role revocations take effect on the next request.
 
 ## Console and organization permissions
 

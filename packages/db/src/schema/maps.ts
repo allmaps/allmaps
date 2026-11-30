@@ -98,7 +98,13 @@ export const maps = pgTable(
       .where(sql`${table.latest} = true`),
     index().on(table.latest),
     index('maps_latest_georeferenced_updated_at_idx')
-      .on(table.updatedAt.desc().nullsFirst())
+      .on(
+        table.updatedAt.desc().nullsFirst(),
+        table.id.desc().nullsFirst(),
+        table.imageId.desc().nullsFirst(),
+        table.checksum.desc().nullsFirst(),
+        table.version.desc().nullsFirst()
+      )
       .where(sql`${table.latest} = true AND ${table.geoMask} IS NOT NULL`),
     index('maps_latest_georeferenced_geo_mask_idx')
       .using('gist', table.geoMask)

@@ -1,3 +1,4 @@
+import { paginationHeaders, setCacheControl } from '@allmaps/api-shared'
 import { t } from 'elysia'
 
 import { cors } from '@elysiajs/cors'
@@ -6,7 +7,6 @@ import { openapi } from '@elysiajs/openapi'
 import { IIIF } from '@allmaps/iiif-parser'
 import { fetchJson } from '@allmaps/stdlib'
 import { generateId } from '@allmaps/id'
-import { setCacheControl } from '@allmaps/api-shared'
 import {
   createCachePolicy,
   getLoginProviders,
@@ -59,7 +59,7 @@ export function createApp(env: AnnotationsEnv, betterAuth: BetterAuthContext) {
     .decorate('error', error)
     .decorate('redirect', redirect)
     .onError(handleApiError)
-    .use(cors({ origin: () => true }))
+    .use(cors({ origin: () => true, exposeHeaders: paginationHeaders }))
     .use(createCachePolicy())
     .use(createBetterAuthRoutes(betterAuth))
     .use(
