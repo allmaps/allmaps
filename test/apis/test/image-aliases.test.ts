@@ -102,6 +102,21 @@ afterAll(async () => {
   await context?.close()
 })
 
+it('documents the migration request and its resulting canonical image ID', async () => {
+  const response = await context.rest.handle(
+    new Request(context.env.PUBLIC_REST_BASE_URL + '/openapi.json')
+  )
+  const spec = await response.json()
+  const patch = spec.paths['/images/{imageId}'].patch
+  const request = patch.requestBody.content['application/json'].schema
+  const result = patch.responses['200'].content['application/json'].schema
+  expect(request.required).toEqual(['infoJsonUrl'])
+  const [infoJsonUrl] = request.properties.infoJsonUrl.examples
+  const [uri] = result.properties.uri.examples
+  expect(infoJsonUrl).toBe(uri + '/info.json')
+  expect(result.properties.id.examples).toEqual([hash(uri)])
+})
+
 it.for([
   { host: 'scans.library.example', allowed: true },
   { host: 'unrelated.example', allowed: false }
@@ -689,7 +704,7 @@ it('moves an unedited image twice and redirects directly to the current service'
     new Request(api + '/images/' + hash(uris[2]), {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: uris[0] + '/info.json' })
+      body: JSON.stringify({ infoJsonUrl: uris[0] + '/info.json' })
     })
   )
   expect([401, 403]).toContain(unauthorized.status)
@@ -759,7 +774,7 @@ it.for([
       new Request(api + '/images/' + hash(source), {
         method: 'PATCH',
         headers: { Cookie: cookie, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: destinationUrl })
+        body: JSON.stringify({ infoJsonUrl: destinationUrl })
       })
     )
     expect(response.status).toBe(matches ? 200 : 409)
@@ -941,7 +956,7 @@ it('keeps the edited service until an admin promotes its previously opened alias
     new Request(api + '/images/' + hash(preferred), {
       method: 'PATCH',
       headers: { Cookie: cookie, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: preferred + '/info.json' })
+      body: JSON.stringify({ infoJsonUrl: preferred + '/info.json' })
     })
   )
   expect(promotion.status).toBe(200)

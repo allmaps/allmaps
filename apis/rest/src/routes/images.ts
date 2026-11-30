@@ -354,16 +354,45 @@ export function createImagesRoutes(
       '/images/:imageId',
       ({ db, params, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return migrateImage(db, params.imageId, body.url)
+        return migrateImage(db, params.imageId, body.infoJsonUrl)
       },
       {
         admin: true,
-        params: t.Object({ imageId: t.String() }),
-        body: t.Object({ url: t.String({ format: 'uri' }) }),
+        params: t.Object({
+          imageId: t.String({
+            description: 'Current Allmaps image ID.',
+            examples: ['7a06f5f02697de35']
+          })
+        }),
+        body: t.Object({
+          infoJsonUrl: t.String({
+            format: 'uri',
+            description: 'Full URL of the new IIIF image service’s info.json.',
+            examples: [
+              'https://maps.example.org/iiif/3/atlas-sheet-007/info.json'
+            ]
+          })
+        }),
+        response: t.Object({
+          id: t.String({
+            description: 'Canonical Allmaps image ID after the move.',
+            examples: ['66074fe40d552035']
+          }),
+          uri: t.String({
+            description:
+              'IIIF image service URI declared in the new info.json.',
+            examples: ['https://maps.example.org/iiif/3/atlas-sheet-007']
+          })
+        }),
         detail: {
-          summary: 'Move an image to a new IIIF service',
-          tags: ['Images'],
-          ...adminDetail
+          ...adminDetail,
+          summary: 'Move an Allmaps image to a new IIIF image service',
+          description: [
+            'Use this when the same image is published at a new IIIF service URI. The host, path, or IIIF identifier can change. Supply the current Allmaps image ID in the path and the destination’s `info.json` URL in `infoJsonUrl`.',
+            'Allmaps derives the new canonical image ID from the service URI declared in that document. The move preserves current maps and canvas links. A GET request for the old image ID redirects to the new one.',
+            'The images must have the same pixel width and height. A dimension mismatch or existing map history at the destination returns `409 Conflict`.'
+          ].join('\n\n'),
+          tags: ['Images']
         }
       }
     )
