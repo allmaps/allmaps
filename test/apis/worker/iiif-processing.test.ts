@@ -2,15 +2,20 @@ import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { schema } from '@allmaps/db'
 import { eq } from 'drizzle-orm'
+import { Image } from '@allmaps/iiif-parser'
 import { generateChecksum, generateId } from '../../../packages/id/src/index.ts'
 import type { ProcessingTask } from '@allmaps/api-shared/processing'
 import { resourceCurrent } from '@allmaps/api-shared/db'
 import { deriveMetadata } from '../../../workers/iiif-processing/src/derive-metadata.ts'
 import {
   importResource,
-  publishThumbnails
+  publishThumbnails,
+  thumbnailSource
 } from '../../../workers/iiif-processing/src/tasks.ts'
-import { submitBackfill } from '../../../tools/db/src/backfill.ts'
+import {
+  main as backfill,
+  submitBackfill
+} from '../../../tools/db/src/backfill.ts'
 import { submit } from '../../../apis/rest/src/imports.ts'
 import { createTestContext, type TestContext } from '../test/helpers/context.ts'
 import { fixtureMap } from '../test/fixtures/map.ts'
@@ -116,9 +121,10 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
   const put = vi
     .fn()
     .mockResolvedValue({})
+    .mockResolvedValueOnce({})
     .mockRejectedValueOnce(new Error('R2 unavailable'))
   const transform = vi.fn(() => ({
-    output: async () => ({ image: () => new Blob(['webp']).stream() })
+    output: async () => ({ response: () => new Response('webp') })
   }))
   const bindings = {
     IMAGES: { input: () => ({ transform }) },
@@ -130,11 +136,16 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
       publishThumbnails(db, bindings, imageId, false)
     ).rejects.toThrow('R2 unavailable')
     expect((await image())?.thumbnailUpdatedAt).toBeNull()
+    expect(put).toHaveBeenCalledTimes(2)
     put.mockClear()
     await publishThumbnails(db, bindings, imageId, false)
     expect(put.mock.calls.map(([key]) => key)).toEqual(
       [256, 512, 1024].map((size) => `thumbnails/${imageId}/${size}.webp`)
     )
+    for (const [, body] of put.mock.calls) {
+      expect(body).toBeInstanceOf(ArrayBuffer)
+      expect(new TextDecoder().decode(body)).toBe('webp')
+    }
     expect((await image())?.thumbnailUpdatedAt).toBeInstanceOf(Date)
     await publishThumbnails(db, bindings, imageId, false)
     expect(put).toHaveBeenCalledTimes(3)
@@ -214,6 +225,173 @@ it.each(['images', 'manifests'])(
     }
   }
 )
+
+it.each([
+  ['--resource-type=', 'Unknown resource type'],
+  ['--kind=', 'Unknown processor']
+])(
+  'rejects an empty backfill filter %s before submitting work',
+  async (filter, error) => {
+    vi.stubEnv('DATABASE_URL', 'postgres://unused.invalid/test')
+    try {
+      await expect(backfill(['metadata', '--force', filter])).rejects.toThrow(
+        error
+      )
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  }
+)
+
+it('validates the submitted proxy payload and stores the canonical metadata on each import', async ({
+  onTestFinished
+}) => {
+  const { db } = context
+  const uri = 'https://canonical.example/proxy-test'
+  const url = 'https://proxy.example/iiif/info.json'
+  const canonical = {
+    id: uri,
+    type: 'ImageService3',
+    profile: 'level2',
+    protocol: 'http://iiif.io/api/image',
+    width: 900,
+    height: 900
+  }
+  const proxy = { ...canonical, width: 800 }
+  const fetchFn = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async (request) => {
+      if (request === url) return Response.json(proxy)
+      if (request === uri + '/info.json') return Response.json(canonical)
+      throw new Error('Unexpected image request')
+    })
+  onTestFinished(() => fetchFn.mockRestore())
+  const id = await generateId(uri)
+  const task = {
+    type: 'import',
+    resourceType: 'image',
+    url,
+    expectedId: id
+  } as const
+  await expect(
+    importResource(db, { ...task, checksum: await generateChecksum(canonical) })
+  ).rejects.toThrow('Checksum mismatch')
+  expect(fetchFn).toHaveBeenCalledTimes(1)
+  for (const width of [800, 700]) {
+    proxy.width = width
+    await importResource(db, {
+      ...task,
+      checksum: await generateChecksum(proxy)
+    })
+    expect(await db.query.images.findFirst({ where: { id } })).toMatchObject({
+      data: canonical,
+      checksum: await generateChecksum(canonical)
+    })
+  }
+})
+
+it('rebuilds unchanged manifest links after the publisher approves a service domain', async ({
+  onTestFinished
+}) => {
+  const { db } = context
+  const data = JSON.parse(
+    await readFile(
+      new URL(
+        '../../../packages/iiif-parser/test/input/manifest.3.sfo-1762679999.json',
+        import.meta.url
+      ),
+      'utf8'
+    )
+  )
+  const url = 'https://registration.example/manifest'
+  const preferred = 'https://registration.example/iiif/3/map'
+  const alternate = 'https://scans.registration.example/iiif/2/map'
+  data.id = url
+  data.items = data.items.slice(0, 1)
+  data.items[0].id = url + '/canvas'
+  data.items[0].items[0].items[0].body.service = [
+    { id: preferred, type: 'ImageService3', profile: 'level2' },
+    { id: alternate, type: 'ImageService2', profile: 'level2' }
+  ]
+  const fetchFn = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => Response.json(data))
+  onTestFinished(() => fetchFn.mockRestore())
+  const organizationId = 'registration-test'
+  await db.insert(schema.organizations).values({
+    id: organizationId,
+    name: organizationId,
+    slug: organizationId,
+    homepage: 'https://registration.example',
+    createdAt: new Date()
+  })
+  const task = {
+    type: 'import',
+    resourceType: 'manifest',
+    url,
+    domains: ['registration.example']
+  } as const
+  const register = () =>
+    importResource(db, { ...task, domains: [...task.domains] })
+  const { id } = await register()
+  const links = schema.manifestsToCanvases
+  const services = () =>
+    db
+      .select({ services: links.imageServiceUris })
+      .from(links)
+      .where(eq(links.manifestId, id))
+  expect(await services()).toEqual([{ services: [] }])
+  await db.insert(schema.organizationUrls).values({
+    organizationId,
+    url: 'scans.registration.example',
+    type: 'domain'
+  })
+  await register()
+  expect(await services()).toEqual([{ services: [preferred, alternate] }])
+})
+
+it('checks tile budgets before requesting tiles and uses a coarser level when it fits', async ({
+  onTestFinished
+}) => {
+  const info = (scaleFactors: number[]) =>
+    Image.parse({
+      id: 'https://tiles.example/map',
+      type: 'ImageService3',
+      profile: 'level0',
+      protocol: 'http://iiif.io/api/image',
+      width: 16384,
+      height: 16384,
+      tiles: [{ width: 64, scaleFactors }]
+    })
+  const fetchFn = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => new Response('tile'))
+  onTestFinished(() => fetchFn.mockRestore())
+  const transform = {
+    draw: vi.fn().mockReturnThis(),
+    output: async () => ({ response: () => new Response('sheet') })
+  }
+  const images = {
+    input: () => ({ transform: () => transform })
+  } as unknown as ImagesBinding
+  const oversized = info([16])
+  const grid = vi.spyOn(oversized, 'getImageRequest')
+  const tile = vi.spyOn(oversized, 'getTileImageRequest')
+  await expect(thumbnailSource(oversized, images)).rejects.toThrow(
+    'no bounded thumbnail'
+  )
+  expect(grid).not.toHaveBeenCalled()
+  expect(tile).not.toHaveBeenCalled()
+  expect(fetchFn).not.toHaveBeenCalled()
+  expect(await (await thumbnailSource(info([16, 32]), images)).text()).toBe(
+    'sheet'
+  )
+  expect(fetchFn).toHaveBeenCalledTimes(64)
+  expect(transform.draw).toHaveBeenLastCalledWith(expect.anything(), {
+    left: 448,
+    top: 448
+  })
+})
 
 it('uses current canvas years before manifest years and omits ambiguous years', async () => {
   const { db, rest, env } = context

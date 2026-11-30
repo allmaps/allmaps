@@ -125,7 +125,6 @@ type DbImage = {
 
 type CreateIiifOptions = {
   verifiedSource?: { url: string; data: unknown }
-  expectedChecksum?: string
   allowedUrlDomains?: string[]
   allowedParsedUriDomains?: string[]
 }
@@ -896,8 +895,6 @@ export async function storeImage(
   options: CreateIiifOptions = {}
 ) {
   const newImageChecksum = await generateChecksum(newImageData)
-  if (options.expectedChecksum && options.expectedChecksum !== newImageChecksum)
-    throw new ResponseError('Image checksum mismatch', 409)
   const newParsedImage = Image.parse(newImageData)
   const newImageId = await generateId(newParsedImage.uri)
 
@@ -1078,7 +1075,10 @@ export async function resolveImageServices(
     if (!current?.data)
       throw new ResponseError('Missing canonical image information', 409)
     data = current.data
-  } else if (!known?.data && !serviceUris.includes(Image.parse(data).uri)) {
+  } else if (
+    (options.verifiedSource || !known?.data) &&
+    !serviceUris.includes(Image.parse(data).uri)
+  ) {
     // A proxy can point to a canonical service. Read the metadata from that
     // service before storing it under the publisher's ID.
     const canonicalUri = Image.parse(data).uri

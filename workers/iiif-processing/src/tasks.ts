@@ -67,20 +67,14 @@ export async function importResource(
         'Canonical image domain is outside the organization',
         422
       )
-    const [previous] = await tx
-      .select({ checksum: table.checksum, uri: table.uri })
-      .from(table)
-      .where(eq(table.id, id))
-      .for('update')
-    if (
-      previous?.checksum === checksum &&
-      (task.expectedId || task.resourceType === 'manifest')
-    ) {
-      await tx
+    // Explicit registrations rebuild service associations using current publisher domains.
+    if (task.expectedId) {
+      const [unchanged] = await tx
         .update(table)
         .set({ updatedAt: new Date() })
-        .where(eq(table.id, id))
-      return { id, uri: previous.uri, checksum }
+        .where(and(eq(table.id, id), eq(table.checksum, checksum)))
+        .returning({ id: table.id, uri: table.uri })
+      if (unchanged) return { ...unchanged, checksum }
     }
     const options = {
       allowedUrlDomains: task.domains,
@@ -98,8 +92,7 @@ export async function importResource(
           )
         : await createImageFromUrl(tx, task.url, {
             ...options,
-            verifiedSource: { url: task.url, data },
-            expectedChecksum: task.checksum
+            verifiedSource: { url: task.url, data }
           })
     if (task.expectedId && result.id !== task.expectedId)
       throw new ResponseError('Canonical resource ID mismatch', 422)
@@ -111,7 +104,7 @@ export async function importResource(
   })
 }
 
-async function thumbnailSource(info: Image, images: ImagesBinding) {
+export async function thumbnailSource(info: Image, images: ImagesBinding) {
   const edge = Math.min(1024, Math.max(info.width, info.height))
   // Level 0 publishers may advertise a fixed set of sizes. Prefer the closest
   // one on a proportional scale so portrait and landscape images behave alike.
@@ -122,25 +115,42 @@ async function thumbnailSource(info: Image, images: ImagesBinding) {
         Math.abs(Math.log(Math.max(a.width, a.height) / edge)) -
         Math.abs(Math.log(Math.max(b.width, b.height) / edge))
     )[0]
-  const request =
-    advertised && !info.supportsAnyRegionAndSize
-      ? { size: advertised }
-      : info.getImageRequest({ width: edge, height: edge }, 'contain')
-  if (!Array.isArray(request))
-    return boundedBlob(await fetchSource(info.getImageUrl(request)))
-  // Compose the low-resolution tile grid once, then resize the complete sheet.
-  const width = request[0].reduce((sum, tile) => sum + tile.size!.width, 0)
-  const height = request.reduce((sum, row) => sum + row[0].size!.height, 0)
-  if (width * height > 16_000_000 || request.flat().length > 64)
+  if (advertised && !info.supportsAnyRegionAndSize)
+    return boundedBlob(
+      await fetchSource(info.getImageUrl({ size: advertised }))
+    )
+  if (info.supportsAnyRegionAndSize) {
+    const request = info.getImageRequest(
+      { width: edge, height: edge },
+      'contain'
+    )
+    if (!Array.isArray(request))
+      return boundedBlob(await fetchSource(info.getImageUrl(request)))
+  }
+
+  const targetScale = Math.max(info.width, info.height) / edge
+  const level = info.tileZoomLevels
+    .filter(({ columns, rows, scaleFactor }) => {
+      const width = Math.ceil(info.width / scaleFactor)
+      const height = Math.ceil(info.height / scaleFactor)
+      return columns * rows <= 64 && width * height <= 16_000_000
+    })
+    .sort(
+      (a, b) =>
+        Math.abs(a.scaleFactor - targetScale) -
+        Math.abs(b.scaleFactor - targetScale)
+    )[0]
+  if (!level)
     throw new ResponseError(
       'IIIF service has no bounded thumbnail representation',
       422
     )
+  const width = Math.ceil(info.width / level.scaleFactor)
+  const height = Math.ceil(info.height / level.scaleFactor)
   let base: ImageTransformer | undefined
-  let top = 0
-  for (const row of request) {
-    let left = 0
-    for (const tile of row) {
+  for (let row = 0; row < level.rows; row++) {
+    for (let column = 0; column < level.columns; column++) {
+      const tile = info.getTileImageRequest(level, column, row)
       const blob = await boundedBlob(await fetchSource(info.getImageUrl(tile)))
       if (!base)
         base = images.input(blob.stream()).transform({
@@ -149,10 +159,12 @@ async function thumbnailSource(info: Image, images: ImagesBinding) {
             bottom: height - tile.size!.height
           }
         })
-      else base = base.draw(blob.stream(), { left, top })
-      left += tile.size!.width
+      else
+        base = base.draw(blob.stream(), {
+          left: column * level.width,
+          top: row * level.height
+        })
     }
-    top += row[0].size!.height
   }
   if (!base) throw new Error('Empty IIIF tile grid')
   return (await base.output({ format: 'image/png' })).response().blob()
@@ -214,7 +226,7 @@ export async function publishThumbnails(
         .output({ format: 'image/webp', quality: 82 })
       await env.THUMBNAILS.put(
         `thumbnails/${imageId}/${size}.webp`,
-        result.image(),
+        await result.response().arrayBuffer(),
         { httpMetadata: { contentType: 'image/webp' } }
       )
     }

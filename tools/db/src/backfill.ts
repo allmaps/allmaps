@@ -53,8 +53,9 @@ export async function submitBackfill(
   return accepted
 }
 
-async function main() {
+export async function main(args = process.argv.slice(2)) {
   const { values, positionals } = parseArgs({
+    args,
     allowPositionals: true,
     options: {
       kind: { type: 'string' },
@@ -80,11 +81,14 @@ async function main() {
     !['metadata', 'thumbnails', 'all'].includes(mode)
   )
     throw new Error('Choose metadata, thumbnails, or all')
-  if (target && !['manifest', 'canvas', 'image'].includes(target))
+  if (target !== undefined && !['manifest', 'canvas', 'image'].includes(target))
     throw new Error('Unknown resource type')
   if (mode === 'thumbnails' && process.env.THUMBNAILS_ENABLED !== 'true')
     throw new Error('Thumbnail processing is disabled for this environment')
-  if (mode === 'thumbnails' && (target || values.kind))
+  if (
+    mode === 'thumbnails' &&
+    (target !== undefined || values.kind !== undefined)
+  )
     throw new Error('Processor filters apply to metadata')
   const limit = values.limit === undefined ? undefined : Number(values.limit)
   if (limit !== undefined && !(Number.isSafeInteger(limit) && limit > 0))
@@ -98,7 +102,7 @@ async function main() {
     force: values.force ?? false
   }
   if (
-    options.kind &&
+    options.kind !== undefined &&
     !(['manifest', 'canvas', 'image'] as const).some(
       (type) =>
         (!options.target || options.target === type) &&
@@ -122,4 +126,3 @@ async function main() {
     await close()
   }
 }
-if (import.meta.main) await main()

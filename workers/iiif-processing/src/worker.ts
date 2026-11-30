@@ -165,11 +165,11 @@ export default {
       }))
     })
     // A redelivery can find the instance already running or completed.
-    const failed = new Set(
-      errors.filter((error) => error.code !== 10405).map((error) => error.id)
+    const failedIndices = new Set(
+      errors.filter((error) => error.code !== 10405).map((error) => error.index)
     )
-    for (const message of batch.messages) {
-      if (failed.has(message.id)) message.retry()
+    for (const [index, message] of batch.messages.entries()) {
+      if (failedIndices.has(index)) message.retry()
       else message.ack()
     }
   },

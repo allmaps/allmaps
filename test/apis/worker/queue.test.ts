@@ -20,8 +20,8 @@ it('acknowledges running workflows on redelivery and retries failed starts', asy
   }))
   const createBatch = vi.fn(async () => ({
     errors: [
-      { id: 'already-started', code: 10405 },
-      { id: 'failed', code: 10000 }
+      { index: 2, code: 10000 },
+      { index: 1, code: 10405 }
     ]
   }))
   await worker.queue(

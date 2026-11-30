@@ -55,7 +55,7 @@ Production publishes WebP thumbnails for georeferenced images at `thumbnails/{im
 
 ## Backfills
 
-Set `DATABASE_URL` for the target database. The script scans for missing or stale outputs and reports how many tasks Cloudflare accepted. Rerun the same command after interruption. Pending tasks can be submitted again, and processors check freshness before writing. With `--force`, every selected output is processed again. Thumbnail backfills require `THUMBNAILS_ENABLED=true` in production.
+Set `DATABASE_URL` for the target database. The script scans for missing or stale outputs and reports how many tasks Cloudflare accepted. An interrupted run can be restarted. With both `--force` and `--limit`, each invocation starts at the beginning and selects the same first records while the eligible set stays the same. To force a full backfill, omit the limit. Pending tasks can be submitted again, and processors check freshness before writing. With `--force`, every selected output is processed again. Thumbnail backfills require `THUMBNAILS_ENABLED=true` in production.
 
 ```sh
 pnpm iiif:backfill metadata --kind year --dry-run
@@ -68,4 +68,4 @@ Live publishes after committing a georeference. Configure Live and the backfill 
 
 ## Deployment
 
-Provision the primary queue and dead-letter queue for each environment and the production R2 bucket named in `wrangler.jsonc`. Configure the production Live API with `THUMBNAILS_ENABLED=true`. The API release job verifies Hyperdrive, migrates PostgreSQL and deploys the processing Worker before REST. Its preflight expects each Worker script to exist before the first release. Inspect dead-letter messages and Workflow step history when a publisher is unavailable. A new submission or backfill can retry a failed job.
+Provision the primary queue and dead-letter queue for each environment and the production R2 bucket named in `wrangler.jsonc`. Configure the production Live API with `THUMBNAILS_ENABLED=true`. The API release job verifies Hyperdrive, migrates PostgreSQL and deploys the processing Worker before REST. Before the first release to each environment, deploy the processing Worker once so the preflight can read its settings. After provisioning the queues and verifying the configured Hyperdrive, run `pnpm --filter @allmaps/iiif-processing run deploy:dev` for development. For production, also provision the thumbnail bucket and enable Cloudflare Images, then run `pnpm --filter @allmaps/iiif-processing run deploy` with production credentials. Inspect dead-letter messages and Workflow step history when a publisher is unavailable. A new submission or backfill can retry a failed job.
