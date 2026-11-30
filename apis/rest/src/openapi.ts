@@ -17,7 +17,8 @@ export const authenticatedDetail = {
 }
 
 export const iiifImportDetail = {
-  description: 'Admins and collaborators only.',
+  description:
+    'Admins and collaborators only. Returns HTTP 202 after the queue accepts the resources.',
   security: sessionSecurity,
   'x-badges': [{ name: 'IIIF import', color: '#df0' }]
 }

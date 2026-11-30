@@ -1,6 +1,9 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "rest",
+  "queues": {
+    "producers": [{ "binding": "IIIF_QUEUE", "queue": "iiif-processing" }]
+  },
   "main": "./src/worker.ts",
   "compatibility_date": "2025-06-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -10,7 +13,13 @@
   "env": {
     "dev": {
       "name": "rest-develop",
+      "queues": {
+        "producers": [
+          { "binding": "IIIF_QUEUE", "queue": "iiif-processing-dev" }
+        ]
+      },
       "vars": {
+        "THUMBNAILS_ENABLED": "false",
         "OAUTH_PROXY_ENABLED": "true",
         "OAUTH_PROXY_URL": "https://dev.api.allmaps.org",
         "OAUTH_PROXY_ALLOWED_ORIGINS": "https://pr-*.preview.api.allmaps.org,https://pr-*.preview.console.allmaps.org",
@@ -26,6 +35,7 @@
     }
   },
   "vars": {
+    "THUMBNAILS_ENABLED": "true",
     "PUBLIC_DOCS_BASE_URL": "https://docs.allmaps.org",
     "PUBLIC_HOMEPAGE_BASE_URL": "https://allmaps.org"
   },

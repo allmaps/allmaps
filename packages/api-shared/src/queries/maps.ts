@@ -1,4 +1,4 @@
-import { eq, type SQL } from 'drizzle-orm'
+import { and, asc, eq, isNotNull, isNull, or, type SQL } from 'drizzle-orm'
 import { canonicalImageIdSql } from './image-aliases.js'
 import { mapFilters, imageFilters } from './map-filters.js'
 
@@ -14,7 +14,7 @@ import { fromDbRow } from '../shared/maps.js'
 
 import type { Polygon } from 'geojson'
 
-import type { Db } from '@allmaps/db'
+import { schema, type Db } from '@allmaps/db'
 
 import type { MapsQueryParams, ResponseOptions } from '../types.js'
 
@@ -23,6 +23,64 @@ function addRandomMapFilters(params: Partial<MapsQueryParams>) {
     gt: params.randomMapIdOp === 'gt' ? params.randomMapId : undefined,
     lte: params.randomMapIdOp === 'lte' ? params.randomMapId : undefined
   }
+}
+
+// A map can appear on several sheets. Use the most specific evidence available,
+// and only expose a year if all values at that level agree.
+function mapYear(db: Db, imageId: typeof schema.maps.imageId) {
+  const { canvasesToImages, manifestsToCanvases, manifests, derivedMetadata } =
+    schema
+  const candidates = db.$with('year_candidates').as(
+    db
+      .selectDistinct({
+        year: derivedMetadata.value,
+        manifestLevel: isNull(derivedMetadata.canvasId).as('manifest_level')
+      })
+      .from(canvasesToImages)
+      .innerJoin(
+        manifestsToCanvases,
+        eq(manifestsToCanvases.canvasId, canvasesToImages.canvasId)
+      )
+      .innerJoin(manifests, eq(manifests.id, manifestsToCanvases.manifestId))
+      .innerJoin(
+        derivedMetadata,
+        and(
+          eq(derivedMetadata.manifestId, manifests.id),
+          eq(derivedMetadata.sourceChecksum, manifests.checksum),
+          or(
+            eq(derivedMetadata.canvasId, canvasesToImages.canvasId),
+            isNull(derivedMetadata.canvasId)
+          )
+        )
+      )
+      .where(
+        and(
+          eq(canvasesToImages.imageId, imageId),
+          eq(derivedMetadata.kind, 'year'),
+          isNotNull(derivedMetadata.value)
+        )
+      )
+  )
+  const preferredLevel = db
+    .select({ level: candidates.manifestLevel })
+    .from(candidates)
+    .orderBy(asc(candidates.manifestLevel))
+    .limit(1)
+  const years = db
+    .$with('preferred_years')
+    .as(
+      db
+        .select({ year: candidates.year })
+        .from(candidates)
+        .where(eq(candidates.manifestLevel, preferredLevel))
+    )
+  return db
+    .with(candidates, years)
+    .select({ year: years.year })
+    .from(years)
+    .where(eq(db.$count(years), 1))
+    .getSQL()
+    .mapWith(Number)
 }
 
 export async function queryMaps(
@@ -67,6 +125,7 @@ export async function queryMaps(
       updatedAt: true
     },
     extras: {
+      year: (map) => mapYear(db, map.imageId),
       geoMask: (maps, { sql }) =>
         responseOptions.format === 'geojson'
           ? sql<Polygon>`ST_AsGeoJSON(${maps.geoMask})::json`.as('geoMask')

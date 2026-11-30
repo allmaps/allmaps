@@ -1,3 +1,4 @@
+import { submit, importBody, type ImportQueue } from '../imports.js'
 import { t } from 'elysia'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
@@ -18,8 +19,6 @@ import {
   createOrganization,
   updateOrganization,
   deleteOrganization,
-  createImageFromUrl,
-  createManifestFromUrl,
   queryImages,
   queryCanvases,
   queryManifests
@@ -82,17 +81,10 @@ const querySchema = t.Object({
   limit: t.Optional(t.Number())
 })
 
-const createIiifBodySchema = t.Union([
-  t.Object({ url: t.String() }),
-  t.Array(t.Object({ url: t.String() }))
-])
-
-type CreateIiifBody = { url: string } | { url: string }[]
-
-const organizationMutationDetail = {
-  security: [{ sessionCookie: [] }],
+const organizationImportDetail = {
+  security: [{ sessionCookie: [] }, { bearerAuth: [] }],
   description:
-    'Admins and collaborators may import regardless of plan or domains. Owners need Contributor, Supporter, or Innovator and matching organization domains.',
+    'Admins and collaborators may import regardless of plan or domains. Owners need Contributor, Supporter, or Innovator and matching organization domains. Returns HTTP 202 after the queue accepts the resources.',
   'x-badges': [
     { name: 'Admin, collaborator, or qualifying owner', color: '#df0' }
   ]
@@ -108,17 +100,6 @@ const organizationsQuerySchema = t.Object({
   ),
   slug: t.Optional(t.Array(t.String()))
 })
-
-async function createIiifFromBody<T>(
-  body: CreateIiifBody,
-  create: (url: string) => Promise<T>
-) {
-  if (Array.isArray(body)) {
-    return Promise.all(body.map(({ url }) => create(url)))
-  }
-
-  return create(body.url)
-}
 
 async function listOrganizationsForRequest({
   session,
@@ -184,7 +165,8 @@ function organizationsToGeojson(
 
 export function createOrganizationsRoutes(
   env: RestEnv,
-  betterAuth: BetterAuthContext
+  betterAuth: BetterAuthContext,
+  queue?: ImportQueue
 ) {
   return createElysia({
     name: 'organizations-routes'
@@ -364,25 +346,18 @@ export function createOrganizationsRoutes(
           return status(403, { error: 'Forbidden' })
         }
 
-        return createIiifFromBody(body, (url) =>
-          createManifestFromUrl(db, url, {
-            allowedUrlDomains: restrictDomains
-              ? organization.domains
-              : undefined,
-            allowedParsedUriDomains: restrictDomains
-              ? organization.domains
-              : undefined
-          })
-        )
+        return submit(db, queue, 'manifest', body, {
+          domains: restrictDomains ? organization.domains : undefined
+        })
       },
       {
         auth: true,
         params: t.Object({ organizationId: t.String() }),
-        body: createIiifBodySchema,
+        body: importBody,
         detail: {
-          summary: 'Create a IIIF Manifest for a single organization',
+          summary: 'Queue IIIF Manifest imports',
           tags: ['Organizations'],
-          ...organizationMutationDetail
+          ...organizationImportDetail
         }
       }
     )
@@ -484,25 +459,18 @@ export function createOrganizationsRoutes(
           return status(403, { error: 'Forbidden' })
         }
 
-        return createIiifFromBody(body, (url) =>
-          createImageFromUrl(db, url, {
-            allowedUrlDomains: restrictDomains
-              ? organization.domains
-              : undefined,
-            allowedParsedUriDomains: restrictDomains
-              ? organization.domains
-              : undefined
-          })
-        )
+        return submit(db, queue, 'image', body, {
+          domains: restrictDomains ? organization.domains : undefined
+        })
       },
       {
         auth: true,
         params: t.Object({ organizationId: t.String() }),
-        body: createIiifBodySchema,
+        body: importBody,
         detail: {
-          summary: 'Create a IIIF Image for a single organization',
+          summary: 'Queue IIIF Image imports',
           tags: ['Organizations'],
-          ...organizationMutationDetail
+          ...organizationImportDetail
         }
       }
     )

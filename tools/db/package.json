@@ -1,0 +1,21 @@
+{
+  "name": "@allmaps/tools-db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "iiif:backfill": "node --env-file-if-exists=../../.env.localhost --env-file-if-exists=../../.env.localhost.local src/cli.ts",
+    "types": "tsc --noEmit",
+    "lint": "prettier --check src package.json tsconfig.json && eslint src"
+  },
+  "dependencies": {
+    "@allmaps/api-shared": "workspace:^",
+    "@allmaps/db": "workspace:^",
+    "@allmaps/iiif-inspector": "workspace:^",
+    "drizzle-orm": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@typescript/native": "catalog:"
+  }
+}

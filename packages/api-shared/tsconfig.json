@@ -15,6 +15,7 @@
     { "path": "../db" },
     { "path": "../id" },
     { "path": "../iiif-parser" },
+    { "path": "../iiif-inspector" },
     { "path": "../stdlib" },
     { "path": "../types" }
   ],

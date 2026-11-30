@@ -87,6 +87,7 @@ export type Callback<T> = (err?: Error | null, result?: T) => void
 // Row type returned by Drizzle queries
 
 export type DbRow = {
+  year?: number | null
   map: DbMap
   geoMask: Polygon
   image: {
@@ -141,6 +142,7 @@ export type ApiMap = GeoreferencedMap & {
           }[]
         }
       | undefined
+    year?: number
     scale?: number
     area?: number
   }

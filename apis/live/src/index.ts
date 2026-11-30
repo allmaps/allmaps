@@ -1,3 +1,4 @@
+import { httpProcessingQueue } from '@allmaps/api-shared/processing'
 import AllmapsShareDB from './sharedb/sharedb.ts'
 import { createLiveServer } from './app.ts'
 
@@ -11,7 +12,11 @@ if (!env.DATABASE_URL) {
 }
 
 const database = getPgContext(env.DATABASE_URL)
-const shareDb = new AllmapsShareDB(database)
+const shareDb = new AllmapsShareDB(
+  database,
+  env.THUMBNAILS_ENABLED,
+  httpProcessingQueue(process.env)
+)
 
 const { server, wss } = createLiveServer(shareDb)
 

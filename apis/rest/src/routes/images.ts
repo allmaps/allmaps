@@ -1,7 +1,12 @@
+import {
+  submit,
+  importBody,
+  verifiedImportBody,
+  type ImportQueue
+} from '../imports.js'
 import { t } from 'elysia'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
-import type { Db } from '@allmaps/db'
 import type { RestEnv } from '@allmaps/env/rest'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
@@ -14,7 +19,6 @@ import {
   queryImages,
   queryRandomImagesByOrganizationIds,
   createImage,
-  createImageFromUrl,
   queryMaps,
   queryImageChecksums
 } from '@allmaps/api-shared/db'
@@ -40,13 +44,6 @@ const randomImagesQuerySchema = t.Object({
   requireOrganizationManifest: t.Optional(t.Boolean())
 })
 
-const createImageBodySchema = t.Union([
-  t.Object({ url: t.String() }),
-  t.Array(t.Object({ url: t.String() }))
-])
-
-type CreateImageBody = { url: string } | { url: string }[]
-
 const mapsQuerySchema = t.Object({
   imageServiceDomain: t.Optional(t.String()),
   manifestDomain: t.Optional(t.String()),
@@ -60,17 +57,10 @@ const mapsQuerySchema = t.Object({
   modifiedBefore: t.Optional(t.String())
 })
 
-async function createImagesFromBody(db: Db, body: CreateImageBody) {
-  if (Array.isArray(body)) {
-    return Promise.all(body.map(({ url }) => createImageFromUrl(db, url)))
-  }
-
-  return createImageFromUrl(db, body.url)
-}
-
 export function createImagesRoutes(
   env: RestEnv,
-  betterAuth: BetterAuthContext
+  betterAuth: BetterAuthContext,
+  queue?: ImportQueue
 ) {
   return createElysia({ name: 'images' })
     .use(createBetterAuthPlugin(betterAuth))
@@ -338,13 +328,13 @@ export function createImagesRoutes(
       '/images',
       ({ db, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return createImagesFromBody(db, body)
+        return submit(db, queue, 'image', body)
       },
       {
         importIiif: true,
-        body: createImageBodySchema,
+        body: importBody,
         detail: {
-          summary: 'Create a single IIIF Image from a IIIF URL',
+          summary: 'Queue IIIF Image imports',
           tags: ['Images'],
           ...iiifImportDetail
         }
@@ -398,13 +388,30 @@ export function createImagesRoutes(
     )
     .put(
       '/images/:imageId',
+      ({ db, params, body }) =>
+        submit(
+          db,
+          queue,
+          'image',
+          body,
+          { expectedId: params.imageId },
+          env.THUMBNAILS_ENABLED
+        ),
+      {
+        params: t.Object({ imageId: t.String() }),
+        body: verifiedImportBody,
+        detail: { hide: true, summary: 'Submit a verified IIIF import' }
+      }
+    )
+    .post(
+      '/images/:imageId/resolve',
       ({ db, params, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return createImage(db, params.imageId, body.url, body.resolve)
+        return createImage(db, params.imageId, body.url, true)
       },
       {
         params: t.Object({ imageId: t.String() }),
-        body: t.Object({ url: t.String(), resolve: t.Optional(t.Boolean()) }),
+        body: t.Object({ url: t.String() }),
         detail: {
           hide: true,
           summary: 'Create or update a single IIIF Image from a IIIF URL',

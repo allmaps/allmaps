@@ -32,7 +32,9 @@ const environment = {
 const noSleep = async () => {}
 const developmentHyperdriveId = '1'.repeat(32)
 const productionHyperdriveId = '2'.repeat(32)
-const readFixtureConfig = (api: 'rest' | 'annotations') => ({
+const readFixtureConfig = (
+  api: 'rest' | 'annotations' | 'iiif-processing'
+) => ({
   name: api,
   hyperdrive: [{ binding: 'HYPERDRIVE', id: productionHyperdriveId }],
   env: {
@@ -170,11 +172,12 @@ const success: typeof fetch = async (input, options) => {
 test('only branch pushes and manual branch releases can select deployment targets', () => {
   assert.deepEqual(releaseTarget(environment).workers, [
     'rest-develop',
-    'annotations-develop'
+    'annotations-develop',
+    'iiif-processing-develop'
   ])
   assert.deepEqual(
     releaseTarget({ ...environment, GITHUB_REF: 'refs/heads/main' }).workers,
-    ['rest', 'annotations']
+    ['rest', 'annotations', 'iiif-processing']
   )
   for (const ref of [
     'refs/heads/auto-migrate',
@@ -258,21 +261,22 @@ for (const branch of ['develop', 'main']) {
       },
       noSleep
     )
-    assert.equal(commands.length, 3)
-    assert.ok(commands[0].includes('@allmaps/api-rest'))
-    assert.ok(commands[1].includes('@allmaps/api-annotations'))
-    for (const command of commands.slice(0, 2)) {
+    assert.equal(commands.length, 4)
+    assert.ok(commands[1].includes('@allmaps/api-rest'))
+    assert.ok(commands[2].includes('@allmaps/api-annotations'))
+    assert.ok(commands[0].includes('@allmaps/iiif-processing'))
+    for (const command of commands.slice(0, 3)) {
       assert.ok(command.includes('--keep-vars'))
       assert.equal(
         command[command.indexOf('--env') + 1],
         branch === 'develop' ? 'dev' : ''
       )
     }
-    assert.ok(commands[2].includes('@railway/cli@5.71.0'))
-    assert.ok(commands[2].includes(`Allmaps ${branch} ${sha}`))
-    assert.ok(commands[2].includes('--project'))
-    assert.ok(commands[2].includes('--environment'))
-    assert.ok(commands[2].includes('--service'))
+    assert.ok(commands[3].includes('@railway/cli@5.71.0'))
+    assert.ok(commands[3].includes(`Allmaps ${branch} ${sha}`))
+    assert.ok(commands[3].includes('--project'))
+    assert.ok(commands[3].includes('--environment'))
+    assert.ok(commands[3].includes('--service'))
     assert.deepEqual(polledIds, ['submitted-deployment'])
     assert.equal(healthUrls.length, 3)
     assert.ok(

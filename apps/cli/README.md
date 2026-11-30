@@ -120,7 +120,7 @@ import several at a time (the default is one). Progress and errors go to stderr.
 The command exits with a nonzero status if an import fails.
 
 For long imports, use a checkpoint. Rerunning the same command skips successful
-manifests and retries failures. Use a separate checkpoint for each source, API,
+submissions and retries failures. A `queued` entry means the API accepted the manifest for background processing. Use a separate checkpoint for each source, API,
 and organization, and run one process per checkpoint. Version 1 checkpoints
 from the standalone importer work for global imports.
 

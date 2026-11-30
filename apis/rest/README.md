@@ -10,7 +10,7 @@ alias it returns a short-lived `302` to that record. New image IDs hash the exac
 service URI declared in the preferred service's `info.json`. Dimensions come
 from the same response. Registering a manifest stores its canvas links without
 requesting image metadata. When Editor opens an image for editing, it sends
-`PUT /images/:imageId` with `{"url":"…/info.json","resolve":true}` to obtain
+`POST /images/:imageId/resolve` with `{"url":"…/info.json"}` to obtain
 the current document URI and full metadata. Verified metadata is reused.
 Services listed together on a painting body can share
 an image when the manifest publisher controls their domains. Discovery uses
@@ -139,8 +139,8 @@ wildcard. A localhost REST instance also trusts HTTP localhost origins for
 local Console development.
 
 Public reads are available cross-origin without credentials. Editor can
-register a single image or manifest using its existing credential-free `PUT`
-routes. Other browser writes require a trusted origin. Direct CLI and
+resolve a single image or manifest with a credential-free `POST /:type/:id/resolve`
+and submit it with `PUT /:type/:id`, where `:type` is `images` or `manifests`. Other browser writes require a trusted origin. Direct CLI and
 server-side requests without a browser origin continue to use normal route
 authentication and permissions.
 
@@ -177,5 +177,4 @@ Supporter, or Innovator organization. Source URLs, redirect targets, and IIIF
 resource IDs must match configured organization domains. A scoped import can
 refresh an existing IIIF resource.
 
-Editor uses the existing single-resource `PUT` routes when opening a source.
-Those routes retain their existing behavior.
+Import POSTs return an empty `202` after the queue accepts the resources. Editor submits a single image or manifest with a URL and checksum using `PUT`. A fresh resource returns `204`. The worker verifies queued submissions in the background.

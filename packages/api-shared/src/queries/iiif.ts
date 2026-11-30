@@ -124,6 +124,7 @@ type DbImage = {
 }
 
 type CreateIiifOptions = {
+  verifiedSource?: { url: string; data: unknown }
   allowedUrlDomains?: string[]
   allowedParsedUriDomains?: string[]
 }
@@ -155,22 +156,27 @@ function assertAllowedDomain(
 }
 
 // Scoped imports must validate redirects before making another request.
-async function fetchIiifResource(url: string, allowedDomains?: string[]) {
-  if (!allowedDomains) return fetchUrl(url, iiifRequestOptions)
+export async function fetchIiifResource(
+  url: string,
+  allowedDomains?: string[],
+  signal?: AbortSignal
+) {
+  const requestOptions = { ...iiifRequestOptions, signal }
+  if (!allowedDomains) return fetchUrl(url, requestOptions)
 
   const maxRedirects = 5
   for (let redirects = 0; redirects <= maxRedirects; redirects++) {
     assertAllowedDomain(getHttpUrlDomain(url), allowedDomains)
     let response: Response
     try {
-      response = await fetch(url, { ...iiifRequestOptions, redirect: 'manual' })
+      response = await fetch(url, { ...requestOptions, redirect: 'manual' })
     } catch (error) {
       // Preserve the usual IIIF network error handling.
-      return fetchUrl(url, iiifRequestOptions, () => Promise.reject(error))
+      return fetchUrl(url, requestOptions, () => Promise.reject(error))
     }
     const location = response.headers.get('Location')
     if (!location || ![301, 302, 303, 307, 308].includes(response.status)) {
-      return fetchUrl(url, iiifRequestOptions, async () => response)
+      return fetchUrl(url, requestOptions, async () => response)
     }
     await response.body?.cancel()
     try {
@@ -267,6 +273,7 @@ export async function queryImage(restBaseUrl: string, db: Db, imageId: string) {
       width: true,
       height: true,
       embedded: true,
+      thumbnailUpdatedAt: true,
       updatedAt: true,
       createdAt: true
     },
@@ -372,6 +379,7 @@ export async function queryImages(
       width: true,
       height: true,
       embedded: true,
+      thumbnailUpdatedAt: true,
       updatedAt: true,
       createdAt: true
     },
@@ -471,7 +479,7 @@ export async function queryImages(
   const orderedRows = params.imageIds
     ? params.imageIds
         .map((imageId) => rowsById.get(imageId))
-        .filter((row): row is DbImage => row !== undefined)
+        .filter((row) => row !== undefined)
     : rows
   const apiImages = orderedRows.map((image) => fromDbImage(restBaseUrl, image))
   return responseOptions.singular ? apiImages[0] : apiImages
@@ -657,6 +665,14 @@ export async function queryCanvases(
   } = { expectRows: false, singular: false }
 ) {
   const rows = await db.query.canvases.findMany({
+    extras: {
+      year: (canvas) =>
+        sql<
+          number | null
+        >`(SELECT CASE WHEN count(DISTINCT d.value)=1 THEN min(d.value::integer) END FROM iiif.derived_metadata d JOIN iiif.manifests m ON m.id=d.manifest_id AND m.checksum=d.source_checksum WHERE d.canvas_id = ${canvas.id} AND d.kind='year')`.as(
+          'year'
+        )
+    },
     columns: {
       id: true,
       uri: true,
@@ -785,6 +801,12 @@ export async function queryManifests(
       createdAt: true
     },
     extras: {
+      year: (manifests) =>
+        sql<
+          number | null
+        >`(SELECT (d.value)::integer FROM iiif.derived_metadata d WHERE d.manifest_id = ${manifests.id} AND d.canvas_id IS NULL AND d.kind = 'year' AND d.source_checksum = ${manifests.checksum})`.as(
+          'year'
+        ),
       fetched: (manifests, { sql }) =>
         sql<boolean>`${manifests.data} IS NOT NULL`.as('fetched')
     },
@@ -846,6 +868,12 @@ export async function queryManifests(
         },
         extras: params.manifestId
           ? {
+              year: (canvas) =>
+                sql<
+                  number | null
+                >`(SELECT d.value::integer FROM iiif.derived_metadata d JOIN iiif.manifests m ON m.id=d.manifest_id AND m.checksum=d.source_checksum WHERE d.manifest_id=${params.manifestId} AND d.canvas_id=${canvas.id} AND d.kind='year')`.as(
+                  'year'
+                ),
               imageServicesIndexed: (canvas) =>
                 sql<boolean>`exists (
                   select 1 from ${links}
@@ -926,6 +954,8 @@ export async function storeImage(
         height: newParsedImage.height,
         data: newImageData,
         checksum: newImageChecksum,
+        updatedAt: new Date(),
+        thumbnailUpdatedAt: sql`CASE WHEN ${schema.images.checksum} IS DISTINCT FROM ${newImageChecksum} THEN NULL ELSE ${schema.images.thumbnailUpdatedAt} END`,
         embedded: false
       }
     })
@@ -965,7 +995,7 @@ export async function getSavedImageResource(db: Db, uri: string) {
 }
 
 export async function resolveImageServices(
-  db: Db,
+  db: DbOrTx,
   serviceUris: readonly string[],
   options: CreateIiifOptions & {
     sourceUrl?: string
@@ -1025,7 +1055,9 @@ export async function resolveImageServices(
     }
   }
   const candidates: unknown[] = []
-  const refresh = options.sourceUrl && known?.uri === serviceUris[0]
+  const refresh =
+    options.verifiedSource ||
+    (options.sourceUrl && known?.uri === serviceUris[0])
   if (known?.data && !refresh) candidates.push(known.data)
   for (const uri of serviceUris) {
     if (
@@ -1039,13 +1071,16 @@ export async function resolveImageServices(
     try {
       const sourceUrl = options.sourceUrl
       const isSource = sourceUrl && serviceUri(sourceUrl) === uri
-      const response = await fetchIiifResource(
-        isSource ? sourceUrl : `${uri.replace(/\/$/, '')}/info.json`,
-        isSource
-          ? options.allowedUrlDomains
-          : (options.allowedParsedUriDomains ?? options.allowedUrlDomains)
-      )
-      const data: unknown = await response.json()
+      const requestedUrl = isSource
+        ? sourceUrl
+        : `${uri.replace(/\/$/, '')}/info.json`
+      const domains = isSource
+        ? options.allowedUrlDomains
+        : (options.allowedParsedUriDomains ?? options.allowedUrlDomains)
+      const data: unknown =
+        options.verifiedSource?.url === requestedUrl
+          ? options.verifiedSource.data
+          : await (await fetchIiifResource(requestedUrl, domains)).json()
       const parsed = Image.parse(data)
       if (options.allowedParsedUriDomains) {
         assertAllowedDomain(
@@ -1087,7 +1122,10 @@ export async function resolveImageServices(
     if (!current?.data)
       throw new ResponseError('Missing canonical image information', 409)
     data = current.data
-  } else if (!known?.data && !serviceUris.includes(Image.parse(data).uri)) {
+  } else if (
+    (options.verifiedSource || !known?.data) &&
+    !serviceUris.includes(Image.parse(data).uri)
+  ) {
     // A proxy can point to a canonical service. Read the metadata from that
     // service before storing it under the publisher's ID.
     const canonicalUri = Image.parse(data).uri
@@ -1195,8 +1233,8 @@ async function reconcilePublisherServices(
   return image
 }
 
-async function createParsedManifest(
-  db: Db,
+export async function createParsedManifest(
+  db: DbOrTx,
   newManifestData: unknown,
   manifestUrl: string,
   expectedManifestId?: string,
@@ -1307,10 +1345,19 @@ async function createParsedManifest(
         set: {
           data: newManifestData,
           checksum: newManifestChecksum,
+          label: manifestLabel,
           updatedAt: sql`NOW()`
         }
       })
 
+    await tx
+      .delete(schema.manifestsToCanvases)
+      .where(
+        and(
+          eq(schema.manifestsToCanvases.manifestId, newManifestId),
+          sql`canvas_id NOT IN (SELECT jsonb_array_elements_text(${JSON.stringify(canvases.map((canvas) => generateImageHash(canvas.uri)))}::jsonb))`
+        )
+      )
     // Bound the number of SQL parameters even for very large manifests.
     for (let offset = 0; offset < canvases.length; offset += 500) {
       const chunk = canvases.slice(offset, offset + 500)
@@ -1365,6 +1412,7 @@ async function createParsedManifest(
         .onConflictDoUpdate({
           target: schema.canvases.id,
           set: {
+            label: sql`excluded.label`,
             width: sql`excluded.width`,
             height: sql`excluded.height`,
             updatedAt: sql`NOW()`
@@ -1395,7 +1443,7 @@ async function createParsedManifest(
 }
 
 export async function createImageFromUrl(
-  db: Db,
+  db: DbOrTx,
   newImageUrl: string,
   options: CreateIiifOptions = {}
 ) {
@@ -1489,11 +1537,17 @@ export async function createManifestFromUrl(
 export async function createManifest(
   db: Db,
   newManifestId: string,
-  newManifestUrl: string
+  newManifestUrl: string,
+  expectedChecksum?: string
 ) {
   const response = await fetchUrl(newManifestUrl, iiifRequestOptions)
   const newManifestData: unknown = await response.json()
 
+  if (
+    expectedChecksum &&
+    (await generateChecksum(newManifestData)) !== expectedChecksum
+  )
+    throw new ResponseError('Checksum mismatch', 409)
   return createParsedManifest(
     db,
     newManifestData,

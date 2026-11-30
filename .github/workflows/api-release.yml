@@ -5,9 +5,11 @@ on:
     paths:
       - '.github/workflows/api-release.yml'
       - 'apis/**'
+      - 'workers/iiif-processing/**'
       # Include shared packages conservatively as API dependencies evolve.
       - 'packages/**'
       - 'tools/apis/**'
+      - 'tools/db/**'
       - 'tools/iiif-server/**'
       - 'tools/seed/**'
       - 'tools/setup/**'
@@ -61,6 +63,7 @@ jobs:
       - run: pnpm types:release
       - name: Check Worker bundles without deploying
         run: |
+          pnpm --filter @allmaps/iiif-processing exec wrangler deploy --dry-run --env ''
           pnpm --filter @allmaps/api-rest exec wrangler deploy --dry-run --env ''
           pnpm --filter @allmaps/api-annotations exec wrangler deploy --dry-run --env ''
 
