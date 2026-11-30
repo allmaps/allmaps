@@ -1,3 +1,12 @@
+import { t } from 'elysia'
+
+import {
+  apiExamples,
+  mapsQuerySchema,
+  intersectsDescription,
+  containedByDescription
+} from '@allmaps/api-shared/elysia'
+
 const sessionSecurity: Record<string, string[]>[] = [
   { sessionCookie: [] },
   { bearerAuth: [] }
@@ -28,3 +37,83 @@ export const organizationOwnerDetail = {
   security: sessionSecurity,
   'x-badges': [{ name: 'Organization management', color: '#df0' }]
 }
+
+export const restMapsQuerySchema = t.Object({
+  ...mapsQuerySchema.properties,
+  intersects: t.Optional(
+    t.Array(t.Number(), {
+      description: intersectsDescription,
+      examples: [[52.01, 4.36]]
+    })
+  ),
+  containedBy: t.Optional(
+    t.Array(t.Number(), {
+      description: containedByDescription,
+      examples: [[51.98, 4.3, 52.05, 4.42]]
+    })
+  )
+})
+
+export const resourceMapsQuerySchema = t.Omit(restMapsQuerySchema, ['limit'])
+
+export const resourceLimitSchema = t.Optional(
+  t.Number({
+    description: 'Maximum number of records to return.',
+    examples: [10]
+  })
+)
+
+export const archiveResponses = {
+  200: {
+    description: 'Archived successfully.',
+    content: {
+      'application/json': {
+        schema: {
+          type: 'object' as const,
+          required: ['success'],
+          properties: { success: { type: 'boolean' as const, enum: [true] } }
+        },
+        example: { success: true }
+      }
+    }
+  },
+  404: { description: 'Resource not found.' }
+}
+
+const imageImportExample = { url: apiExamples.lynnImageService + '/info.json' }
+const manifestImportExample = { url: apiExamples.lynnManifestUrl }
+export const organizationImageImportExample = {
+  url: 'https://maps.example.org/iiif/3/atlas-sheet-007/info.json'
+}
+export const organizationManifestImportExample = {
+  url: 'https://maps.example.org/iiif/atlas-1/manifest'
+}
+
+export function iiifImportBodySchema(
+  example: { url: string },
+  second: { url: string },
+  description: string
+) {
+  const item = t.Object({
+    url: t.String({ description, examples: [example.url] })
+  })
+  return t.Union([item, t.Array(item)], {
+    examples: [example, [example, second]]
+  })
+}
+
+export const imageImportBodySchema = iiifImportBodySchema(
+  imageImportExample,
+  {
+    url: 'https://dlc.services/iiif-img/7/4/0b0af56c-d836-4fe4-a9da-7ed66ea7a236/info.json'
+  },
+  'IIIF Image Service base URL or its info.json URL.'
+)
+
+export const manifestImportBodySchema = iiifImportBodySchema(
+  manifestImportExample,
+  {
+    url: 'https://ark.digitalcommonwealth.org/ark:/50959/wd376720z/manifest'
+  },
+  'IIIF Presentation Manifest URL.'
+)

@@ -188,6 +188,8 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
       {
         detail: {
           summary: 'Allmaps REST API',
+          description:
+            'Use `GET /` to get the API version, documentation and terms URLs, and available sign-in options. With an active session, the response includes the current user and a logout URL.',
           tags: ['API']
         }
       }

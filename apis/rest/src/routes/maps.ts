@@ -1,4 +1,11 @@
 import { t } from 'elysia'
+import type { DocumentDecoration } from 'elysia'
+
+import {
+  apiExamples,
+  mapFiltersDescription,
+  mapSortDescription
+} from '@allmaps/api-shared/elysia'
 
 import { validateGeoreferencedMap } from '@allmaps/annotation'
 import type { Db } from '@allmaps/db'
@@ -22,22 +29,73 @@ import {
   error
 } from '../elysia.js'
 import type { RestEnv } from '@allmaps/env/rest'
-import { adminDetail } from '../openapi.js'
+import {
+  adminDetail,
+  archiveResponses,
+  restMapsQuerySchema
+} from '../openapi.js'
 import type { BetterAuthContext } from '@allmaps/db/auth'
 
-const mapsQuerySchema = t.Object({
-  limit: t.Optional(t.Number()),
-  imageServiceDomain: t.Optional(t.String()),
-  manifestDomain: t.Optional(t.String()),
-  intersects: t.Optional(t.Array(t.Number())),
-  containedBy: t.Optional(t.Array(t.Number())),
-  minScale: t.Optional(t.Number()),
-  maxScale: t.Optional(t.Number()),
-  minArea: t.Optional(t.Number()),
-  maxArea: t.Optional(t.Number()),
-  modifiedAfter: t.Optional(t.String()),
-  modifiedBefore: t.Optional(t.String())
+const mapWriteParams = t.Object({
+  mapId: t.String({
+    description: 'Allmaps map ID.',
+    examples: [apiExamples.exampleId]
+  })
 })
+
+const mapExample = {
+  type: 'GeoreferencedMap',
+  resource: {
+    id: 'https://maps.example.org/iiif/3/atlas-sheet-007',
+    type: 'ImageService3',
+    width: 1000,
+    height: 800
+  },
+  gcps: [
+    { resource: [0, 0], geo: [4.35, 52.02] },
+    { resource: [1000, 0], geo: [4.37, 52.02] },
+    { resource: [0, 800], geo: [4.35, 52.01] }
+  ],
+  resourceMask: [
+    [0, 0],
+    [1000, 0],
+    [1000, 800],
+    [0, 800]
+  ],
+  transformation: { type: 'polynomial', options: { order: 1 } }
+}
+
+const mapSchemas = [2, 1].map((version) => ({
+  $ref: `https://schemas.allmaps.org/map/${version}/schema.json`
+}))
+
+const replaceMapsRequestBody: DocumentDecoration['requestBody'] = {
+  required: true,
+  content: {
+    'application/json': {
+      schema: {
+        anyOf: [
+          ...mapSchemas,
+          ...mapSchemas.map((items) => ({ type: 'array' as const, items }))
+        ]
+      },
+      examples: {
+        single: { summary: 'One map', value: mapExample },
+        batch: { summary: 'Map array', value: [mapExample] }
+      }
+    }
+  }
+}
+
+const updateMapRequestBody: DocumentDecoration['requestBody'] = {
+  required: true,
+  content: {
+    'application/json': {
+      schema: { anyOf: mapSchemas },
+      example: mapExample
+    }
+  }
+}
 
 const mapRoute = new RegExpRoute<{
   mapId: string
@@ -45,7 +103,15 @@ const mapRoute = new RegExpRoute<{
   ext?: string
 }>(
   'mapId',
-  /^(?<mapId>[0-9a-f]{16})(@(?<version>[0-9a-f]{16}))?(\.(?<ext>geojson))?$/
+  /^(?<mapId>[0-9a-f]{16})(@(?<version>[0-9a-f]{16}))?(\.(?<ext>geojson))?$/,
+  {
+    description:
+      'Allmaps map ID with an optional @version and .geojson suffix.',
+    examples: [
+      apiExamples.saigonMapId,
+      `${apiExamples.saigonMapId}@${apiExamples.saigonMapVersion}.geojson`
+    ]
+  }
 )
 
 async function writeMaps(db: Db, env: RestEnv, body: unknown, mapId?: string) {
@@ -123,13 +189,14 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
       },
       {
         admin: true,
-        params: t.Object({ mapId: t.String() }),
+        params: mapWriteParams,
         detail: {
           ...adminDetail,
           summary: 'Archive a map',
           description:
-            'Archive this map without deleting its data. Historical annotations and individual REST reads remain available. The next saved editor change on its image unarchives the image and all its maps.',
-          tags: ['Maps']
+            'Archive a map so it drops out of map searches. Direct reads and historical annotations remain available. The next saved Editor change on the image unarchives the image and all its maps. Allmaps admins only.',
+          tags: ['Maps'],
+          responses: archiveResponses
         }
       }
     )
@@ -157,8 +224,17 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
         )
       },
       {
-        query: mapsQuerySchema,
-        detail: { summary: 'Get maps', tags: ['Maps'] }
+        query: restMapsQuerySchema,
+        detail: {
+          summary: 'Get maps',
+          description:
+            'Search current georeferenced map records. ' +
+            mapFiltersDescription +
+            ' ' +
+            mapSortDescription +
+            ' For example, `GET /maps?intersects=52.01,4.36&limit=10`.',
+          tags: ['Maps']
+        }
       }
     )
     .get(
@@ -185,8 +261,13 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
         )
       },
       {
-        query: mapsQuerySchema,
-        detail: { summary: 'Get maps as GeoJSON', tags: ['Maps'] }
+        query: restMapsQuerySchema,
+        detail: {
+          summary: 'Get maps as GeoJSON',
+          description:
+            'Search current georeferenced maps and return a GeoJSON `FeatureCollection` with one geographic footprint per result. Each feature includes the map record in `properties`. For example, `GET /maps.geojson?containedBy=51.98,4.30,52.05,4.42&limit=10`.',
+          tags: ['Maps']
+        }
       }
     )
     .post(
@@ -198,9 +279,12 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
       {
         admin: true,
         detail: {
-          summary: 'Create maps from a Georeference Annotation',
+          ...adminDetail,
+          summary: 'Replace maps on one or more images',
+          description:
+            '**Replace all current maps on each submitted image.** Send one `GeoreferencedMap` object or an array of them. Include every map you want to keep on each image. The response groups `mapIds` by `imageId` and `imageUri`. Allmaps admins only.',
           tags: ['Maps'],
-          ...adminDetail
+          requestBody: replaceMapsRequestBody
         }
       }
     )
@@ -211,9 +295,16 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
         return queryChecksums(env.PUBLIC_ANNOTATIONS_BASE_URL, db, params.mapId)
       },
       {
-        params: t.Object({ mapId: t.String() }),
+        params: t.Object({
+          mapId: t.String({
+            description: 'Allmaps map ID.',
+            examples: [apiExamples.saigonMapId]
+          })
+        }),
         detail: {
           summary: 'Get all versions of a single map',
+          description:
+            'List saved versions of a map, newest update first. Each entry contains versioned map and image URLs on the Annotations API and creation and update timestamps.',
           tags: ['Maps']
         }
       }
@@ -236,7 +327,8 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
         params: mapRoute.params,
         detail: {
           summary: 'Get a single map',
-          description: `Get a single map. Optionally specify .geojson extension to get the map in GeoJSON format.`,
+          description:
+            'Retrieve the current map record. Append `@{version}` to retrieve a saved version, `.geojson` to return a GeoJSON `Feature`, or both.',
           tags: ['Maps']
         }
       }
@@ -249,8 +341,15 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
       },
       {
         admin: true,
-        params: t.Object({ mapId: t.String() }),
-        detail: { summary: 'Update a map', tags: ['Maps'], ...adminDetail }
+        params: mapWriteParams,
+        detail: {
+          ...adminDetail,
+          summary: 'Update a map',
+          description:
+            'Save one complete `GeoreferencedMap` object with the source resource, ground control points, and mask. Allmaps uses the map ID from the path. Allmaps admins only.',
+          tags: ['Maps'],
+          requestBody: updateMapRequestBody
+        }
       }
     )
 }
