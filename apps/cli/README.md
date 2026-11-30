@@ -22,6 +22,7 @@ Commands:
   frame [options] [files...]   compute best viewport frame for georeferenced
                                maps
   iiif                         parse and generate IIIF resources
+  import [options] <url>       import a IIIF manifest or collection into Allmaps
   id [urls...]                 generate Allmaps IDs from input URLs
   open                         open maps in Allmaps Viewer
   script                       generate Bash scripts
@@ -96,6 +97,37 @@ allmaps logout --api-url http://localhost:5499
 
 The default is `https://api.allmaps.org`. Credentials are stored separately for
 each API URL. HTTPS is required except for localhost.
+
+### Import IIIF manifests and collections
+
+`allmaps import <url>` accepts a IIIF Presentation 2 or 3 manifest or collection.
+For collections, it follows nested collections and imports each distinct manifest
+once. Sign in with `allmaps login` before importing. If you signed in to a custom
+API, pass the same `--api-url` to the import command.
+
+```bash
+allmaps import https://iiif.example.org/manifest/123
+allmaps import https://iiif.example.org/collection/maps --organization my-organization-id
+```
+
+Admins and collaborators can import globally. Organization owners must supply
+their organization ID and import manifests from its configured domains. This
+requires a Contributor, Supporter, or Innovator plan.
+
+Use `--dry-run` to list manifest URLs on stdout without signing in. Use
+`--limit <n>` to select the first **n** manifests or `--concurrency <n>` to
+import several at a time (the default is one). Progress and errors go to stderr.
+The command exits with a nonzero status if an import fails.
+
+For long imports, use a checkpoint. Rerunning the same command skips successful
+manifests and retries failures. Use a separate checkpoint for each source, API,
+and organization, and run one process per checkpoint. Version 1 checkpoints
+from the standalone importer work for global imports.
+
+```bash
+allmaps import https://iiif.example.org/collection/maps --dry-run --limit 5
+allmaps import https://iiif.example.org/collection/maps --state maps-import.json
+```
 
 ### Development
 

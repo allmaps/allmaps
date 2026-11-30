@@ -193,14 +193,25 @@ export function createCliAuth(
     const token = await store.read(apiUrl)
     if (!token) return null
     const session = await getSession(token)
-    if (!session) await store.remove(apiUrl)
-    return session
+    if (session) return { token, session }
+    await store.remove(apiUrl)
+    return null
+  }
+
+  async function requireSavedSession() {
+    const saved = await savedSession()
+    if (!saved)
+      throw new Error('You are not signed in. Run allmaps login first.')
+    return saved
   }
 
   return {
+    async sessionToken() {
+      return (await requireSavedSession()).token
+    },
     async login(browser = true) {
       const existing = await savedSession()
-      if (existing) return existing
+      if (existing) return existing.session
       const { response, data } = await request('/device/code', {
         body: { client_id: clientId }
       })
@@ -305,10 +316,7 @@ export function createCliAuth(
       throw new Error('Login expired. Run allmaps login again.')
     },
     async whoami() {
-      const session = await savedSession()
-      if (!session)
-        throw new Error('You are not signed in. Run allmaps login first.')
-      return session
+      return (await requireSavedSession()).session
     },
     async logout() {
       const token = await store.read(apiUrl)
