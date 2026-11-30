@@ -143,3 +143,10 @@ register a single image or manifest using its existing credential-free `PUT`
 routes. Other browser writes require a trusted origin. Direct CLI and
 server-side requests without a browser origin continue to use normal route
 authentication and permissions.
+
+## Collaborator accounts
+
+Administrators can assign the Collaborator role through the Console user profile
+or `POST /auth/admin/set-role`. REST includes `collaborator` as the account's role
+in user and session responses. Collaborators currently have the same access as
+regular users.

@@ -91,3 +91,58 @@ describe('optional GitHub authentication with local PGlite', () => {
     )
   })
 })
+
+it('lets an admin assign and remove Collaborator without granting admin access', async () => {
+  const context = await createTestContext({ seed: 'demo' })
+  const origin = context.env.PUBLIC_REST_BASE_URL
+  const request = (path: string, init?: RequestInit) =>
+    context.rest.handle(new Request(`${origin}${path}`, init))
+  const login = async (slug: string) => {
+    const response = await request(`/__dev/login/${slug}`, { method: 'POST' })
+    expect(response.status).toBe(200)
+    return response.headers
+      .getSetCookie()
+      .map((cookie) => cookie.split(';')[0])
+      .join('; ')
+  }
+  try {
+    const adminCookie = await login('local-admin')
+    const editor = context.seedCatalog!.users.find(
+      ({ slug }) => slug === 'local-editor'
+    )!
+    const setRole = (cookie: string, role: string) =>
+      request('/auth/admin/set-role', {
+        method: 'POST',
+        headers: {
+          Origin: origin,
+          Cookie: cookie,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ userId: editor.id, role })
+      })
+    const promoted = await setRole(adminCookie, 'collaborator')
+    expect(promoted.status).toBe(200)
+    expect(await promoted.json()).toMatchObject({
+      user: { role: 'collaborator' }
+    })
+
+    const collaboratorCookie = await login(editor.slug)
+    const readSession = () =>
+      request('/auth/get-session?disableCookieCache=true', {
+        headers: { Cookie: collaboratorCookie }
+      })
+    expect(await (await readSession()).json()).toMatchObject({
+      user: { id: editor.id, role: 'collaborator' }
+    })
+    expect((await setRole(collaboratorCookie, 'admin')).status).toBe(403)
+    expect(await (await readSession()).json()).toMatchObject({
+      user: { role: 'collaborator' }
+    })
+
+    const demoted = await setRole(adminCookie, 'user')
+    expect(demoted.status).toBe(200)
+    expect(await demoted.json()).toMatchObject({ user: { role: 'user' } })
+  } finally {
+    await context.close()
+  }
+})
