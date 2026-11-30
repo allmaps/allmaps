@@ -114,3 +114,18 @@ network calls are mocked; state handling, encrypted transport and session writes
 are real. Ordinary Google login, session and account-linking tests also run.
 No deployed browser login has been verified before the develop PR is merged and
 the preview code is deployed.
+
+## Browser access
+
+REST returns credentialed CORS headers for its own origin and HTTPS origins
+with exactly one subdomain under `allmaps.org`. For example, Viewer and Latest
+can use the signed-in user's session. The response echoes the exact origin.
+The apex domain, nested subdomains, and nonstandard ports are outside the
+wildcard. A localhost REST instance also trusts HTTP localhost origins for
+local Console development.
+
+Public reads are available cross-origin without credentials. Editor can
+register a single image or manifest using its existing credential-free `PUT`
+routes. Other browser writes require a trusted origin. Direct CLI and
+server-side requests without a browser origin continue to use normal route
+authentication and permissions.
