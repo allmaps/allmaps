@@ -31,7 +31,7 @@ import { projections } from './routes/projections.js'
 import packageJson from '../package.json' with { type: 'json' }
 
 const allmapsAppOrigin =
-  /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.allmaps\.org$/
+  /^https:\/\/(?:(?<dev>dev)\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.allmaps\.org$/
 
 const localhostOrigin = /^http:\/\/localhost(?::[0-9]+)?$/
 const readMethods = ['GET', 'HEAD', 'OPTIONS']
@@ -69,6 +69,7 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
 
   const betterAuthPlugin = createBetterAuthPlugin(betterAuth)
   const restUrl = new URL(env.PUBLIC_REST_BASE_URL)
+  const isDevelopment = restUrl.origin === 'https://dev.api.allmaps.org'
   const isLocal = restUrl.hostname === 'localhost'
 
   return createElysia({
@@ -80,10 +81,11 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
     .onError(handleApiError)
     .onRequest(({ request, set, status }) => {
       const origin = request.headers.get('origin')
+      const appOrigin = origin?.match(allmapsAppOrigin)
       if (
         origin &&
         (origin === restUrl.origin ||
-          allmapsAppOrigin.test(origin) ||
+          (appOrigin && (!appOrigin.groups?.dev || isDevelopment)) ||
           (isLocal && localhostOrigin.test(origin)))
       ) {
         set.headers['access-control-allow-credentials'] = 'true'

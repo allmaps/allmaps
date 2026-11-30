@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { createAuth, getOAuthProxyConfiguration } from '@allmaps/db/auth'
 import { parseRestEnv } from '@allmaps/env/rest'
 import { schema } from '@allmaps/db'
+import { createApp } from '@allmaps/api-rest'
 import { createTestContext } from './helpers/context.ts'
 
 const coordinator = 'https://dev.api.allmaps.org'
@@ -92,6 +93,93 @@ describe('development OAuth Proxy', () => {
     expect(origins).not.toContain('https://*.allmaps.org')
     expect(origins).not.toContain('https://dev.editor.allmaps.org')
     expect(origins).toContain('https://pr-*.preview.api.allmaps.org')
+  })
+
+  it('allows credentialed sessions from current and future dev apps only on the dev API', async () => {
+    const context = await createTestContext()
+    try {
+      const env = parseRestEnv({
+        ...context.env,
+        ...settings,
+        PUBLIC_REST_BASE_URL: coordinator,
+        GITHUB_CLIENT_ID: 'test-client',
+        GITHUB_CLIENT_SECRET: 'test-secret'
+      })
+      const dev = createApp(env, createAuth(env, context.db))
+      const signedIn = await dev.handle(
+        new Request(`${coordinator}/auth/sign-in/anonymous`, {
+          method: 'POST',
+          headers: {
+            Origin: 'https://dev.viewer.allmaps.org',
+            'Content-Type': 'application/json'
+          },
+          body: '{}'
+        })
+      )
+      expect(signedIn.status).toBe(200)
+      const cookie = signedIn.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      const { user } = await signedIn.json()
+      for (const app of ['viewer', 'editor', 'console', 'future-app']) {
+        const origin = `https://dev.${app}.allmaps.org`
+        const preflight = await dev.handle(
+          new Request(`${coordinator}/auth/sign-in/social`, {
+            method: 'OPTIONS',
+            headers: { Origin: origin, 'Access-Control-Request-Method': 'POST' }
+          })
+        )
+        expect(preflight.status).toBe(204)
+        const session = await dev.handle(
+          new Request(`${coordinator}/auth/get-session`, {
+            headers: { Origin: origin, Cookie: cookie }
+          })
+        )
+        expect(session.status).toBe(200)
+        expect(await session.json()).toMatchObject({ user: { id: user.id } })
+        for (const response of [preflight, session]) {
+          expect(response.headers.get('Access-Control-Allow-Origin')).toBe(
+            origin
+          )
+          expect(response.headers.get('Access-Control-Allow-Credentials')).toBe(
+            'true'
+          )
+        }
+      }
+
+      const production = 'https://api.allmaps.org'
+      const productionEnv = parseRestEnv({
+        ...context.env,
+        BETTER_AUTH_URL: production,
+        PUBLIC_REST_BASE_URL: production
+      })
+      const prod = createApp(
+        productionEnv,
+        createAuth(productionEnv, context.db)
+      )
+      for (const [api, base, origin] of [
+        [prod, production, 'https://dev.viewer.allmaps.org'],
+        [dev, coordinator, 'https://dev.extra.viewer.allmaps.org'],
+        [dev, coordinator, 'https://pr-test.preview.console.allmaps.org'],
+        [dev, coordinator, 'http://dev.viewer.allmaps.org'],
+        [dev, coordinator, 'https://dev.viewer.allmaps.org:8443'],
+        [dev, coordinator, 'https://dev.viewer.allmaps.org.example']
+      ] as const) {
+        const response = await api.handle(
+          new Request(`${base}/auth/sign-in/anonymous`, {
+            method: 'POST',
+            headers: { Origin: origin }
+          })
+        )
+        expect(response.status, origin).toBe(403)
+        expect(
+          response.headers.get('Access-Control-Allow-Credentials')
+        ).toBeNull()
+      }
+    } finally {
+      await context.close()
+    }
   })
 
   it('accepts scoped PR preview patterns and rejects unrelated auth origins', () => {

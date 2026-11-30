@@ -134,9 +134,11 @@ the preview code is deployed.
 REST returns credentialed CORS headers for its own origin and HTTPS origins
 with exactly one subdomain under `allmaps.org`. For example, Viewer and Latest
 can use the signed-in user's session. The response echoes the exact origin.
-The apex domain, nested subdomains, and nonstandard ports are outside the
-wildcard. A localhost REST instance also trusts HTTP localhost origins for
-local Console development.
+The development REST API also accepts `https://dev.<app>.allmaps.org`, where
+`<app>` is a single DNS label. New apps using this convention are covered
+automatically. The apex domain, other nested subdomains, and nonstandard ports
+are outside these rules. A localhost REST instance also trusts HTTP localhost
+origins for local Console development.
 
 Public reads are available cross-origin without credentials. Editor can
 register a single image or manifest using its existing credential-free `PUT`
