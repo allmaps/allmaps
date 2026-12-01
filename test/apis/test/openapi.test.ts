@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createElysia } from '@allmaps/api-shared/elysia'
+import { createElysia, apiExamples } from '@allmaps/api-shared/elysia'
+import { validateGeoreferencedMap } from '@allmaps/annotation'
 import { parseRestEnv } from '@allmaps/env/rest'
 
 import { createApp as createRestApp } from '../../../apis/rest/src/app.ts'
@@ -98,6 +99,73 @@ describe.each([
       expect(spec.tags).not.toContainEqual({ name: 'Lists' })
     }
   )
+
+  it('documents the REST write bodies and published-coverage response', async () => {
+    const reference = references.find(({ name }) => name === 'REST')!
+    const response = await reference.handle(
+      new Request(reference.baseUrl + '/openapi.json')
+    )
+    const { paths } = await response.json()
+
+    const replaceMaps = paths['/maps'].post
+    const replaceBody = replaceMaps.requestBody.content['application/json']
+    expect(replaceMaps.description).toContain('Replace all current maps')
+    expect(
+      validateGeoreferencedMap(replaceBody.examples.single.value)
+    ).toMatchObject({
+      type: 'GeoreferencedMap'
+    })
+    expect(
+      validateGeoreferencedMap(replaceBody.examples.batch.value)
+    ).toHaveLength(1)
+
+    const updateBody =
+      paths['/maps/{mapId}'].patch.requestBody.content['application/json']
+    expect(validateGeoreferencedMap(updateBody.example)).toMatchObject({
+      type: 'GeoreferencedMap'
+    })
+
+    const importBody =
+      paths['/images'].post.requestBody.content['application/json'].schema
+    expect(importBody.examples).toMatchObject([
+      { url: apiExamples.lynnImageService + '/info.json' },
+      [
+        { url: apiExamples.lynnImageService + '/info.json' },
+        { url: expect.any(String) }
+      ]
+    ])
+
+    const coverage = paths['/images/{imageId}/georeferenced'].get
+    expect(
+      coverage.responses[200].content['application/json'].schema.examples
+    ).toMatchObject([{ georeferenced: true, georeferencedMapCount: 1 }])
+  })
+
+  it('documents versioned Annotations URLs and their response formats', async () => {
+    const reference = references.find(({ name }) => name === 'Annotations')!
+    const response = await reference.handle(
+      new Request(reference.baseUrl + '/openapi.json')
+    )
+    const { paths } = await response.json()
+
+    const getMap = paths['/maps/{mapId}'].get
+    expect(getMap.description).toContain('GeoJSON `Feature`')
+    expect(getMap.parameters).toContainEqual(
+      expect.objectContaining({
+        in: 'path',
+        name: 'mapId',
+        schema: expect.objectContaining({
+          examples: [
+            apiExamples.saigonMapId,
+            `${apiExamples.saigonMapId}@${apiExamples.saigonMapVersion}`
+          ]
+        })
+      })
+    )
+    expect(paths['/manifests/{manifestId}'].get.description).toContain(
+      '`AnnotationPage`'
+    )
+  })
 
   it.each(['REST', 'Annotations'])(
     'links the %s root to the docs site and removes the embedded docs page',

@@ -1,11 +1,20 @@
 import { t } from 'elysia'
 
+import { apiExamples } from '@allmaps/api-shared/elysia'
+
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { Db } from '@allmaps/db'
 import type { RestEnv } from '@allmaps/env/rest'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
-import { adminDetail, iiifImportDetail } from '../openapi.js'
+import {
+  adminDetail,
+  archiveResponses,
+  iiifImportDetail,
+  imageImportBodySchema,
+  resourceLimitSchema,
+  resourceMapsQuerySchema
+} from '../openapi.js'
 import {
   migrateImage,
   archiveImage,
@@ -27,38 +36,58 @@ import {
   setCacheControl
 } from '@allmaps/api-shared'
 
+const imageParams = t.Object({
+  imageId: t.String({
+    description: 'Allmaps image ID.',
+    examples: [apiExamples.lynnImageId]
+  })
+})
+
 const imagesQuerySchema = t.Object({
-  georeferenced: t.Optional(t.Boolean()),
-  limit: t.Optional(t.Number())
+  georeferenced: t.Optional(
+    t.Boolean({
+      description:
+        'Filter by the presence of a current map record. Unfinished maps also count.'
+    })
+  ),
+  limit: resourceLimitSchema
 })
 
 const randomImagesQuerySchema = t.Object({
-  georeferenced: t.Optional(t.Boolean()),
-  limit: t.Optional(t.Number()),
-  organizationId: t.Optional(t.Array(t.String())),
-  limitPerOrganization: t.Optional(t.Integer({ minimum: 1 })),
-  requireOrganizationManifest: t.Optional(t.Boolean())
+  georeferenced: t.Optional(
+    t.Boolean({
+      description:
+        'Filter by the presence of a current map record. Unfinished maps also count.'
+    })
+  ),
+  limit: t.Optional(
+    t.Number({
+      description:
+        'Maximum sample size across the full index. Use this without organizationId.'
+    })
+  ),
+  organizationId: t.Optional(
+    t.Array(t.String(), {
+      description:
+        'Organization IDs to sample from. Repeat the parameter to request several organizations.'
+    })
+  ),
+  limitPerOrganization: t.Optional(
+    t.Integer({
+      minimum: 1,
+      description:
+        'Maximum sample size per organization. Requires organizationId and defaults to 1.'
+    })
+  ),
+  requireOrganizationManifest: t.Optional(
+    t.Boolean({
+      description:
+        'Require a linked manifest from the same organization. Requires organizationId.'
+    })
+  )
 })
-
-const createImageBodySchema = t.Union([
-  t.Object({ url: t.String() }),
-  t.Array(t.Object({ url: t.String() }))
-])
 
 type CreateImageBody = { url: string } | { url: string }[]
-
-const mapsQuerySchema = t.Object({
-  imageServiceDomain: t.Optional(t.String()),
-  manifestDomain: t.Optional(t.String()),
-  intersects: t.Optional(t.Array(t.Number())),
-  containedBy: t.Optional(t.Array(t.Number())),
-  minScale: t.Optional(t.Number()),
-  maxScale: t.Optional(t.Number()),
-  minArea: t.Optional(t.Number()),
-  maxArea: t.Optional(t.Number()),
-  modifiedAfter: t.Optional(t.String()),
-  modifiedBefore: t.Optional(t.String())
-})
 
 async function createImagesFromBody(db: Db, body: CreateImageBody) {
   if (Array.isArray(body)) {
@@ -82,13 +111,19 @@ export function createImagesRoutes(
       },
       {
         admin: true,
-        params: t.Object({ imageId: t.String() }),
+        params: t.Object({
+          imageId: t.String({
+            description: 'Allmaps image ID.',
+            examples: [apiExamples.exampleId]
+          })
+        }),
         detail: {
           ...adminDetail,
           summary: 'Archive an image and its maps',
           description:
-            'Archive this image and all its maps without deleting data. Historical annotations and individual REST reads remain available. The next saved editor change on this image unarchives it and all its maps.',
-          tags: ['Images']
+            'Archive an image and all of its maps without deleting their data. Direct reads and historical annotations remain available. The next saved Editor change on the image unarchives the image and all its maps. Allmaps admins only.',
+          tags: ['Images'],
+          responses: archiveResponses
         }
       }
     )
@@ -111,7 +146,12 @@ export function createImagesRoutes(
       },
       {
         query: imagesQuerySchema,
-        detail: { summary: 'Get IIIF Images', tags: ['Images'] }
+        detail: {
+          summary: 'Get IIIF Images',
+          description:
+            'List indexed IIIF image records. Use `georeferenced=false` to find images without a current map record. A current record can include unfinished georeferencing. For example, `GET /images?georeferenced=false&limit=10`.',
+          tags: ['Images']
+        }
       }
     )
     .get(
@@ -200,7 +240,12 @@ export function createImagesRoutes(
       },
       {
         query: randomImagesQuerySchema,
-        detail: { summary: 'Get random IIIF Images', tags: ['Images'] }
+        detail: {
+          summary: 'Sample IIIF images',
+          description:
+            'Return a random sample of indexed images. For the full index, use `limit`, as in `GET /images/random?limit=3`. For a sample per organization, repeat `organizationId` as needed and use `limitPerOrganization`. Set `requireOrganizationManifest=true` to require a linked manifest from the same organization. Combining `limit` with `organizationId` returns `400`. For example, `GET /images/random?organizationId=669272abb8d042cf&limitPerOrganization=3&georeferenced=false&requireOrganizationManifest=true`.',
+          tags: ['Images']
+        }
       }
     )
     .get(
@@ -222,8 +267,13 @@ export function createImagesRoutes(
         return result
       },
       {
-        params: t.Object({ imageId: t.String() }),
-        detail: { summary: 'Get a single IIIF Image', tags: ['Images'] }
+        params: imageParams,
+        detail: {
+          summary: 'Get a single IIIF Image',
+          description:
+            'Retrieve an Allmaps image record with the IIIF Image Service URI, dimensions, and links to maps and canvases. An old image ID can return `302` to the canonical record after a move.',
+          tags: ['Images']
+        }
       }
     )
     .get(
@@ -237,9 +287,11 @@ export function createImagesRoutes(
         )
       },
       {
-        params: t.Object({ imageId: t.String() }),
+        params: imageParams,
         detail: {
           summary: 'Get all versions for a single IIIF Image',
+          description:
+            'List versioned Annotations API URLs for georeferencing on this image, newest update first. If the image moved, the list includes history under its old IDs.',
           tags: ['Images']
         }
       }
@@ -251,27 +303,41 @@ export function createImagesRoutes(
         return queryImageGeoreferencing(db, params.imageId)
       },
       {
-        params: t.Object({ imageId: t.String() }),
-        response: t.Object({
-          georeferenced: t.Boolean(),
-          georeferencingUpdatedAt: t.Nullable(
-            t.String({
-              format: 'date-time',
-              description: 'Latest update to a currently published map'
+        params: imageParams,
+        response: t.Object(
+          {
+            georeferenced: t.Boolean(),
+            georeferencingUpdatedAt: t.Nullable(
+              t.String({
+                format: 'date-time',
+                description: 'Latest update to a currently published map'
+              })
+            ),
+            mapCount: t.Integer({
+              minimum: 0,
+              description: 'Current unarchived maps, including unfinished maps'
+            }),
+            georeferencedMapCount: t.Integer({
+              minimum: 0,
+              description:
+                'Current unarchived maps published in the Annotations API'
             })
-          ),
-          mapCount: t.Integer({
-            minimum: 0,
-            description: 'Current unarchived maps, including unfinished maps'
-          }),
-          georeferencedMapCount: t.Integer({
-            minimum: 0,
-            description:
-              'Current unarchived maps published in the Annotations API'
-          })
-        }),
+          },
+          {
+            examples: [
+              {
+                georeferenced: true,
+                mapCount: 1,
+                georeferencedMapCount: 1,
+                georeferencingUpdatedAt: '2023-06-22T19:43:16.987Z'
+              }
+            ]
+          }
+        ),
         detail: {
           summary: 'Check for published georeferencing for a IIIF Image',
+          description:
+            'Check whether the image has published georeferencing. The response counts current unarchived maps and the published subset. When there are no published maps, `georeferencingUpdatedAt` is `null`. An unknown or archived image also returns zero counts.',
           tags: ['Images']
         }
       }
@@ -297,10 +363,12 @@ export function createImagesRoutes(
         )
       },
       {
-        params: t.Object({ imageId: t.String() }),
-        query: mapsQuerySchema,
+        params: imageParams,
+        query: resourceMapsQuerySchema,
         detail: {
           summary: 'Get maps for a single IIIF Image',
+          description:
+            'Return all matching current georeferenced map records for the image. An image can have several maps, such as a main map and an inset. Returns `404` when no maps match.',
           tags: ['Images']
         }
       }
@@ -326,10 +394,12 @@ export function createImagesRoutes(
         )
       },
       {
-        params: t.Object({ imageId: t.String() }),
-        query: mapsQuerySchema,
+        params: imageParams,
+        query: resourceMapsQuerySchema,
         detail: {
           summary: 'Get maps for a single IIIF Image as GeoJSON',
+          description:
+            'Return all matching map footprints for the image as a GeoJSON `FeatureCollection`. Returns `404` when no maps match.',
           tags: ['Images']
         }
       }
@@ -342,11 +412,13 @@ export function createImagesRoutes(
       },
       {
         importIiif: true,
-        body: createImageBodySchema,
+        body: imageImportBodySchema,
         detail: {
-          summary: 'Create a single IIIF Image from a IIIF URL',
-          tags: ['Images'],
-          ...iiifImportDetail
+          ...iiifImportDetail,
+          summary: 'Import IIIF Image Services',
+          description:
+            'Import one or more IIIF Image Services. For each `url`, supply the service base URL or its `info.json` URL. A single object returns one image result. An array returns an array. Allmaps admins and collaborators only.',
+          tags: ['Images']
         }
       }
     )

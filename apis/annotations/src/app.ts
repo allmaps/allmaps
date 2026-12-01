@@ -8,6 +8,7 @@ import { fetchJson } from '@allmaps/stdlib'
 import { generateId } from '@allmaps/id'
 import { setCacheControl } from '@allmaps/api-shared'
 import {
+  apiExamples,
   createCachePolicy,
   getLoginProviders,
   mapsQuerySchema
@@ -153,9 +154,20 @@ export function createApp(env: AnnotationsEnv, betterAuth: BetterAuthContext) {
       {
         query: t.Object({
           ...mapsQuerySchema.properties,
-          url: t.Optional(t.String())
+          url: t.Optional(
+            t.String({
+              description:
+                'Public IIIF Manifest URL or IIIF Image Service info.json URL.',
+              examples: [apiExamples.lynnManifestUrl]
+            })
+          )
         }),
-        detail: { summary: 'Allmaps Annotations API', tags: ['API'] }
+        detail: {
+          summary: 'Allmaps Annotations API',
+          description:
+            'Use `GET /` for the API version and documentation links. With a `url` parameter, Allmaps reads the public IIIF document and returns a `301` redirect to its annotations endpoint, preserving the map filters. For example, `GET /?url=https%3A%2F%2Fark.digitalcommonwealth.org%2Fark%3A%2F50959%2Fdj530101x%2Fmanifest&limit=3`.',
+          tags: ['API']
+        }
       }
     )
 }

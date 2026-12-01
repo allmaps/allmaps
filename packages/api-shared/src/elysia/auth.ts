@@ -253,13 +253,24 @@ export function createBetterAuthRoutes<TEnv = Record<string, unknown>>(
       },
       {
         params: t.Object({
-          provider: t.Union([t.Literal('github'), t.Literal('google')])
+          provider: t.Union([t.Literal('github'), t.Literal('google')], {
+            description: 'OAuth provider configured on this API server.',
+            examples: ['github']
+          })
         }),
-        query: t.Object({ returnTo: t.Optional(t.String()) }),
+        query: t.Object({
+          returnTo: t.Optional(
+            t.String({
+              description:
+                'Destination after redirect. Defaults to the API root.',
+              examples: ['/']
+            })
+          )
+        }),
         detail: {
           summary: 'Login with GitHub or Google',
           description:
-            'Initiates OAuth flow and redirects to the configured provider authorization page',
+            'Start browser sign-in with a configured GitHub or Google provider. Use `returnTo` to choose a trusted destination after sign-in. For example, `GET /login/github?returnTo=%2F`.',
           tags: ['Authentication']
         }
       }
@@ -281,11 +292,19 @@ export function createBetterAuthRoutes<TEnv = Record<string, unknown>>(
         return redirect(callbackURL)
       },
       {
-        query: t.Object({ returnTo: t.Optional(t.String()) }),
+        query: t.Object({
+          returnTo: t.Optional(
+            t.String({
+              description:
+                'Destination after redirect. Defaults to the API root.',
+              examples: ['/']
+            })
+          )
+        }),
         detail: {
           summary: 'Logout',
           description:
-            'Signs out and redirects to URL specified in returnTo query parameter',
+            'Sign out of the browser session and redirect to `returnTo`. The default destination is `/`. For example, `GET /logout?returnTo=%2F`.',
           tags: ['Authentication']
         }
       }

@@ -1,4 +1,4 @@
-import { mapsQuerySchema } from '@allmaps/api-shared/elysia'
+import { apiExamples, mapsQuerySchema } from '@allmaps/api-shared/elysia'
 import { ResponseError, setCacheControl } from '@allmaps/api-shared'
 import { queryMaps, queryOrganizationBySlug } from '@allmaps/api-shared/db'
 
@@ -13,7 +13,14 @@ const organizationRoute = new RegExpRoute<{
   ext?: string
 }>(
   'organizationSlug',
-  /^(?<organizationSlug>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.(?<ext>\w+))?$/
+  /^(?<organizationSlug>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.(?<ext>\w+))?$/,
+  {
+    description: 'Organization slug with an optional .geojson suffix.',
+    examples: [
+      apiExamples.bnfOrganizationSlug,
+      `${apiExamples.bnfOrganizationSlug}.geojson`
+    ]
+  }
 )
 
 export function createOrganizationsRoutes(
@@ -66,7 +73,9 @@ export function createOrganizationsRoutes(
         params: organizationRoute.params,
         query: mapsQuerySchema,
         detail: {
-          summary: 'Get Georeference Annotations for a single organization',
+          summary: 'Get annotations for an organization',
+          description:
+            'Retrieve an `AnnotationPage` for current georeferenced maps associated with a partner organization’s IIIF image domains. Use the organization slug from the REST API. Append `.geojson` for a GeoJSON `FeatureCollection` of footprints. For example, `GET /organizations/bnf?limit=10`.',
           tags: ['Organizations']
         }
       }

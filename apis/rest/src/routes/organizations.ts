@@ -1,5 +1,7 @@
 import { t } from 'elysia'
 
+import { apiExamples } from '@allmaps/api-shared/elysia'
+
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { Db } from '@allmaps/db'
 import type { RestEnv } from '@allmaps/env/rest'
@@ -34,65 +36,109 @@ import {
 } from '@allmaps/api-shared'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
-import { adminDetail, organizationOwnerDetail } from '../openapi.js'
+import {
+  adminDetail,
+  organizationOwnerDetail,
+  iiifImportBodySchema,
+  organizationImageImportExample,
+  organizationManifestImportExample,
+  resourceLimitSchema
+} from '../openapi.js'
 
 // Mutation schemas must not add defaults to omitted fields.
+const organizationParams = t.Object({
+  organizationId: t.String({
+    description: 'Allmaps organization ID.',
+    examples: [apiExamples.bnfOrganizationId]
+  })
+})
+
+const organizationWriteParams = t.Object({
+  organizationId: t.String({
+    description: 'Allmaps organization ID.',
+    examples: [apiExamples.exampleId]
+  })
+})
+
 const OrganizationPlan = t.Union(
   ORGANIZATION_PLANS.map((plan) => t.Literal(plan))
 )
 
-const OrganizationBody = t.Object({
-  name: t.String(),
-  slug: t.String(),
-  logo: t.Optional(t.Nullable(t.String())),
-  homepage: t.Optional(t.Nullable(t.String())),
-  plan: t.Optional(t.Nullable(OrganizationPlan)),
-  displayCollections: t.Optional(t.Boolean()),
-  location: t.Optional(
-    t.Nullable(
-      t.Object({
-        type: t.Literal('Point'),
-        coordinates: t.Tuple([t.Number(), t.Number()])
-      })
-    )
-  ),
-  domains: t.Optional(t.Array(t.String()))
-})
+const OrganizationBody = t.Object(
+  {
+    name: t.String({ description: 'Display name of the organization.' }),
+    slug: t.String({
+      description:
+        'Unique slug using lowercase letters, numbers, and hyphens. It starts with a letter and ends with a letter or number.'
+    }),
+    logo: t.Optional(t.Nullable(t.String())),
+    homepage: t.Optional(t.Nullable(t.String())),
+    plan: t.Optional(t.Nullable(OrganizationPlan)),
+    displayCollections: t.Optional(t.Boolean()),
+    location: t.Optional(
+      t.Nullable(
+        t.Object({
+          type: t.Literal('Point'),
+          coordinates: t.Tuple([t.Number(), t.Number()])
+        })
+      )
+    ),
+    domains: t.Optional(t.Array(t.String()))
+  },
+  {
+    examples: [
+      {
+        name: 'Example Map Library',
+        slug: 'example-map-library',
+        domains: ['maps.example.org'],
+        location: { type: 'Point', coordinates: [4.36, 52.01] }
+      }
+    ]
+  }
+)
 
-const UpdateOrganizationBody = t.Object({
-  name: t.Optional(t.String()),
-  slug: t.Optional(t.String()),
-  logo: t.Optional(t.Nullable(t.String())),
-  homepage: t.Optional(t.Nullable(t.String())),
-  plan: t.Optional(t.Nullable(OrganizationPlan)),
-  displayCollections: t.Optional(t.Boolean()),
-  location: t.Optional(
-    t.Nullable(
-      t.Object({
-        type: t.Literal('Point'),
-        coordinates: t.Tuple([t.Number(), t.Number()])
-      })
-    )
-  ),
-  domains: t.Optional(t.Array(t.String()))
-})
+const UpdateOrganizationBody = t.Object(
+  {
+    name: t.Optional(t.String()),
+    slug: t.Optional(t.String()),
+    logo: t.Optional(t.Nullable(t.String())),
+    homepage: t.Optional(t.Nullable(t.String())),
+    plan: t.Optional(t.Nullable(OrganizationPlan)),
+    displayCollections: t.Optional(t.Boolean()),
+    location: t.Optional(
+      t.Nullable(
+        t.Object({
+          type: t.Literal('Point'),
+          coordinates: t.Tuple([t.Number(), t.Number()])
+        })
+      )
+    ),
+    domains: t.Optional(t.Array(t.String()))
+  },
+  {
+    examples: [
+      {
+        homepage: 'https://maps.example.org',
+        domains: ['iiif.example.org', 'maps.example.org']
+      }
+    ]
+  }
+)
 
 const querySchema = t.Object({
-  georeferenced: t.Optional(t.Boolean()),
-  limit: t.Optional(t.Number())
+  georeferenced: t.Optional(
+    t.Boolean({
+      description:
+        'Filter by the presence of current map records on the resource or its linked images. Unfinished maps also count.'
+    })
+  ),
+  limit: resourceLimitSchema
 })
-
-const createIiifBodySchema = t.Union([
-  t.Object({ url: t.String() }),
-  t.Array(t.Object({ url: t.String() }))
-])
 
 type CreateIiifBody = { url: string } | { url: string }[]
 
 const organizationMutationDetail = {
   security: [{ sessionCookie: [] }],
-  description:
-    'Admins and collaborators may import regardless of plan or domains. Owners need Contributor, Supporter, or Innovator and matching organization domains.',
   'x-badges': [
     { name: 'Admin, collaborator, or qualifying owner', color: '#df0' }
   ]
@@ -100,8 +146,13 @@ const organizationMutationDetail = {
 
 const organizationsQuerySchema = t.Object({
   id: t.Optional(t.Array(t.String())),
-  limit: t.Optional(t.Number()),
-  plan: t.Optional(t.Array(OrganizationPlan)),
+  limit: resourceLimitSchema,
+  plan: t.Optional(
+    t.Array(OrganizationPlan, {
+      description:
+        'Match any of these plans. Repeat the parameter to filter by multiple plans.'
+    })
+  ),
   displayCollections: t.Optional(t.Boolean()),
   domain: t.Optional(
     t.String({ description: 'Match a configured organization domain exactly.' })
@@ -207,7 +258,12 @@ export function createOrganizationsRoutes(
         }),
       {
         query: organizationsQuerySchema,
-        detail: { summary: 'Get all organizations', tags: ['Organizations'] }
+        detail: {
+          summary: 'List organizations',
+          description:
+            'List organizations in name order. Filter by ID, slug, plan, exact configured domain, or collection visibility. Repeat `plan` to match several plans. For example, `GET /organizations?plan=supporter&plan=innovator&limit=10`.',
+          tags: ['Organizations']
+        }
       }
     )
     .get(
@@ -225,7 +281,9 @@ export function createOrganizationsRoutes(
       {
         query: organizationsQuerySchema,
         detail: {
-          summary: 'Get all organizations as GeoJSON',
+          summary: 'List organizations as GeoJSON',
+          description:
+            'Return the same organization search as GeoJSON. Each organization is a feature with its configured location as a `Point`, or `null` when no location is set. For example, `GET /organizations.geojson?plan=supporter&limit=10`.',
           tags: ['Organizations']
         }
       }
@@ -281,8 +339,13 @@ export function createOrganizationsRoutes(
         return organization
       },
       {
-        params: t.Object({ organizationId: t.String() }),
-        detail: { summary: 'Get an organization', tags: ['Organizations'] }
+        params: organizationParams,
+        detail: {
+          summary: 'Get an organization',
+          description:
+            'Retrieve an organization’s profile, configured IIIF domains, and links to its indexed resources. The response also includes members for organization members, Allmaps collaborators, and admins.',
+          tags: ['Organizations']
+        }
       }
     )
     .get(
@@ -296,9 +359,11 @@ export function createOrganizationsRoutes(
       },
       {
         auth: true,
-        params: t.Object({ organizationId: t.String() }),
+        params: organizationParams,
         detail: {
           summary: 'Get current user permissions for an organization',
+          description:
+            'Return permission flags for the signed-in user, such as whether they can update the organization, manage members, or change its plan.',
           tags: ['Organizations'],
           security: [{ sessionCookie: [] }]
         }
@@ -330,9 +395,12 @@ export function createOrganizationsRoutes(
         )
       },
       {
+        params: organizationParams,
         query: querySchema,
         detail: {
           summary: 'Get IIIF Manifests for a single organization',
+          description:
+            'List indexed manifests associated with the organization’s configured domains. Use `georeferenced=true` to select manifests with a current map record somewhere in the manifest. For example, `GET /organizations/669272abb8d042cf/manifests?georeferenced=true&limit=10`.',
           tags: ['Organizations']
         }
       }
@@ -382,12 +450,18 @@ export function createOrganizationsRoutes(
       },
       {
         auth: true,
-        params: t.Object({ organizationId: t.String() }),
-        body: createIiifBodySchema,
+        params: organizationWriteParams,
+        body: iiifImportBodySchema(
+          organizationManifestImportExample,
+          { url: 'https://maps.example.org/iiif/atlas-2/manifest' },
+          'IIIF Presentation Manifest URL.'
+        ),
         detail: {
-          summary: 'Create a IIIF Manifest for a single organization',
-          tags: ['Organizations'],
-          ...organizationMutationDetail
+          ...organizationMutationDetail,
+          summary: 'Import IIIF manifests for an organization',
+          description:
+            'Import one or more IIIF Presentation Manifests using an organization’s import permissions. Send one object with a `url` property or an array of them. Allmaps admins and collaborators can import directly. Owners need a Contributor, Supporter, or Innovator plan, and both the submitted URL and the declared manifest URI must match configured domains.',
+          tags: ['Organizations']
         }
       }
     )
@@ -417,9 +491,12 @@ export function createOrganizationsRoutes(
         )
       },
       {
+        params: organizationParams,
         query: querySchema,
         detail: {
           summary: 'Get IIIF Canvases for a single organization',
+          description:
+            'List indexed canvases with at least one image associated with the organization. Use `georeferenced=true` to select canvases with a current map record on a linked image. For example, `GET /organizations/669272abb8d042cf/canvases?georeferenced=true&limit=10`.',
           tags: ['Organizations']
         }
       }
@@ -450,9 +527,12 @@ export function createOrganizationsRoutes(
         )
       },
       {
+        params: organizationParams,
         query: querySchema,
         detail: {
           summary: 'Get IIIF Images for a single organization',
+          description:
+            'List indexed images associated with the organization’s configured domains. Use `georeferenced=false` to find images without a current map record. For example, `GET /organizations/669272abb8d042cf/images?georeferenced=false&limit=10`.',
           tags: ['Organizations']
         }
       }
@@ -502,12 +582,18 @@ export function createOrganizationsRoutes(
       },
       {
         auth: true,
-        params: t.Object({ organizationId: t.String() }),
-        body: createIiifBodySchema,
+        params: organizationWriteParams,
+        body: iiifImportBodySchema(
+          organizationImageImportExample,
+          { url: 'https://maps.example.org/iiif/3/atlas-sheet-008/info.json' },
+          'IIIF Image Service base URL or its info.json URL.'
+        ),
         detail: {
-          summary: 'Create a IIIF Image for a single organization',
-          tags: ['Organizations'],
-          ...organizationMutationDetail
+          ...organizationMutationDetail,
+          summary: 'Import IIIF Image Services for an organization',
+          description:
+            'Import one or more IIIF Image Services using an organization’s import permissions. Send one object with a `url` property or an array of them. Allmaps admins and collaborators can import directly. Owners need a Contributor, Supporter, or Innovator plan, and both the submitted URL and the declared service URI must match configured domains.',
+          tags: ['Organizations']
         }
       }
     )
@@ -577,9 +663,11 @@ export function createOrganizationsRoutes(
         admin: true,
         body: OrganizationBody,
         detail: {
+          ...adminDetail,
           summary: 'Create an organization',
-          tags: ['Organizations'],
-          ...adminDetail
+          description:
+            'Create an organization with a name and a unique slug. Optionally configure its homepage, IIIF domains, and location as a GeoJSON `Point` in longitude–latitude order. Allmaps admins only.',
+          tags: ['Organizations']
         }
       }
     )
@@ -664,12 +752,14 @@ export function createOrganizationsRoutes(
       },
       {
         auth: true,
-        params: t.Object({ organizationId: t.String() }),
+        params: organizationWriteParams,
         body: UpdateOrganizationBody,
         detail: {
+          ...organizationOwnerDetail,
           summary: 'Update an organization',
-          tags: ['Organizations'],
-          ...organizationOwnerDetail
+          description:
+            'Update the supplied organization fields. Supplying `domains` replaces the configured domain list. Owners can edit profile fields. Allmaps admins and collaborators can also change the slug, domains, and collection visibility. Plan changes require an Allmaps admin.',
+          tags: ['Organizations']
         }
       }
     )
@@ -687,11 +777,13 @@ export function createOrganizationsRoutes(
       },
       {
         admin: true,
-        params: t.Object({ organizationId: t.String() }),
+        params: organizationWriteParams,
         detail: {
+          ...adminDetail,
           summary: 'Delete an organization',
-          tags: ['Organizations'],
-          ...adminDetail
+          description:
+            'Delete the organization record, its memberships, and its configured domain associations. Allmaps admins only. A successful response contains `{ "success": true }`.',
+          tags: ['Organizations']
         }
       }
     )

@@ -1,9 +1,16 @@
 import { t } from 'elysia'
 
+import { apiExamples } from '@allmaps/api-shared/elysia'
+
 import { setCacheControl } from '@allmaps/api-shared'
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import { createElysia, createBetterAuthPlugin, error } from '../elysia.js'
-import { adminDetail, organizationOwnerDetail } from '../openapi.js'
+import {
+  adminDetail,
+  authenticatedDetail,
+  organizationOwnerDetail,
+  resourceLimitSchema
+} from '../openapi.js'
 import {
   queryAdminOrganizationById,
   queryUserWithOrganizationsById,
@@ -37,11 +44,13 @@ export function createAuthRoutes(env: RestEnv, betterAuth: BetterAuthContext) {
       },
       {
         admin: true,
-        query: t.Object({ limit: t.Optional(t.Number()) }),
+        query: t.Object({ limit: resourceLimitSchema }),
         detail: {
-          summary: 'Get all users',
-          tags: ['Authentication'],
-          ...adminDetail
+          ...adminDetail,
+          summary: 'List user accounts',
+          description:
+            'List Allmaps user accounts, including account details and organization memberships. Use `limit` to bound the number of records. Allmaps admins only. For example, `GET /users?limit=10`.',
+          tags: ['Authentication']
         }
       }
     )
@@ -71,10 +80,19 @@ export function createAuthRoutes(env: RestEnv, betterAuth: BetterAuthContext) {
         return user
       },
       {
-        params: t.Object({ userId: t.String() }),
+        params: t.Object({
+          userId: t.String({
+            description:
+              'Allmaps user ID. Use the final path segment of the user URL.',
+            examples: [apiExamples.exampleId]
+          })
+        }),
         detail: {
-          summary: 'Get a single user',
-          tags: ['Authentication']
+          summary: 'Get a user account',
+          description:
+            'Retrieve account details and organization memberships for the signed-in user. Allmaps admins can retrieve other accounts. To look up your own account, use the `user.id` URL returned by an authenticated `GET /`.',
+          tags: ['Authentication'],
+          security: authenticatedDetail.security
         }
       }
     )
@@ -94,11 +112,18 @@ export function createAuthRoutes(env: RestEnv, betterAuth: BetterAuthContext) {
       },
       {
         auth: true,
-        params: t.Object({ organizationId: t.String() }),
+        params: t.Object({
+          organizationId: t.String({
+            description: 'Allmaps organization ID.',
+            examples: [apiExamples.bnfOrganizationId]
+          })
+        }),
         detail: {
-          summary: 'Get users for a single organization',
-          tags: ['Authentication'],
-          ...organizationOwnerDetail
+          ...organizationOwnerDetail,
+          summary: 'List organization members',
+          description:
+            'List organization memberships with user details and roles. Organization members, Allmaps collaborators, and admins can read the list.',
+          tags: ['Authentication']
         }
       }
     )
@@ -141,15 +166,28 @@ export function createAuthRoutes(env: RestEnv, betterAuth: BetterAuthContext) {
       },
       {
         auth: true,
-        params: t.Object({ organizationId: t.String() }),
-        body: t.Object({
-          email: t.String(),
-          role: t.Optional(Role)
+        params: t.Object({
+          organizationId: t.String({
+            description: 'Allmaps organization ID.',
+            examples: [apiExamples.exampleId]
+          })
         }),
+        body: t.Object(
+          {
+            email: t.String({
+              description: 'Email address of an existing Allmaps account.',
+              examples: ['cartographer@example.org']
+            }),
+            role: t.Optional(Role)
+          },
+          { examples: [{ email: 'cartographer@example.org', role: 'member' }] }
+        ),
         detail: {
-          summary: 'Add a user to a single organization',
-          tags: ['Authentication'],
-          ...organizationOwnerDetail
+          ...organizationOwnerDetail,
+          summary: 'Add an organization member',
+          description:
+            'Add an existing Allmaps account by email. The default role is `member`. Assigning `owner` requires an Allmaps admin or collaborator.',
+          tags: ['Authentication']
         }
       }
     )
@@ -167,11 +205,23 @@ export function createAuthRoutes(env: RestEnv, betterAuth: BetterAuthContext) {
       },
       {
         auth: true,
-        params: t.Object({ organizationId: t.String(), userId: t.String() }),
+        params: t.Object({
+          organizationId: t.String({
+            description: 'Allmaps organization ID.',
+            examples: [apiExamples.exampleId]
+          }),
+          userId: t.String({
+            description:
+              'Allmaps user ID. Use the final path segment of the user URL.',
+            examples: [apiExamples.exampleId]
+          })
+        }),
         detail: {
-          summary: 'Remove a user from a single organization',
-          tags: ['Authentication'],
-          ...organizationOwnerDetail
+          ...organizationOwnerDetail,
+          summary: 'Remove an organization member',
+          description:
+            'Remove the user’s organization membership. Removing an owner requires an Allmaps admin or collaborator. Removing the last owner returns `409`. A successful response contains `{ "success": true }`.',
+          tags: ['Authentication']
         }
       }
     )
@@ -189,14 +239,29 @@ export function createAuthRoutes(env: RestEnv, betterAuth: BetterAuthContext) {
       },
       {
         auth: true,
-        params: t.Object({ organizationId: t.String(), userId: t.String() }),
-        body: t.Object({
-          role: Role
+        params: t.Object({
+          organizationId: t.String({
+            description: 'Allmaps organization ID.',
+            examples: [apiExamples.exampleId]
+          }),
+          userId: t.String({
+            description:
+              'Allmaps user ID. Use the final path segment of the user URL.',
+            examples: [apiExamples.exampleId]
+          })
         }),
+        body: t.Object(
+          {
+            role: Role
+          },
+          { examples: [{ role: 'owner' }] }
+        ),
         detail: {
-          summary: 'Update a user role in a single organization',
-          tags: ['Authentication'],
-          ...organizationOwnerDetail
+          ...organizationOwnerDetail,
+          summary: 'Update an organization member’s role',
+          description:
+            'Set a user’s organization role to `member` or `owner`. Managing owners requires an Allmaps admin or collaborator. Demoting the last owner returns `409`.',
+          tags: ['Authentication']
         }
       }
     )
