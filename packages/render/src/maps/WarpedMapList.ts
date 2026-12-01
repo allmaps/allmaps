@@ -83,10 +83,6 @@ export class WarpedMapList<W extends WarpedMap> extends EventTarget {
 
   imagesById: Map<string, Image>
 
-  geoMaskRTree?: RTree
-  geoFullMaskRTree?: RTree
-  geoAffineTransformedMaskRTree?: RTree
-  geoAffineTransformedFullMaskRTree?: RTree
   projectedGeoMaskRTree?: RTree
   projectedGeoFullMaskRTree?: RTree
   projectedGeoAffineTransformedMaskRTree?: RTree
@@ -140,10 +136,6 @@ export class WarpedMapList<W extends WarpedMap> extends EventTarget {
     ) as WarpedMapListOptions<W>
 
     if (this.options.createRTree) {
-      this.geoMaskRTree = new RTree()
-      this.geoFullMaskRTree = new RTree()
-      this.geoAffineTransformedMaskRTree = new RTree()
-      this.geoAffineTransformedFullMaskRTree = new RTree()
       this.projectedGeoMaskRTree = new RTree()
       this.projectedGeoFullMaskRTree = new RTree()
       this.projectedGeoAffineTransformedMaskRTree = new RTree()
@@ -448,13 +440,6 @@ export class WarpedMapList<W extends WarpedMap> extends EventTarget {
 
     let mapIds
     if (options.mapIds === undefined) {
-      const geoRTree = options.applyMask
-        ? options.applyAffineTransform
-          ? this.geoAffineTransformedMaskRTree
-          : this.geoMaskRTree
-        : options.applyAffineTransform
-          ? this.geoAffineTransformedFullMaskRTree
-          : this.geoFullMaskRTree
       const projectedGeoRTree = options.applyMask
         ? options.applyAffineTransform
           ? this.projectedGeoAffineTransformedMaskRTree
@@ -463,28 +448,11 @@ export class WarpedMapList<W extends WarpedMap> extends EventTarget {
           ? this.projectedGeoAffineTransformedFullMaskRTree
           : this.projectedGeoFullMaskRTree
 
-      if (options.geoPoint) {
-        // Select by geoPoint
-        mapIds =
-          geoRTree?.searchFromPoint(options.geoPoint) ??
-          this.#getMapIdsFromPoint(
-            options.geoPoint,
-            (warpedMap) => computeBbox(warpedMap.getGeoMask(options)),
-            (warpedMap) => warpedMap.getGeoMask(options)
-          )
-      } else if (options.geoBbox) {
-        // Select by geoBbox
-        mapIds =
-          geoRTree?.searchFromBbox(options.geoBbox) ??
-          this.#getMapIdsFromBbox(options.geoBbox, (warpedMap) =>
-            computeBbox(warpedMap.getGeoMask(options))
-          )
-      } else if (options.projectedGeoPoint) {
-        // Select by projectedGeoPoint
+      if (options.geoPoint || options.projectedGeoPoint) {
         const projectedGeoPoint = projectPoint(
-          options.projection,
+          options.geoPoint ? lonLatProjection : options.projection,
           this.options.projection,
-          options.projectedGeoPoint
+          options.geoPoint ? options.geoPoint : options.projectedGeoPoint!
         )
         mapIds =
           projectedGeoRTree?.searchFromPoint(projectedGeoPoint) ??
@@ -493,12 +461,11 @@ export class WarpedMapList<W extends WarpedMap> extends EventTarget {
             (warpedMap) => computeBbox(warpedMap.getProjectedGeoMask(options)),
             (warpedMap) => warpedMap.getProjectedGeoMask(options)
           )
-      } else if (options.projectedGeoBbox) {
-        // Select by projectedGeoBbox
+      } else if (options.geoBbox || options.projectedGeoBbox) {
         const projectedGeoBbox = projectBbox(
-          options.projection,
+          options.geoBbox ? lonLatProjection : options.projection,
           this.options.projection,
-          options.projectedGeoBbox
+          options.geoBbox ? options.geoBbox : options.projectedGeoBbox!
         )
         mapIds =
           projectedGeoRTree?.searchFromBbox(projectedGeoBbox) ??
@@ -1197,10 +1164,6 @@ export class WarpedMapList<W extends WarpedMap> extends EventTarget {
     this.warpedMapsById = new Map()
     this.zIndices = new Map()
     this.imagesById = new Map()
-    this.geoMaskRTree?.clear()
-    this.geoFullMaskRTree?.clear()
-    this.geoAffineTransformedMaskRTree?.clear()
-    this.geoAffineTransformedFullMaskRTree?.clear()
     this.projectedGeoMaskRTree?.clear()
     this.projectedGeoFullMaskRTree?.clear()
     this.projectedGeoAffineTransformedMaskRTree?.clear()
@@ -1510,36 +1473,6 @@ export class WarpedMapList<W extends WarpedMap> extends EventTarget {
 
   #addToOrUpdateRtree(warpedMap: W): void {
     this.#removeFromRtree(warpedMap)
-    if (this.geoMaskRTree) {
-      this.geoMaskRTree.addItem(warpedMap.mapId, [warpedMap.geoMask])
-    }
-    if (this.geoFullMaskRTree) {
-      this.geoFullMaskRTree.addItem(warpedMap.mapId, [warpedMap.geoFullMask])
-    }
-    if (this.geoAffineTransformedMaskRTree) {
-      this.geoAffineTransformedMaskRTree.addItem(warpedMap.mapId, [
-        projectPoints(
-          warpedMap.projection,
-          lonLatProjection,
-          affineTransformPoints(
-            warpedMap.projectedGeoAffineTransform,
-            warpedMap.projectedGeoMask
-          )
-        )
-      ])
-    }
-    if (this.geoAffineTransformedFullMaskRTree) {
-      this.geoAffineTransformedFullMaskRTree.addItem(warpedMap.mapId, [
-        projectPoints(
-          warpedMap.projection,
-          lonLatProjection,
-          affineTransformPoints(
-            warpedMap.projectedGeoAffineTransform,
-            warpedMap.projectedGeoFullMask
-          )
-        )
-      ])
-    }
     if (this.projectedGeoMaskRTree) {
       this.projectedGeoMaskRTree.addItem(warpedMap.mapId, [
         warpedMap.projectedGeoMask
@@ -1589,18 +1522,6 @@ export class WarpedMapList<W extends WarpedMap> extends EventTarget {
   }
 
   #removeFromRtree(warpedMap: W): void {
-    if (this.geoMaskRTree) {
-      this.geoMaskRTree.removeItem(warpedMap.mapId)
-    }
-    if (this.geoFullMaskRTree) {
-      this.geoFullMaskRTree.removeItem(warpedMap.mapId)
-    }
-    if (this.geoAffineTransformedMaskRTree) {
-      this.geoAffineTransformedMaskRTree.removeItem(warpedMap.mapId)
-    }
-    if (this.geoAffineTransformedFullMaskRTree) {
-      this.geoAffineTransformedFullMaskRTree.removeItem(warpedMap.mapId)
-    }
     if (this.projectedGeoMaskRTree) {
       this.projectedGeoMaskRTree.removeItem(warpedMap.mapId)
     }
