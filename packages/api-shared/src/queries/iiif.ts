@@ -124,6 +124,8 @@ type DbImage = {
 }
 
 type CreateIiifOptions = {
+  signal?: AbortSignal
+  verifiedSource?: { url: string; data: unknown }
   allowedUrlDomains?: string[]
   allowedParsedUriDomains?: string[]
 }
@@ -155,22 +157,27 @@ function assertAllowedDomain(
 }
 
 // Scoped imports must validate redirects before making another request.
-async function fetchIiifResource(url: string, allowedDomains?: string[]) {
-  if (!allowedDomains) return fetchUrl(url, iiifRequestOptions)
+export async function fetchIiifResource(
+  url: string,
+  allowedDomains?: string[],
+  signal?: AbortSignal
+) {
+  const requestOptions = { ...iiifRequestOptions, signal }
+  if (!allowedDomains) return fetchUrl(url, requestOptions)
 
   const maxRedirects = 5
   for (let redirects = 0; redirects <= maxRedirects; redirects++) {
     assertAllowedDomain(getHttpUrlDomain(url), allowedDomains)
     let response: Response
     try {
-      response = await fetch(url, { ...iiifRequestOptions, redirect: 'manual' })
+      response = await fetch(url, { ...requestOptions, redirect: 'manual' })
     } catch (error) {
       // Preserve the usual IIIF network error handling.
-      return fetchUrl(url, iiifRequestOptions, () => Promise.reject(error))
+      return fetchUrl(url, requestOptions, () => Promise.reject(error))
     }
     const location = response.headers.get('Location')
     if (!location || ![301, 302, 303, 307, 308].includes(response.status)) {
-      return fetchUrl(url, iiifRequestOptions, async () => response)
+      return fetchUrl(url, requestOptions, async () => response)
     }
     await response.body?.cancel()
     try {
@@ -951,7 +958,7 @@ export async function getSavedImageResource(db: Db, uri: string) {
 }
 
 export async function resolveImageServices(
-  db: Db,
+  db: DbOrTx,
   serviceUris: readonly string[],
   options: CreateIiifOptions & {
     sourceUrl?: string
@@ -1010,9 +1017,12 @@ export async function resolveImageServices(
       type: `ImageService${parsed.majorVersion}` as const
     }
   }
-  const candidates: unknown[] = []
-  const refresh = options.sourceUrl && known?.uri === serviceUris[0]
-  if (known?.data && !refresh) candidates.push(known.data)
+  const candidates: { serviceUri: string; data: unknown }[] = []
+  const refresh =
+    options.verifiedSource ||
+    (options.sourceUrl && known?.uri === serviceUris[0])
+  if (known?.data && !refresh)
+    candidates.push({ serviceUri: known.uri, data: known.data })
   for (const uri of serviceUris) {
     if (
       !refresh &&
@@ -1025,13 +1035,18 @@ export async function resolveImageServices(
     try {
       const sourceUrl = options.sourceUrl
       const isSource = sourceUrl && serviceUri(sourceUrl) === uri
-      const response = await fetchIiifResource(
-        isSource ? sourceUrl : `${uri.replace(/\/$/, '')}/info.json`,
-        isSource
-          ? options.allowedUrlDomains
-          : (options.allowedParsedUriDomains ?? options.allowedUrlDomains)
-      )
-      const data: unknown = await response.json()
+      const requestedUrl = isSource
+        ? sourceUrl
+        : `${uri.replace(/\/$/, '')}/info.json`
+      const domains = isSource
+        ? options.allowedUrlDomains
+        : (options.allowedParsedUriDomains ?? options.allowedUrlDomains)
+      const data: unknown =
+        options.verifiedSource?.url === requestedUrl
+          ? options.verifiedSource.data
+          : await (
+              await fetchIiifResource(requestedUrl, domains, options.signal)
+            ).json()
       const parsed = Image.parse(data)
       if (options.allowedParsedUriDomains) {
         assertAllowedDomain(
@@ -1048,7 +1063,7 @@ export async function resolveImageServices(
       ) {
         ids.add(await generateId(parsed.uri))
       }
-      candidates.push(data)
+      candidates.push({ serviceUri: uri, data })
     } catch (error) {
       if (
         serviceUris.length === 1 ||
@@ -1060,12 +1075,14 @@ export async function resolveImageServices(
   if (!candidates.length)
     throw new ResponseError('Image information unavailable', 502)
   // The declared ID may itself have moved since the manifest was published.
-  const declared = await generateId(Image.parse(candidates[0]).uri)
+  const [preferred] = candidates
+  const canonicalUri = Image.parse(preferred.data).uri
+  const declared = await generateId(canonicalUri)
   const [target] = await db
     .select()
     .from(aliases)
     .where(eq(aliases.imageId, declared))
-  let data = candidates[0]
+  let data = preferred.data
   if (target && target.canonicalImageId !== declared) {
     const current = await db.query.images.findFirst({
       where: { id: target.canonicalImageId }
@@ -1073,19 +1090,25 @@ export async function resolveImageServices(
     if (!current?.data)
       throw new ResponseError('Missing canonical image information', 409)
     data = current.data
-  } else if (!known?.data && !serviceUris.includes(Image.parse(data).uri)) {
-    // A proxy can point to a canonical service. Read the metadata from that
-    // service before storing it under the publisher's ID.
-    const canonicalUri = Image.parse(data).uri
-    assertAllowedDomain(
-      getHttpUrlDomain(canonicalUri),
-      options.allowedParsedUriDomains
+  } else if (preferred.serviceUri !== canonicalUri) {
+    // A proxy can declare the canonical ID while reporting different dimensions.
+    const canonical = candidates.find(
+      (candidate) => candidate.serviceUri === canonicalUri
     )
-    const response = await fetchIiifResource(
-      `${canonicalUri.replace(/\/$/, '')}/info.json`,
-      options.allowedParsedUriDomains ?? options.allowedUrlDomains
-    )
-    data = await response.json()
+    if (canonical) {
+      data = canonical.data
+    } else {
+      assertAllowedDomain(
+        getHttpUrlDomain(canonicalUri),
+        options.allowedParsedUriDomains
+      )
+      const response = await fetchIiifResource(
+        `${canonicalUri.replace(/\/$/, '')}/info.json`,
+        options.allowedParsedUriDomains ?? options.allowedUrlDomains,
+        options.signal
+      )
+      data = await response.json()
+    }
     if (Image.parse(data).uri !== canonicalUri)
       throw new ResponseError('Inconsistent canonical image ID', 409)
   }
@@ -1181,8 +1204,8 @@ async function reconcilePublisherServices(
   return image
 }
 
-async function createParsedManifest(
-  db: Db,
+export async function createParsedManifest(
+  db: DbOrTx,
   newManifestData: unknown,
   manifestUrl: string,
   expectedManifestId?: string,
@@ -1293,10 +1316,19 @@ async function createParsedManifest(
         set: {
           data: newManifestData,
           checksum: newManifestChecksum,
+          label: manifestLabel ?? null,
           updatedAt: sql`NOW()`
         }
       })
 
+    await tx
+      .delete(schema.manifestsToCanvases)
+      .where(
+        and(
+          eq(schema.manifestsToCanvases.manifestId, newManifestId),
+          sql`canvas_id NOT IN (SELECT jsonb_array_elements_text(${JSON.stringify(canvases.map((canvas) => generateImageHash(canvas.uri)))}::jsonb))`
+        )
+      )
     // Bound the number of SQL parameters even for very large manifests.
     for (let offset = 0; offset < canvases.length; offset += 500) {
       const chunk = canvases.slice(offset, offset + 500)
@@ -1351,6 +1383,7 @@ async function createParsedManifest(
         .onConflictDoUpdate({
           target: schema.canvases.id,
           set: {
+            label: sql`excluded.label`,
             width: sql`excluded.width`,
             height: sql`excluded.height`,
             updatedAt: sql`NOW()`
@@ -1381,7 +1414,7 @@ async function createParsedManifest(
 }
 
 export async function createImageFromUrl(
-  db: Db,
+  db: DbOrTx,
   newImageUrl: string,
   options: CreateIiifOptions = {}
 ) {
@@ -1459,7 +1492,8 @@ export async function createManifestFromUrl(
   )
   const response = await fetchIiifResource(
     newManifestUrl,
-    options.allowedUrlDomains
+    options.allowedUrlDomains,
+    options.signal
   )
   const newManifestData: unknown = await response.json()
 

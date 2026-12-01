@@ -154,6 +154,69 @@ it.for([
   }
 )
 
+it('uses the verified canonical dimensions when a manifest lists a proxy first', async ({
+  onTestFinished
+}) => {
+  const proxy = base + '/dimensions/proxy'
+  const service = base + '/dimensions/canonical'
+  const manifest = base + '/dimensions/manifest'
+  addManifest(manifest, service, proxy)
+  await createManifestFromUrl(context.db, manifest)
+  const canonicalData = { ...info(service), width: 900, height: 600 }
+  const proxyData = { ...info(service), width: 450, height: 300 }
+  const url = service + '/info.json'
+  responses.set(proxy + '/info.json', proxyData)
+  const fetchSpy = vi.spyOn(globalThis, 'fetch')
+  onTestFinished(() => fetchSpy.mockRestore())
+
+  await createImageFromUrl(context.db, url, {
+    verifiedSource: { url, data: canonicalData }
+  })
+  expect(
+    await context.db.query.images.findFirst({ where: { id: hash(service) } })
+  ).toMatchObject({ width: 900, height: 600, data: canonicalData })
+  expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+    proxy + '/info.json'
+  ])
+})
+
+it('clears a removed manifest label on reimport', async () => {
+  const manifest = base + '/removed-label/manifest'
+  addManifest(
+    manifest,
+    base + '/removed-label/older',
+    base + '/removed-label/preferred'
+  )
+  const document = responses.get(manifest) as { label?: { en: string[] } }
+  document.label = { en: ['Old label'] }
+  const { id } = await createManifestFromUrl(context.db, manifest)
+  const stored = () => context.db.query.manifests.findFirst({ where: { id } })
+  expect((await stored())?.label).toEqual(document.label)
+  delete document.label
+  await createManifestFromUrl(context.db, manifest)
+  expect((await stored())?.label).toBeNull()
+})
+
+it('forwards cancellation when fetching a manifest', async ({
+  onTestFinished
+}) => {
+  const url = base + '/cancelled/manifest'
+  const signal = AbortSignal.abort()
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async (_url, init) => {
+      init?.signal?.throwIfAborted()
+      return Response.json({})
+    })
+  onTestFinished(() => fetchSpy.mockRestore())
+  await expect(
+    createManifestFromUrl(context.db, url, { signal })
+  ).rejects.toMatchObject({ name: 'AbortError' })
+  expect(
+    await context.db.query.manifests.findFirst({ where: { id: hash(url) } })
+  ).toBeUndefined()
+})
+
 it('preserves the Canvas resource and control points on save and update without fetching info.json', async ({
   onTestFinished
 }) => {

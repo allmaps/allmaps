@@ -1,0 +1,152 @@
+import { readFile } from 'node:fs/promises'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { eq } from 'drizzle-orm'
+import { schema } from '@allmaps/db'
+import { generateChecksum, generateId } from '../../../packages/id/src/index.ts'
+import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
+import { createTestContext, type TestContext } from '../test/helpers/context.ts'
+
+let context: TestContext
+beforeAll(async () => {
+  context = await createTestContext()
+})
+afterAll(async () => {
+  await context?.close()
+})
+
+it('validates the submitted proxy payload and stores the canonical metadata on each import', async ({
+  onTestFinished
+}) => {
+  const { db } = context
+  const uri = 'https://canonical.example/proxy-test'
+  const url = 'https://proxy.example/iiif/info.json'
+  const canonical = {
+    id: uri,
+    type: 'ImageService3',
+    profile: 'level2',
+    protocol: 'http://iiif.io/api/image',
+    width: 900,
+    height: 900
+  }
+  const proxy = { ...canonical, width: 800 }
+  const fetchFn = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async (request) => {
+      if (request === url) return Response.json(proxy)
+      if (request === uri + '/info.json') return Response.json(canonical)
+      throw new Error('Unexpected image request')
+    })
+  onTestFinished(() => fetchFn.mockRestore())
+  const id = await generateId(uri)
+  const task = {
+    type: 'import',
+    resourceType: 'image',
+    url,
+    expectedId: id
+  } as const
+  await expect(
+    importResource(db, { ...task, checksum: await generateChecksum(canonical) })
+  ).rejects.toThrow('Checksum mismatch')
+  expect(fetchFn).toHaveBeenCalledTimes(1)
+  await expect(
+    importResource(db, { ...task, expectedId: '0000000000000000' })
+  ).rejects.toThrow('Canonical resource ID mismatch')
+  expect(await db.query.images.findFirst({ where: { id } })).toBeUndefined()
+  for (const width of [800, 700]) {
+    proxy.width = width
+    await importResource(db, {
+      ...task,
+      checksum: await generateChecksum(proxy)
+    })
+    expect(await db.query.images.findFirst({ where: { id } })).toMatchObject({
+      data: canonical,
+      checksum: await generateChecksum(canonical)
+    })
+  }
+})
+
+it.for(['image', 'manifest'] as const)(
+  'checks the publisher domain before following a scoped %s redirect',
+  async (resourceType, { onTestFinished }) => {
+    const url = 'https://publisher.example/source'
+    const fetchFn = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.redirect('https://other.example/source'))
+    onTestFinished(() => fetchFn.mockRestore())
+    await expect(
+      importResource(context.db, {
+        type: 'import',
+        resourceType,
+        url,
+        domains: ['publisher.example']
+      })
+    ).rejects.toMatchObject({ status: 403 })
+    expect(fetchFn).toHaveBeenCalledExactlyOnceWith(
+      url,
+      expect.objectContaining({ redirect: 'manual' })
+    )
+  }
+)
+
+it('rebuilds unchanged manifest links after the publisher approves a service domain', async ({
+  onTestFinished
+}) => {
+  const { db } = context
+  const data = JSON.parse(
+    await readFile(
+      new URL(
+        '../../../packages/iiif-parser/test/input/manifest.3.sfo-1762679999.json',
+        import.meta.url
+      ),
+      'utf8'
+    )
+  )
+  const url = 'https://registration.example/manifest'
+  const preferred = 'https://registration.example/iiif/3/map'
+  const alternate = 'https://scans.registration.example/iiif/2/map'
+  data.id = url
+  data.items = data.items.slice(0, 1)
+  data.items[0].id = url + '/canvas'
+  data.items[0].items[0].items[0].body.service = [
+    { id: preferred, type: 'ImageService3', profile: 'level2' },
+    { id: alternate, type: 'ImageService2', profile: 'level2' }
+  ]
+  const fetchFn = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => Response.json(data))
+  onTestFinished(() => fetchFn.mockRestore())
+  const organizationId = 'registration-test'
+  await db.insert(schema.organizations).values({
+    id: organizationId,
+    name: organizationId,
+    slug: organizationId,
+    homepage: 'https://registration.example',
+    createdAt: new Date()
+  })
+  const task = {
+    type: 'import',
+    resourceType: 'manifest',
+    url
+  } as const
+  await expect(
+    importResource(db, { ...task, domains: ['registration.example'] })
+  ).rejects.toMatchObject({ status: 403 })
+  const { id } = await importResource(db, task)
+  const links = schema.manifestsToCanvases
+  const services = () =>
+    db
+      .select({ services: links.imageServiceUris })
+      .from(links)
+      .where(eq(links.manifestId, id))
+  expect(await services()).toEqual([{ services: [] }])
+  await db.insert(schema.organizationUrls).values({
+    organizationId,
+    url: 'scans.registration.example',
+    type: 'domain'
+  })
+  await importResource(db, {
+    ...task,
+    domains: ['registration.example', 'scans.registration.example']
+  })
+  expect(await services()).toEqual([{ services: [preferred, alternate] }])
+})

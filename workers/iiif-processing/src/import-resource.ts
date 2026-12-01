@@ -1,0 +1,55 @@
+import { sql } from 'drizzle-orm'
+import type { Db, DbOrTx } from '@allmaps/db'
+import { generateChecksum, generateId } from '@allmaps/id'
+import { Image, Manifest } from '@allmaps/iiif-parser'
+import { ResponseError } from '@allmaps/api-shared'
+import {
+  fetchIiifResource,
+  createParsedManifest,
+  createImageFromUrl
+} from '@allmaps/api-shared/db'
+import type { ImportTask } from '@allmaps/api-shared/processing'
+
+// A transaction-scoped lock bounds concurrent workflow fetches to one per publisher.
+async function lockPublisher(db: DbOrTx, url: string) {
+  await db.execute(
+    sql`select pg_advisory_xact_lock(5230, hashtext(${new URL(url).hostname}))`
+  )
+}
+
+export async function importResource(db: Db, task: ImportTask) {
+  return db.transaction(async (tx) => {
+    await lockPublisher(tx, task.url)
+    const signal = AbortSignal.timeout(30000)
+    const response = await fetchIiifResource(task.url, task.domains, signal)
+    const data: unknown = await response.json()
+    if (task.checksum && (await generateChecksum(data)) !== task.checksum)
+      throw new ResponseError('Checksum mismatch', 422)
+    const parsed =
+      task.resourceType === 'image' ? Image.parse(data) : Manifest.parse(data)
+    const id = await generateId(parsed.uri)
+    if (task.expectedId && id !== task.expectedId)
+      throw new ResponseError('Canonical resource ID mismatch', 422)
+    const options = {
+      signal,
+      allowedUrlDomains: task.domains,
+      allowedParsedUriDomains: task.domains
+    }
+    const result =
+      task.resourceType === 'manifest'
+        ? await createParsedManifest(
+            tx,
+            data,
+            response.url || task.url,
+            task.expectedId,
+            options
+          )
+        : await createImageFromUrl(tx, task.url, {
+            ...options,
+            verifiedSource: { url: task.url, data }
+          })
+    if (task.expectedId && result.id !== task.expectedId)
+      throw new ResponseError('Canonical resource ID mismatch', 422)
+    return { id: result.id, uri: result.uri }
+  })
+}
