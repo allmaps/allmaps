@@ -91,9 +91,12 @@ export function computeWarpedMapBearing(
   return computeBearingInternal(
     warpedMap.getResourceMask(options),
     projectedTransformer,
-    mergePartialOptions(options, {
-      projectedGeoAffineTransform: warpedMap.projectedGeoAffineTransform
-    })
+    mergePartialOptions(
+      {
+        projectedGeoAffineTransform: warpedMap.projectedGeoAffineTransform
+      },
+      options
+    )
   )
 }
 

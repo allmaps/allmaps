@@ -886,7 +886,7 @@ export class WarpedMapLayer
   }
 
   /**
-   * Set the options
+   * Set the options of this layer instance
    *
    * @param options - Options to set
    */
@@ -900,7 +900,7 @@ export class WarpedMapLayer
   /**
    * Set the layer options
    *
-   * Doesn't set render options or specific warped map layer options. Use setOptions() instead.
+   * Also sets the options of this layer instance.
    *
    * @param layerOptions - Layer options to set
    * @param animationOptions - Animation options
@@ -915,6 +915,7 @@ export class WarpedMapLayer
   ) {
     BaseWarpedMapLayer.assertRenderer(this.renderer)
 
+    this.setOptions(layerOptions)
     this.renderer.setListOptions(layerOptions, animationOptions)
   }
 
