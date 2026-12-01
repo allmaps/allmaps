@@ -1407,7 +1407,6 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   protected animatedChange(event: Event): void {}
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   protected changed() {
     this.dispatchEvent(new WarpedMapEvent(WarpedMapEventType.CHANGED))
   }
