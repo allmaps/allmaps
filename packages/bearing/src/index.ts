@@ -122,15 +122,15 @@ function computeBearingInternal(
   let projectedGeoBottomCenter =
     projectedTransformer.transformToProjectedGeo(resourceBottomCenter)
   if (options.applyAffineTransform) {
+    projectedGeoTopCenter = affineTransformPoint(
+      options.projectedGeoAffineTransform,
+      projectedGeoTopCenter
+    )
+    projectedGeoBottomCenter = affineTransformPoint(
+      options.projectedGeoAffineTransform,
+      projectedGeoBottomCenter
+    )
   }
-  projectedGeoTopCenter = affineTransformPoint(
-    options.projectedGeoAffineTransform,
-    projectedGeoTopCenter
-  )
-  projectedGeoBottomCenter = affineTransformPoint(
-    options.projectedGeoAffineTransform,
-    projectedGeoBottomCenter
-  )
 
   const resourceCenterRight = midPoint(resourceTopRight, resourceBottomRight)
   const resourceCenterLeft = midPoint(resourceTopLeft, resourceBottomLeft)
@@ -139,15 +139,15 @@ function computeBearingInternal(
   let projectedGeoCenterRight =
     projectedTransformer.transformToProjectedGeo(resourceCenterRight)
   if (options.applyAffineTransform) {
+    projectedGeoCenterLeft = affineTransformPoint(
+      options.projectedGeoAffineTransform,
+      projectedGeoCenterLeft
+    )
+    projectedGeoCenterRight = affineTransformPoint(
+      options.projectedGeoAffineTransform,
+      projectedGeoCenterRight
+    )
   }
-  projectedGeoCenterLeft = affineTransformPoint(
-    options.projectedGeoAffineTransform,
-    projectedGeoCenterLeft
-  )
-  projectedGeoCenterRight = affineTransformPoint(
-    options.projectedGeoAffineTransform,
-    projectedGeoCenterRight
-  )
 
   const verticalAngle = angle([projectedGeoBottomCenter, projectedGeoTopCenter])
 
