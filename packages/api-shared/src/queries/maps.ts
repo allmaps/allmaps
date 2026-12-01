@@ -2,7 +2,10 @@ import { eq, type SQL } from 'drizzle-orm'
 import { canonicalImageIdSql } from './image-aliases.js'
 import { mapFilters, imageFilters } from './map-filters.js'
 
-import { generateAnnotation } from '@allmaps/annotation'
+import {
+  generateAnnotationPage,
+  generateSingleAnnotation
+} from '@allmaps/annotation'
 
 import { ResponseError, clampLimit } from '@allmaps/api-shared'
 
@@ -16,7 +19,7 @@ import type { Polygon } from 'geojson'
 
 import type { Db } from '@allmaps/db'
 
-import type { MapsQueryParams, ResponseOptions } from '../types.js'
+import type { DbRow, MapsQueryParams, ResponseOptions } from '../types.js'
 
 function addRandomMapFilters(params: Partial<MapsQueryParams>) {
   return {
@@ -218,35 +221,25 @@ export async function queryMaps(
     throw new ResponseError(message, 404)
   }
 
-  const apiMaps = rows.map((row) => fromDbRow(row, annotationsBaseUrl))
+  if (responseOptions.format === 'annotation') {
+    const annotationFromRow = (row: DbRow) =>
+      generateSingleAnnotation(fromDbRow(row, annotationsBaseUrl))
 
-  if (responseOptions.singular && apiMaps.length > 1) {
-    console.error(
-      'Single map requested, but multiple maps found:',
-      apiMaps.length
-    )
+    if (responseOptions.singular) return annotationFromRow(rows[0])
+
+    return {
+      id: responseOptions.id,
+      ...generateAnnotationPage(rows.map(annotationFromRow))
+    }
   }
 
+  const apiMaps = rows.map((row) => fromDbRow(row, annotationsBaseUrl))
   if (responseOptions.format === 'map') {
     return responseOptions.singular ? apiMaps[0] : apiMaps
   } else if (responseOptions.format === 'geojson') {
     return responseOptions.singular
       ? generateFeature(apiMaps[0])
       : generateFeatureCollection(apiMaps)
-  } else if (responseOptions.format === 'annotation') {
-    const annotation = generateAnnotation(
-      responseOptions.singular ? apiMaps[0] : apiMaps
-    )
-
-    if (annotation.type === 'AnnotationPage') {
-      const annotationPage = annotation
-      return {
-        id: responseOptions.id,
-        ...annotationPage
-      }
-    } else {
-      return annotation
-    }
   } else {
     throw new Error(`Invalid responseFormat: ${responseOptions.format}`)
   }
