@@ -1,6 +1,7 @@
 import { rm } from 'node:fs/promises'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { parseAnnotation } from '@allmaps/annotation'
+import { schema } from '@allmaps/db'
 
 import {
   createTestContext,
@@ -121,6 +122,87 @@ describe('APIs with embedded PostgreSQL and PostGIS', () => {
     const maps = parseAnnotation(await response.json())
     expect(maps).toHaveLength(1)
     expect(maps[0].resource.id).toBe(fixtureMap.resource.id)
+  })
+
+  it('filters canvases by current maps independently of image organization', async () => {
+    const { db, env } = context
+    const organizationId = 'canvas-image-owner'
+    const mappedOrganizationId = 'mapped-image-owner'
+    const unmappedImageId = 'f000000000000001'
+    const mappedCanvasId = '1000000000000001'
+    const unmappedCanvasId = '1000000000000002'
+    const mixedCanvasId = '1000000000000003'
+    const mappedImage = await db.query.maps.findFirst({
+      columns: { imageId: true },
+      where: { id: mapId, latest: true }
+    })
+
+    await db.insert(schema.organizations).values(
+      [organizationId, mappedOrganizationId].map((id) => ({
+        id,
+        name: id,
+        slug: id,
+        createdAt: new Date()
+      }))
+    )
+    await db.insert(schema.organizationUrls).values([
+      { organizationId, url: 'unmapped.example', type: 'domain' },
+      {
+        organizationId: mappedOrganizationId,
+        url: new URL(fixtureMap.resource.id).hostname,
+        type: 'domain'
+      }
+    ])
+    await db.insert(schema.images).values({
+      id: unmappedImageId,
+      uri: 'https://unmapped.example/iiif/sheet'
+    })
+    await db.insert(schema.canvases).values(
+      [mappedCanvasId, unmappedCanvasId, mixedCanvasId].map((id) => ({
+        id,
+        uri: `https://fixtures.allmaps.test/canvases/${id}`,
+        width: 1000,
+        height: 1000
+      }))
+    )
+    await db.insert(schema.canvasesToImages).values([
+      { canvasId: mappedCanvasId, imageId: mappedImage!.imageId },
+      { canvasId: unmappedCanvasId, imageId: unmappedImageId },
+      { canvasId: mixedCanvasId, imageId: mappedImage!.imageId },
+      { canvasId: mixedCanvasId, imageId: unmappedImageId }
+    ])
+
+    async function expectCanvasIds(path: string, expectedIds: string[]) {
+      const response = await rest(path)
+      expect(response.status, path).toBe(200)
+      const canvases: { id: string }[] = await response.json()
+      expect(canvases.map(({ id }) => id).sort(), path).toEqual(
+        expectedIds
+          .map((id) => `${env.PUBLIC_REST_BASE_URL}/canvases/${id}`)
+          .sort()
+      )
+    }
+
+    await expectCanvasIds('/canvases?georeferenced=true', [
+      mappedCanvasId,
+      mixedCanvasId
+    ])
+    await expectCanvasIds('/canvases/random?georeferenced=true&limit=10', [
+      mappedCanvasId,
+      mixedCanvasId
+    ])
+    await expectCanvasIds('/canvases?georeferenced=false', [unmappedCanvasId])
+    expect(
+      (await rest(`/canvases/${unmappedCanvasId}?georeferenced=true`)).status
+    ).toBe(404)
+
+    const organizationCanvases = `/organizations/${organizationId}/canvases`
+    await expectCanvasIds(organizationCanvases + '?georeferenced=true', [
+      mixedCanvasId
+    ])
+    await expectCanvasIds(organizationCanvases + '?georeferenced=false', [
+      unmappedCanvasId
+    ])
   })
 
   it('rejects an unauthenticated list request', async () => {

@@ -656,6 +656,8 @@ export async function queryCanvases(
     singular: boolean
   } = { expectRows: false, singular: false }
 ) {
+  const hasCurrentMap = { images: { maps: { latest: true } } }
+
   const rows = await db.query.canvases.findMany({
     columns: {
       id: true,
@@ -675,25 +677,9 @@ export async function queryCanvases(
             ? { lte: params.randomCanvasId }
             : {})
       },
-      ...(params.georeferenced !== undefined
-        ? params.georeferenced
-          ? {
-              images: {
-                maps: {
-                  latest: true
-                }
-              }
-            }
-          : {
-              NOT: {
-                images: {
-                  maps: {
-                    latest: true
-                  }
-                }
-              }
-            }
-        : {}),
+      // The current map and organization can match different images.
+      AND: params.georeferenced === true ? [hasCurrentMap] : undefined,
+      NOT: params.georeferenced === false ? hasCurrentMap : undefined,
       images: params.organizationId
         ? {
             organizationUrl: {
