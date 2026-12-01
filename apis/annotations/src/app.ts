@@ -10,6 +10,7 @@ import { setCacheControl } from '@allmaps/api-shared'
 import {
   apiExamples,
   createCachePolicy,
+  documentMapQueryParameters,
   getLoginProviders,
   mapsQuerySchema
 } from '@allmaps/api-shared/elysia'
@@ -63,6 +64,7 @@ export function createApp(env: AnnotationsEnv, betterAuth: BetterAuthContext) {
     .use(cors({ origin: () => true }))
     .use(createCachePolicy())
     .use(createBetterAuthRoutes(betterAuth))
+    .onAfterHandle(documentMapQueryParameters)
     .use(
       openapi({
         provider: null,

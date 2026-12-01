@@ -1,5 +1,6 @@
 export {
   mapsQuerySchema,
+  documentMapQueryParameters,
   intersectsDescription,
   containedByDescription,
   mapFiltersDescription,
