@@ -493,14 +493,6 @@ export class WarpedMap extends EventTarget {
     transformationType?: TransformationType,
     partialProjectedGcpTransformerOptions?: Partial<ProjectedGcpTransformerOptions>
   ): ProjectedGcpTransformer {
-    const options = mergeOptionsUnlessUndefined(
-      DEFAULT_PROJECTED_GCP_TRANSFORMER_OPTIONS,
-      {
-        projection: this.projection,
-        internalProjection: this.internalProjection
-      },
-      partialProjectedGcpTransformerOptions
-    )
     transformationType = transformationType ?? this.transformationType
 
     return getPropertyFromDoubleCacheOrComputation(
@@ -508,6 +500,14 @@ export class WarpedMap extends EventTarget {
       transformationType,
       this.projection.definition,
       () => {
+        const options = mergeOptionsUnlessUndefined(
+          DEFAULT_PROJECTED_GCP_TRANSFORMER_OPTIONS,
+          {
+            projection: this.projection,
+            internalProjection: this.internalProjection
+          },
+          partialProjectedGcpTransformerOptions
+        )
         const projectedTransformer = getPropertyFromCacheOrComputation(
           this.projectedTransformerCache,
           transformationType,
