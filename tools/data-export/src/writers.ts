@@ -74,7 +74,7 @@ export async function createDataExportWriters({
   return {
     async writeMap(map) {
       const separator = isFirstMap ? '' : ','
-      const annotation = generateAnnotation(map)
+      const annotation = generateAnnotation(map, { allmaps: true })
 
       if (includeDomainCounts) {
         addMapDomain(domainCounts, map)
@@ -135,9 +135,9 @@ async function close(stream: Writable) {
 
 function generateFlattenedFeature(map: ApiMap) {
   const feature = generateFeature(map)
-  const mapUrl = getRequiredString(map._allmaps?.id ?? map.id, 'map id')
+  const mapUrl = getRequiredString(map.id, 'map id')
   const modified = getRequiredString(map.modified, 'map modified date')
-  const tileBand = getTileBand(map._allmaps?.area)
+  const tileBand = getTileBand(map.allmapsAnalysis?.area)
 
   return {
     type: 'Feature',
@@ -151,8 +151,8 @@ function generateFlattenedFeature(map: ApiMap) {
       tileBand: tileBand.id,
       modified: Math.floor(Date.parse(modified) / 1000),
       id: mapUrl,
-      scale: map._allmaps?.scale,
-      area: map._allmaps?.area,
+      scale: map.allmapsAnalysis?.scale,
+      area: map.allmapsAnalysis?.area,
       resourceId: map.resource.id,
       resourceType: map.resource.type,
       resourceWidth: map.resource.width,

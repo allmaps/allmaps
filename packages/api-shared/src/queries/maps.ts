@@ -86,27 +86,13 @@ export async function queryMaps(
               uri: true,
               label: true
             },
-            where: params.canvasId
-              ? {
-                  id: {
-                    eq: params.canvasId
-                  }
-                }
-              : undefined,
             with: {
               manifests: {
                 columns: {
                   id: true,
                   uri: true,
                   label: true
-                },
-                where: params.manifestId
-                  ? {
-                      id: {
-                        eq: params.manifestId
-                      }
-                    }
-                  : undefined
+                }
               }
             }
           },
@@ -235,7 +221,8 @@ export async function queryMaps(
       : generateFeatureCollection(apiMaps)
   } else if (responseOptions.format === 'annotation') {
     const annotation = generateAnnotation(
-      responseOptions.singular ? apiMaps[0] : apiMaps
+      responseOptions.singular ? apiMaps[0] : apiMaps,
+      { allmaps: true }
     )
 
     if (annotation.type === 'AnnotationPage') {

@@ -4,6 +4,9 @@
 /
   Content-Type: application/json
 
+/annotation-metadata/1/context.json
+  Content-Type: application/ld+json
+
 /map/2/context.json
   Content-Type: application/ld+json
 

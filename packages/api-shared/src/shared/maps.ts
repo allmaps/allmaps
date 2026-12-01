@@ -138,29 +138,40 @@ function createUrlFactory(annotationsBaseUrl: string) {
   }
 }
 
-function getAllmaps(
-  dbRow: DbRow,
-  mapId: string,
+function getAnnotationPages(
+  image: DbRow['image'],
+  imageChecksum: string,
+  resource: DbMap3['resource'],
   urls: ReturnType<typeof createUrlFactory>
-) {
-  return {
-    id: urls.map(mapId),
-    version: urls.map(mapId, dbRow.checksum),
-    image: dbRow.image
-      ? {
-          id: urls.image(dbRow.image.id),
-          version: urls.image(dbRow.image.id, dbRow.imageChecksum),
-          canvases: dbRow.image.canvases.map((canvas) => ({
-            id: urls.canvas(canvas.id),
-            manifests: canvas.manifests.map((manifest) => ({
-              id: urls.manifest(manifest.id)
-            }))
-          }))
-        }
-      : undefined,
-    scale: dbRow.scale ? toFixed(dbRow.scale, 6) : undefined,
-    area: dbRow.area ? toFixed(dbRow.area, 2) : undefined
+): ApiMap['annotationPages'] {
+  if (!image) return
+
+  type Page = NonNullable<ApiMap['annotationPages']>[number]
+  const pages = new Map<string, Page>()
+  const imagePage = urls.image(image.id)
+  pages.set(imagePage, {
+    id: imagePage,
+    type: 'AnnotationPage',
+    hasVersion: urls.image(image.id, imageChecksum),
+    about: { id: image.uri, type: resource.type }
+  })
+  for (const canvas of image.canvases) {
+    const canvasPage = urls.canvas(canvas.id)
+    pages.set(canvasPage, {
+      id: canvasPage,
+      type: 'AnnotationPage',
+      about: { id: canvas.uri, type: 'Canvas' }
+    })
+    for (const manifest of canvas.manifests) {
+      const manifestPage = urls.manifest(manifest.id)
+      pages.set(manifestPage, {
+        id: manifestPage,
+        type: 'AnnotationPage',
+        about: { id: manifest.uri, type: 'Manifest' }
+      })
+    }
   }
+  return Array.from(pages.values())
 }
 
 export function dbMapToDbMap3(dbMap: DbMap): DbMap3 {
@@ -356,7 +367,20 @@ export function fromDbRow(dbRow: DbRow, annotationsBaseUrl: string): ApiMap {
       map.resourceCrs,
       annotationsBaseUrl
     ),
-    _allmaps: getAllmaps(dbRow, dbMap.id, urls)
+    hasVersion: urls.map(dbMap.id, dbRow.checksum),
+    annotationPages: getAnnotationPages(
+      dbRow.image,
+      dbRow.imageChecksum,
+      map.resource,
+      urls
+    ),
+    allmapsAnalysis:
+      dbRow.scale === null && dbRow.area === null
+        ? undefined
+        : {
+            scale: dbRow.scale === null ? undefined : toFixed(dbRow.scale, 6),
+            area: dbRow.area === null ? undefined : toFixed(dbRow.area, 2)
+          }
   }
 }
 

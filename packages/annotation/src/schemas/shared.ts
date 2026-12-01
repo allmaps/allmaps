@@ -43,6 +43,32 @@ const ResourceTypes = [...ImageServices, ...['Canvas' as const]] as const
 export const ImageServiceSchema = z.enum(ImageServices)
 export const ResourceTypeSchema = z.enum(ResourceTypes)
 
+export const annotationMetadataContextUrl =
+  'https://schemas.allmaps.org/annotation-metadata/1/context.json'
+
+export const AnnotationMetadataSchema = z.object({
+  hasVersion: z.url().optional(),
+  annotationPages: z
+    .array(
+      z.object({
+        id: z.url(),
+        type: z.literal('AnnotationPage'),
+        hasVersion: z.url().optional(),
+        about: z.object({
+          id: z.url(),
+          type: z.enum([...ResourceTypes, 'Manifest'])
+        })
+      })
+    )
+    .optional(),
+  allmapsAnalysis: z
+    .looseObject({
+      scale: z.number().optional(),
+      area: z.number().optional()
+    })
+    .optional()
+})
+
 export type PartOfItemType = {
   id: string
   type: string

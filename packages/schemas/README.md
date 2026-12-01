@@ -11,6 +11,14 @@ The [JSON index](https://schemas.allmaps.org/) links to the versioned map schema
 
 The JSON Schemas use Draft 2020-12. Each validates one serialized map. Map collections can use the corresponding schema as their array item schema. Additional properties allow API and editor metadata. The annotation parser also accepts and normalizes some legacy inputs.
 
+## Annotation metadata
+
+The [annotation metadata context](https://schemas.allmaps.org/annotation-metadata/1/context.json) defines these optional properties on a Georeference Annotation. Georeferenced Map v2 uses the same terms.
+
+- `hasVersion` links to the version of the map returned in the response.
+- `annotationPages` lists the Allmaps pages for the image, its canvases and their manifests. Each entry has an `id`, a `type` of `AnnotationPage`, and an `about` resource with the original IIIF identifier and type. An image page can also have its own `hasVersion`. A manifest shared by several canvases appears once.
+- `allmapsAnalysis` holds computed results. `area` is the ground area of the georeferenced mask in square metres. `scale` is the square root of the ratio between the resource mask area in square pixels and its ground area in square metres, expressed in pixels per metre.
+
 ## Build and test
 
 From the repository root, run:

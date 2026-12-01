@@ -1,6 +1,6 @@
 import type { Polygon } from 'geojson'
 
-import type { GeoreferencedMap } from '@allmaps/annotation'
+import type { GeoreferencedMap, AnnotationMetadata } from '@allmaps/annotation'
 import type { LanguageString } from '@allmaps/iiif-parser'
 
 import type { DbMap } from '@allmaps/db'
@@ -124,24 +124,6 @@ export type DbRow = {
 
 // Output types
 
-export type ApiMap = GeoreferencedMap & {
+export type ApiMap = GeoreferencedMap & AnnotationMetadata & {
   geoMask?: Polygon
-  _allmaps?: {
-    id: string
-    version: string
-    image:
-      | {
-          id: string
-          version: string
-          canvases: {
-            id: string
-            manifests: {
-              id: string
-            }[]
-          }[]
-        }
-      | undefined
-    scale?: number
-    area?: number
-  }
 }

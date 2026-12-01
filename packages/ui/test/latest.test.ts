@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { generateAnnotation, type GeoreferencedMap } from '@allmaps/annotation'
+import {
+  generateAnnotation,
+  type AnnotationMetadata,
+  type GeoreferencedMap
+} from '@allmaps/annotation'
 import { fetchLatestMaps } from '../src/lib/latest/shared/fetch.ts'
 
 const options = {
@@ -22,7 +26,7 @@ test('the unfiltered feed still requests maps from the REST API', async () => {
 })
 
 test('a partner feed requests its collection and preserves map metadata', async () => {
-  const map: GeoreferencedMap & { _allmaps: { area: number } } = {
+  const map: GeoreferencedMap & AnnotationMetadata = {
     '@context': 'https://schemas.allmaps.org/map/2/context.json',
     type: 'GeoreferencedMap',
     id: 'https://annotations.example.org/maps/0123456789abcdef',
@@ -42,7 +46,7 @@ test('a partner feed requests its collection and preserves map metadata', async 
       [100, 0],
       [100, 100]
     ],
-    _allmaps: { area: 1000000 }
+    allmapsAnalysis: { area: 1000000 }
   }
   const maps = await fetchLatestMaps(
     { ...options, count: 250, organizationSlug: 'nypl' },
@@ -52,7 +56,7 @@ test('a partner feed requests its collection and preserves map metadata', async 
         'https://annotations.example.org/organizations/nypl?limit=250'
       )
       assert.equal(init?.credentials, 'include')
-      return Response.json(generateAnnotation([map]))
+      return Response.json(generateAnnotation([map], { allmaps: true }))
     }
   )
   assert.equal(maps.length, 1)

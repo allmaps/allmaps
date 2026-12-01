@@ -20,7 +20,6 @@ import * as mapsSchema from '@allmaps/db/schema/maps'
 import * as iiifSchema from '@allmaps/db/schema/iiif'
 
 import { ResponseError, clampLimit } from '@allmaps/api-shared'
-import { makeMapUrl } from '../shared/urls.js'
 import { canonicalImageIdSql } from './image-aliases.js'
 import { mapFilters, imageFilters } from './map-filters.js'
 import type { MapsQueryParams } from '../types.js'
@@ -447,12 +446,12 @@ export async function queryListGeoreferenceAnnotations(
   const rows = await queryListMapRows(db, list.id, params)
   if (!rows.length && !search) return
 
-  const maps = rows.map((row) => ({
-    ...fromDbRow(row, annotationsBaseUrl),
-    id: makeMapUrl(annotationsBaseUrl, row.id, row.checksum)
-  }))
+  const maps = rows.map((row) => {
+    const { hasVersion, ...map } = fromDbRow(row, annotationsBaseUrl)
+    return { ...map, id: hasVersion }
+  })
   return {
-    ...generateAnnotation(maps),
+    ...generateAnnotation(maps, { allmaps: true }),
     id: `${listUrl(annotationsBaseUrl, username, list.id)}/georeference-annotations${search}`,
     label: list.name
   }

@@ -6,6 +6,7 @@ import {
   GeoreferencedMap2ResourceSchema
 } from './georeferenced-map.js'
 import {
+  AnnotationMetadataSchema,
   PartOfItemSchema,
   SerializedProviderItemSchema,
   ValidTransformationSchema
@@ -21,6 +22,7 @@ export const SerializedGeoreferencedMap1Schema = GeoreferencedMap1Schema.extend(
 
 export const SerializedGeoreferencedMap2Schema = GeoreferencedMap2Schema.extend(
   {
+    ...AnnotationMetadataSchema.shape,
     resource: GeoreferencedMap2ResourceSchema.extend({
       width: GeoreferencedMap2ResourceSchema.shape.width.unwrap(),
       height: GeoreferencedMap2ResourceSchema.shape.height.unwrap(),

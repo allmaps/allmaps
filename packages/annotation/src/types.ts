@@ -6,8 +6,10 @@ import {
   FeaturePropertiesAllVersionsSchema,
   Annotation0Schema,
   Annotation1Schema,
+  AnnotationWithAllmapsSchema,
   AnnotationPage0Schema,
   AnnotationPage1Schema,
+  AnnotationPageWithAllmapsSchema,
   SvgSelectorSchema,
   TargetSchema,
   SourceSchema,
@@ -31,9 +33,12 @@ import {
   ResourceMaskSchema,
   PartOfSchema,
   ProviderSchema,
+  AnnotationMetadataSchema,
   ProjectionSchema,
   PartOfItemSchema
 } from './schemas/shared.js'
+
+export type AnnotationMetadata = z.infer<typeof AnnotationMetadataSchema>
 
 export type ImageService = z.infer<typeof ImageServiceSchema>
 export type ResourceMask = z.infer<typeof ResourceMaskSchema>
@@ -64,8 +69,12 @@ export type GCP = z.infer<typeof GCPAllVersionsSchema>
 export type Annotation0 = z.infer<typeof Annotation0Schema>
 export type Annotation1 = z.infer<typeof Annotation1Schema>
 
+export type Annotation = z.infer<typeof AnnotationWithAllmapsSchema>
+
 export type AnnotationPage0 = z.infer<typeof AnnotationPage0Schema>
 export type AnnotationPage1 = z.infer<typeof AnnotationPage1Schema>
+
+export type AnnotationPage = z.infer<typeof AnnotationPageWithAllmapsSchema>
 
 export type AnnotationAllVersions = z.infer<typeof AnnotationAllVersionsSchema>
 export type AnnotationPageAllVersions = z.infer<

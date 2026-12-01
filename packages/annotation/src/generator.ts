@@ -9,6 +9,10 @@ import {
   isGeoreferencedMapsBeforeParse,
   isGeoreferencedMap2BeforeParse
 } from './before-parse.js'
+import {
+  AnnotationMetadataSchema,
+  annotationMetadataContextUrl
+} from './schemas/shared.js'
 import { isGeoreferencedMap2 } from './guards.js'
 
 import type {
@@ -16,8 +20,9 @@ import type {
   GeoreferencedMapsAllVersions,
   ResourceMask,
   GCP,
-  Annotation1,
-  AnnotationPage1,
+  Annotation,
+  AnnotationPage,
+  AnnotationMetadata,
   SvgSelector,
   Target,
   Source,
@@ -114,8 +119,9 @@ function generateDates(georeferencedMap: GeoreferencedMapAllVersions) {
   }
 }
 
-function generateContext() {
+function generateContext(hasMetadata: boolean) {
   return [
+    ...(hasMetadata ? [annotationMetadataContextUrl] : []),
     'http://iiif.io/api/extension/georef/1/context.json',
     'http://iiif.io/api/presentation/3/context.json'
   ]
@@ -146,8 +152,12 @@ function generateFeature(gcp: GCP) {
 }
 
 function generateGeoreferenceAnnotation(
-  georeferencedMap: GeoreferencedMapAllVersions
-): Annotation1 {
+  georeferencedMap: GeoreferencedMapAllVersions,
+  metadata?: AnnotationMetadata
+): Annotation {
+  const hasMetadata = Object.values(metadata ?? {}).some(
+    (value) => value !== undefined
+  )
   const target: Target = {
     type: 'SpecificResource' as const,
     source: generateSource(georeferencedMap),
@@ -159,23 +169,18 @@ function generateGeoreferenceAnnotation(
     resourceCrs = georeferencedMap.resourceCrs
   }
 
-  let _allmaps: unknown
-  if ('_allmaps' in georeferencedMap) {
-    _allmaps = georeferencedMap._allmaps
-  }
-
   const body = {
     type: 'FeatureCollection' as const,
     transformation: georeferencedMap.transformation,
     resourceCrs,
-    features: georeferencedMap.gcps.map((gcp) => generateFeature(gcp)),
-    _allmaps
+    features: georeferencedMap.gcps.map((gcp) => generateFeature(gcp))
   }
 
   return {
     id: georeferencedMap.id,
     type: 'Annotation',
-    '@context': generateContext(),
+    '@context': generateContext(hasMetadata),
+    ...(hasMetadata && metadata),
     ...generateDates(georeferencedMap),
     motivation: 'georeferencing' as const,
     target,
@@ -187,6 +192,7 @@ function generateGeoreferenceAnnotation(
  * Generates a Georeference Annotation from a single Georeferenced Map or
  * an Annotation Page containing multiple Georeference Annotations from an array of Georeferenced Maps.
  * @param mapOrMaps - Single Georeferenced Map, or an array of Georeferenced Maps
+ * @param options - Set `allmaps` to include the map’s available Allmaps extension fields.
  * @returns Georeference Annotation or Annotation Page
  * @example
  * ```js
@@ -198,8 +204,9 @@ function generateGeoreferenceAnnotation(
  * ```
  */
 export function generateAnnotation(
-  mapOrMaps: unknown
-): Annotation1 | AnnotationPage1 {
+  mapOrMaps: unknown,
+  options: { allmaps?: boolean } = {}
+): Annotation | AnnotationPage {
   if (isGeoreferencedMapsBeforeParse(mapOrMaps)) {
     // Seperate .parse for different versions for better Zod errors
     let parsedGeoreferencedMaps: GeoreferencedMapsAllVersions
@@ -209,8 +216,11 @@ export function generateAnnotation(
       parsedGeoreferencedMaps = GeoreferencedMaps1Schema.parse(mapOrMaps)
     }
 
-    const annotations = parsedGeoreferencedMaps.map((parsedGeoreferencedMap) =>
-      generateGeoreferenceAnnotation(parsedGeoreferencedMap)
+    const metadata = options.allmaps
+      ? AnnotationMetadataSchema.array().parse(mapOrMaps)
+      : undefined
+    const annotations = parsedGeoreferencedMaps.map((map, index) =>
+      generateGeoreferenceAnnotation(map, metadata?.[index])
     )
 
     return {
@@ -227,6 +237,9 @@ export function generateAnnotation(
       parsedGeoreferencedMap = GeoreferencedMap1Schema.parse(mapOrMaps)
     }
 
-    return generateGeoreferenceAnnotation(parsedGeoreferencedMap)
+    return generateGeoreferenceAnnotation(
+      parsedGeoreferencedMap,
+      options.allmaps ? AnnotationMetadataSchema.parse(mapOrMaps) : undefined
+    )
   }
 }

@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { isAnnotation0BeforeParse } from '../before-parse.js'
+
 import {
   AnnotationSchema as Annotation0Schema,
   AnnotationPageSchema as AnnotationPage0Schema,
@@ -15,6 +17,7 @@ import {
   SourceSchema as Source1Schema
 } from './annotation/annotation.1.js'
 import {
+  AnnotationMetadataSchema,
   ResourceTypeSchema,
   PointGeometrySchema,
   ImageServiceSchema,
@@ -22,23 +25,27 @@ import {
   PartOfSchema
 } from './shared.js'
 
-const DefaultAnnotationSchema = Annotation1Schema
-const DefaultAnnotationPageSchema = AnnotationPage1Schema
+const AnnotationWithAllmapsSchema = Annotation1Schema.extend(
+  AnnotationMetadataSchema.shape
+)
+const AnnotationPageWithAllmapsSchema = AnnotationPage1Schema.extend({
+  items: AnnotationWithAllmapsSchema.array()
+})
 
-const DefaultFeaturePropertiesSchema = Annotation1FeaturePropertiesSchema
+// Dispatch each item independently so mixed pages keep the failing field's path.
+const AnnotationAllVersionsSchema = z.transform((input, ctx) => {
+  const schema = isAnnotation0BeforeParse(input)
+    ? Annotation0Schema
+    : Annotation1Schema
+  const result = schema.safeParse(input)
+  if (result.success) return result.data
+  for (const issue of result.error.issues) ctx.addIssue({ ...issue })
+  return z.NEVER
+})
 
-const DefaultTargetSchema = Target1Schema
-const DefaultSourceSchema = Source1Schema
-const DefaultSvgSelectorSchema = SvgSelector1Schema
-
-const AnnotationAllVersionsSchema = z.union([
-  Annotation0Schema,
-  Annotation1Schema
-])
-const AnnotationPageAllVersionsSchema = z.union([
-  AnnotationPage0Schema,
-  AnnotationPage1Schema
-])
+const AnnotationPageAllVersionsSchema = AnnotationPage1Schema.extend({
+  items: AnnotationAllVersionsSchema.array()
+})
 
 const FeaturePropertiesAllVersionsSchema = z.union([
   Annotation0FeaturePropertiesSchema,
@@ -55,12 +62,14 @@ export {
   SvgSelector0Schema,
 
   // Default schemas
-  DefaultAnnotationSchema as AnnotationSchema,
-  DefaultAnnotationPageSchema as AnnotationPageSchema,
-  DefaultFeaturePropertiesSchema as FeaturePropertiesSchema,
-  DefaultSvgSelectorSchema as SvgSelectorSchema,
-  DefaultTargetSchema as TargetSchema,
-  DefaultSourceSchema as SourceSchema,
+  Annotation1Schema as AnnotationSchema,
+  AnnotationPage1Schema as AnnotationPageSchema,
+  AnnotationWithAllmapsSchema,
+  AnnotationPageWithAllmapsSchema,
+  Annotation1FeaturePropertiesSchema as FeaturePropertiesSchema,
+  SvgSelector1Schema as SvgSelectorSchema,
+  Target1Schema as TargetSchema,
+  Source1Schema as SourceSchema,
 
   // All versions
   AnnotationAllVersionsSchema,

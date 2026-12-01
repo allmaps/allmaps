@@ -1,12 +1,14 @@
 import { z } from 'zod'
 import { SerializedGeoreferencedMap2Schema } from '@allmaps/annotation/serialized'
 
+import { annotationMetadataTerms } from './annotation-metadata.js'
+
 type Term =
   | string
   | {
       '@id': string
       '@type'?: string
-      '@container'?: '@list' | '@language'
+      '@container'?: '@list' | '@language' | '@set'
       '@context'?: Context
     }
 type Context = { '@version'?: 1.1 } & Record<string, Term | 1.1>
@@ -73,6 +75,7 @@ annotate(
 annotate(
   map,
   {
+    ...annotationMetadataTerms,
     id: '@id',
     type: '@type',
     created: { '@id': 'dcterms:created', '@type': 'xsd:dateTime' },

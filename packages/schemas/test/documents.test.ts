@@ -21,6 +21,7 @@ const mapTerms = origin + '/map/'
 const listTerms = origin + '/lists/'
 const georef = 'http://iiif.io/api/extension/georef/vocab/georef-terms/#'
 const mapContext = mapTerms + '2/context.json'
+const metadataContext = origin + '/annotation-metadata/1/context.json'
 const listContext = listTerms + '1/context.json'
 
 async function readJson<T>(path: string): Promise<T> {
@@ -29,6 +30,12 @@ async function readJson<T>(path: string): Promise<T> {
 
 const annotationContext = await readJson<NodeObject>('./fixtures/anno.jsonld')
 const contexts = new Map([
+  [
+    metadataContext,
+    await readJson<NodeObject>(
+      '../dist/site/annotation-metadata/1/context.json'
+    )
+  ],
   [mapContext, await readJson<NodeObject>('../dist/site/map/2/context.json')],
   [
     listContext,
@@ -51,6 +58,7 @@ test('the root JSON index links to every published document', async () => {
   const rewrite = await readFile(new URL('_redirects', site), 'utf8')
   assert.match(rewrite, /^\/\s+\/index\.json\s+200$/m)
   const index = await readJson<{
+    'annotation-metadata': Record<string, Record<string, string>>
     maps: Record<string, Record<string, string>>
     lists: Record<string, Record<string, string>>
   }>('../dist/site/index.json')
@@ -61,6 +69,7 @@ test('the root JSON index links to every published document', async () => {
   assert.deepEqual(index.lists, { '1': { context: '/lists/1/context.json' } })
   const indexedPaths = []
   for (const version of [
+    ...Object.values(index['annotation-metadata']),
     ...Object.values(index.maps),
     ...Object.values(index.lists)
   ]) {
@@ -161,6 +170,59 @@ test('map expansion preserves IIIF identities, ordered coordinates and CRS', asy
       '@list': map2.resourceMask.map((point) => ({ '@list': values(point) }))
     }
   ])
+})
+
+test('annotations and maps expand version links, page subjects and analysis consistently', async () => {
+  const dcterms = 'http://purl.org/dc/terms/'
+  const terms = origin + '/terms/'
+  const pages = [
+    { type: 'ImageService2', iri: 'http://iiif.io/api/image/2#ImageService' },
+    { type: 'Canvas', iri: 'http://iiif.io/api/presentation/3#Canvas' },
+    { type: 'Manifest', iri: 'http://iiif.io/api/presentation/3#Manifest' }
+  ]
+  const metadata = {
+    hasVersion: '/maps/a@1',
+    annotationPages: pages.map(({ type }) => ({
+      id: '/pages/' + type,
+      type: 'AnnotationPage',
+      about: { id: 'https://iiif.example/' + type, type },
+      ...(type === 'ImageService2' && { hasVersion: '/images/a@2' })
+    })),
+    allmapsAnalysis: { scale: 0.06, area: 0, estimatedDepictionYear: 1890 }
+  }
+  for (const context of [
+    mapContext,
+    [metadataContext, 'http://www.w3.org/ns/anno.jsonld']
+  ]) {
+    const [expanded] = await jsonld.expand(
+      { '@context': context, ...metadata },
+      options
+    )
+    assert.partialDeepStrictEqual(expanded, {
+      [dcterms + 'hasVersion']: [
+        { '@id': 'https://annotations.allmaps.org/maps/a@1' }
+      ],
+      [dcterms + 'isPartOf']: pages.map(({ type, iri }) => ({
+        '@id': 'https://annotations.allmaps.org/pages/' + type,
+        '@type': ['http://www.w3.org/ns/activitystreams#OrderedCollectionPage'],
+        [dcterms + 'subject']: [
+          { '@id': 'https://iiif.example/' + type, '@type': [iri] }
+        ],
+        ...(type === 'ImageService2' && {
+          [dcterms + 'hasVersion']: [
+            { '@id': 'https://annotations.allmaps.org/images/a@2' }
+          ]
+        })
+      })),
+      [terms + 'analysis']: [
+        {
+          [terms + 'resourcePixelsPerGroundMetre']: [{ '@value': 0.06 }],
+          [terms + 'maskAreaSquareMetres']: [{ '@value': 0 }],
+          [terms + 'estimatedDepictionYear']: [{ '@value': 1890 }]
+        }
+      ]
+    })
+  }
 })
 
 test('map v2 expands timestamps and keeps extension metadata as JSON', async () => {
