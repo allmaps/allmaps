@@ -37,13 +37,17 @@ export function createAuthRoutes(env: RestEnv, betterAuth: BetterAuthContext) {
     .get(
       '/users',
       async ({ request, db, env, query, set }) => {
-        const pagination = await createPagination(
-          request,
-          set,
-          env.BETTER_AUTH_SECRET,
-          'admin',
-          'users:created:v1'
-        )
+        setCacheControl(set, 'private-no-store')
+        const pagination =
+          query.cursor === undefined
+            ? undefined
+            : await createPagination(
+                request,
+                set,
+                env.BETTER_AUTH_SECRET,
+                'admin',
+                'users:created:v1'
+              )
         return queryUsers(
           db,
           env.PUBLIC_REST_BASE_URL,

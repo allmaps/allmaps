@@ -15,7 +15,7 @@ until it has an explicit cache decision. Mutation routes are enumerated too.
 - CORS reflects the Origin without `Vary: *`. Public representations vary on
   Origin, Cookie and Authorization, preventing anonymous cached responses from
   being reused for credential-bearing requests.
-- The first page of an anonymous collection retains its route TTL. Following a
+- An anonymous first page requested with `cursor=*` retains its route TTL. Following a
   pagination cursor uses `private, no-store`.
 - Elevated limits and organization member/admin representations retain their
   existing private policies, in addition to the credential safeguard.

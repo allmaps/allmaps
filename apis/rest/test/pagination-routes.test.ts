@@ -78,72 +78,79 @@ function setup(
 }
 
 const routes = [
+  ['rest', '/maps'],
+  ['rest', '/maps?modifiedAfter=2026-01-01'],
+  ['rest', '/users'],
+  ['rest', '/organizations'],
+  ['rest', '/organizations/org/images?georeferenced=false'],
+  ['annotations', '/maps?intersects=52,4&maxarea=1000000'],
+  ['annotations', '/organizations/example'],
+  ['annotations', '/organizations/example?modifiedAfter=2026-01-01']
+] as const
+
+test.each(routes)('%s %s opts into next links', async (api, path) => {
+  const { app } = setup(api)
+  const url = new URL(path, 'https://api.example')
+  url.searchParams.set('limit', '2')
+  const first = await app.handle(new Request(url))
+  expect(first.status).toBe(200)
+  expect(first.headers.get('Link')).toBeNull()
+
+  url.searchParams.set('cursor', '*')
+  const response = await app.handle(
+    new Request(url, { headers: { Origin: 'https://console.allmaps.org' } })
+  )
+  expect(response.status).toBe(200)
+  expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+  expect(response.headers.get('Access-Control-Expose-Headers')).toContain(
+    'Link'
+  )
+  expect(await response.json()).toEqual(await first.json())
+  const next = response.headers
+    .get('Link')!
+    .match(/^<([^>]+)>; rel="next"$/)![1]
+  expect((await app.handle(new Request(next))).status).toBe(200)
+})
+
+test.each([
+  ['rest', '/maps?intersects=52,4'],
+  ['rest', '/maps?manifestDomain=example.org'],
   ['rest', '/images'],
   ['rest', '/canvases'],
   ['rest', '/manifests'],
-  ['rest', '/maps'],
   ['rest', '/maps.geojson'],
-  ['rest', '/users'],
-  ['rest', '/organizations'],
   ['rest', '/organizations.geojson'],
-  ['rest', '/organizations/org/images'],
-  ['rest', '/organizations/org/canvases'],
   ['rest', '/organizations/org/manifests'],
-  ['annotations', '/maps'],
+  ['rest', '/organizations/org/canvases'],
+  ['rest', '/organizations/org/images'],
+  ['rest', '/organizations/org/images?georeferenced=true'],
+  ['annotations', '/maps?intersects=52,4,53,5'],
+  ['annotations', '/maps?maxarea=5000'],
+  ['annotations', '/maps?intersects=52,4&modifiedAfter=2026-01-01'],
   ['annotations', '/maps.geojson'],
-  ['annotations', '/organizations/example'],
   ['annotations', '/organizations/example.geojson']
-] as const
-
-test.each(routes)(
-  '%s %s exposes pagination headers without a body envelope',
-  async (api, path) => {
-    const { app } = setup(api)
-    const response = await app.handle(
-      new Request(`https://api.example${path}?limit=2`, {
-        headers: { Origin: 'https://console.allmaps.org' }
-      })
-    )
-    expect(response.status).toBe(200)
-    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
-    expect(response.headers.get('X-Pagination-Returned-Count')).toBe('2')
-    expect(response.headers.get('X-Pagination-Max-Pages')).toBe('100')
-    expect(response.headers.get('Access-Control-Expose-Headers')).toContain(
-      'Link'
-    )
-    expect(response.headers.get('Access-Control-Expose-Headers')).toContain(
-      'X-Pagination-Page'
-    )
-    const body = (await response.json()) as { type?: string } | unknown[]
-    expect(
-      Array.isArray(body) ||
-        body.type === 'FeatureCollection' ||
-        body.type === 'AnnotationPage'
-    ).toBe(true)
-    expect(body).not.toHaveProperty('pagination')
-    const next = response.headers
-      .get('Link')!
-      .match(/<([^>]+)>; rel="next"/)![1]
-    const second = await app.handle(new Request(next))
-    expect(second.status).toBe(200)
-    expect(second.headers.get('X-Pagination-Page')).toBe('2')
-    expect(second.headers.get('Link')).toContain('rel="prev"')
-  }
-)
+] as const)('%s %s rejects unsupported cursor browsing', async (api, path) => {
+  const { app } = setup(api)
+  const url = new URL(path, 'https://api.example')
+  url.searchParams.set('cursor', '*')
+  const response = await app.handle(new Request(url))
+  expect(response.status).toBe(400)
+})
 
 test.each([
-  [null, '5'],
-  ['user', '10'],
-  ['collaborator', '100'],
-  ['admin', '100']
+  ['rest', '/maps'],
+  ['rest', '/organizations/org/images?georeferenced=false'],
+  ['annotations', '/maps?intersects=52,4&maxarea=1000000'],
+  ['annotations', '/organizations/example']
 ] as const)(
-  'default-size requests check the %s role',
-  async (role, maxPages) => {
-    const { app, getSession } = setup('rest', role)
-    const response = await app.handle(new Request('https://api.example/images'))
-    expect(response.status).toBe(200)
-    expect(response.headers.get('X-Pagination-Max-Pages')).toBe(maxPages)
-    expect(response.headers.get('X-Pagination-Limit')).toBe('50')
+  '%s %s skips session checks for ordinary requests',
+  async (api, path) => {
+    const { app, getSession } = setup(api)
+    const url = new URL(path, 'https://api.example')
+    expect((await app.handle(new Request(url))).status).toBe(200)
+    expect(getSession).not.toHaveBeenCalled()
+    url.searchParams.set('cursor', '*')
+    expect((await app.handle(new Request(url))).status).toBe(200)
     expect(getSession).toHaveBeenCalledWith(
       expect.objectContaining({ query: { disableCookieCache: true } })
     )
@@ -153,7 +160,7 @@ test.each([
 test('only the first anonymous page is publicly cacheable', async () => {
   const { app } = setup('rest', null)
   const first = await app.handle(
-    new Request('https://api.example/images?limit=2')
+    new Request('https://api.example/maps?cursor=*&limit=2')
   )
   expect(first.headers.get('Cache-Control')).toContain('public')
   const next = first.headers.get('Link')!.match(/<([^>]+)>; rel="next"/)![1]
@@ -165,7 +172,7 @@ test('only the first anonymous page is publicly cacheable', async () => {
 test('revoked elevated access cannot follow a larger page cursor', async () => {
   const elevated = setup('rest', 'collaborator')
   const response = await elevated.app.handle(
-    new Request('https://api.example/images?limit=500')
+    new Request('https://api.example/maps?cursor=*&limit=500')
   )
   const next = response.headers.get('Link')!.match(/<([^>]+)>; rel="next"/)![1]
   const revoked = setup('rest', 'collaborator', 'user')
@@ -178,7 +185,7 @@ test('random and complete routes keep their existing behavior', async () => {
     new Request('https://api.example/images/random?limit=2')
   )
   expect(random.status).toBe(200)
-  expect(random.headers.get('X-Pagination-Page')).toBeNull()
+  expect(random.headers.get('Link')).toBeNull()
   expect(vi.mocked(queryImages).mock.calls.at(-1)?.[2]).not.toHaveProperty(
     'pagination'
   )
@@ -186,7 +193,7 @@ test('random and complete routes keep their existing behavior', async () => {
     new Request('https://api.example/images/0000000000000000/maps')
   )
   expect(complete.status).toBe(200)
-  expect(complete.headers.get('X-Pagination-Page')).toBeNull()
+  expect(complete.headers.get('Link')).toBeNull()
   expect(vi.mocked(queryMaps).mock.calls.at(-1)?.[3]?.resultScope).toBe(
     'complete'
   )
@@ -197,9 +204,9 @@ test.each(['0', '-1', '1.5'])(
   async (limit) => {
     const { app } = setup()
     const response = await app.handle(
-      new Request(`https://api.example/images?limit=${limit}`)
+      new Request(`https://api.example/maps?cursor=*&limit=${limit}`)
     )
     expect(response.status).toBe(400)
-    expect(queryImages).not.toHaveBeenCalled()
+    expect(queryMaps).not.toHaveBeenCalled()
   }
 )

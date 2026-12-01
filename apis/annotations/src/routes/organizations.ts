@@ -1,6 +1,6 @@
 import { apiExamples, mapsQuerySchema } from '@allmaps/api-shared/elysia'
 import {
-  createPagination,
+  readBrowsePage,
   paginationQueryProperties,
   paginationDetail,
   ResponseError,
@@ -38,7 +38,15 @@ export function createOrganizationsRoutes(
     .use(createBetterAuthPlugin(betterAuth))
     .get(
       `/organizations/${organizationRoute.path}`,
-      async ({ request, env, db, params, set, getOrganizationLimitRole }) => {
+      async ({
+        request,
+        query,
+        env,
+        db,
+        params,
+        set,
+        getOrganizationLimitRole
+      }) => {
         const { organizationSlug, ext } = organizationRoute.parse(params)
         const organization = await queryOrganizationBySlug(
           db,
@@ -51,18 +59,18 @@ export function createOrganizationsRoutes(
         }
 
         const filters = normalizeMapsQueryParams(request)
-        const userRole = await getOrganizationLimitRole({
-          slug: organizationSlug
-        })
-        const pagination = await createPagination(
+        const { userRole, pagination } = await readBrowsePage(
           request,
           set,
           env.BETTER_AUTH_SECRET,
-          userRole,
-          filters.intersectsWith || filters.containedBy
-            ? 'maps:scale:v1'
-            : 'maps:updated:v1',
-          'public-medium'
+          {
+            cursor: query.cursor,
+            limit: filters.limit,
+            getRole: (current) =>
+              getOrganizationLimitRole({ slug: organizationSlug }, current),
+            order: ext ? undefined : 'maps:updated:v1',
+            publicCache: 'public-medium'
+          }
         )
         const format = ext === 'geojson' ? 'geojson' : 'annotation'
         return queryMaps(
@@ -93,7 +101,7 @@ export function createOrganizationsRoutes(
           ...paginationDetail,
           summary: 'Get annotations for an organization',
           description:
-            'Retrieve an `AnnotationPage` for current georeferenced maps associated with a partner organization’s IIIF image domains. Use the organization slug from the REST API. Append `.geojson` for a GeoJSON `FeatureCollection` of footprints. For example, `GET /organizations/bnf?limit=10`.',
+            'Retrieve an `AnnotationPage` for current georeferenced maps associated with a partner organization’s IIIF image domains. Use the organization slug from the REST API. Append `.geojson` for a GeoJSON `FeatureCollection` of footprints. Cursor browsing supports recent edits in the AnnotationPage format with optional modifiedAfter. For example, `GET /organizations/bnf?limit=10`.',
           tags: ['Organizations']
         }
       }

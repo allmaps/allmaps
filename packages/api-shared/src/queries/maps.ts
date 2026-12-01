@@ -15,8 +15,7 @@ import { fromDbRow } from '../shared/maps.js'
 
 import type { Polygon } from 'geojson'
 
-import { paginationWhere, paginationOrder } from '../shared/pagination.js'
-import type { PaginationColumn } from '../shared/pagination.js'
+import { paginationWhere, cursorTimestamp } from '../shared/pagination.js'
 
 import type { Db } from '@allmaps/db'
 
@@ -63,19 +62,12 @@ export async function queryMaps(
     !params.randomMapId
       ? params.pagination
       : undefined
-  const columns = (maps: typeof schema.maps): PaginationColumn[] => [
-    isGeospatialQuery
-      ? {
-          column: maps.scale,
-          direction: 'desc',
-          type: 'number',
-          nullable: true
-        }
-      : { column: maps.updatedAt, direction: 'desc', type: 'string' },
-    { column: maps.id, direction: 'desc', type: 'string' },
-    { column: maps.imageId, direction: 'desc', type: 'string' },
-    { column: maps.checksum, direction: 'desc', type: 'string' },
-    { column: maps.version, direction: 'desc', type: 'number' }
+  const columns = (maps: typeof schema.maps) => [
+    isGeospatialQuery ? maps.scale : maps.updatedAt,
+    maps.id,
+    maps.imageId,
+    maps.checksum,
+    maps.version
   ]
   let rows = await db.query.maps.findMany({
     columns: {
@@ -91,8 +83,12 @@ export async function queryMaps(
       updatedAt: true
     },
     extras: {
-      cursorUpdatedAt: (maps, { sql }) =>
-        sql<string>`${maps.updatedAt}::text`.as('cursorUpdatedAt'),
+      ...(pagination && !isGeospatialQuery
+        ? {
+            cursorTimestamp: (maps: typeof schema.maps) =>
+              sql<string>`${maps.updatedAt}::text`.as('cursorTimestamp')
+          }
+        : {}),
       geoMask: (maps, { sql }) =>
         responseOptions.format === 'geojson'
           ? sql<Polygon>`ST_AsGeoJSON(${maps.geoMask})::json`.as('geoMask')
@@ -159,12 +155,14 @@ export async function queryMaps(
       archived: { eq: excludeArchived ? false : undefined },
       ...mapFilters(params),
       AND: [
-        {
-          RAW: (maps) =>
-            pagination
-              ? (paginationWhere(pagination, columns(maps)) ?? sql`TRUE`)
-              : sql`TRUE`
-        },
+        ...(pagination?.cursor
+          ? [
+              {
+                RAW: (maps: typeof schema.maps) =>
+                  paginationWhere(pagination, columns(maps), 'desc')!
+              }
+            ]
+          : []),
         {
           id: {
             eq: params.mapId,
@@ -209,7 +207,7 @@ export async function queryMaps(
       }
     },
     orderBy: (maps, { asc, desc }) => {
-      if (pagination) return paginationOrder(pagination, columns(maps))
+      if (pagination) return columns(maps).map((column) => desc(column))
       if (params.randomMapId) {
         return asc(maps.id)
       } else if (isGeospatialQuery) {
@@ -227,7 +225,7 @@ export async function queryMaps(
 
   if (pagination)
     rows = await pagination.finish(rows, (row) => [
-      isGeospatialQuery ? row.scale : row.cursorUpdatedAt,
+      isGeospatialQuery ? row.scale : cursorTimestamp(row),
       row.id,
       row.imageId,
       row.checksum,

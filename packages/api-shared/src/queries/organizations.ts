@@ -5,6 +5,7 @@ import { generateRandomId } from '@allmaps/id/sync'
 import * as authSchema from '@allmaps/db/schema/auth'
 import * as organizationsSchema from '@allmaps/db/schema/organizations'
 import {
+  queryAllOrganizationUsers,
   queryOrganizationUsersByOrganizationIds,
   queryOrganizationMembersById
 } from './auth.js'
@@ -13,8 +14,8 @@ import { ResponseError } from '../shared/errors.js'
 import { clampLimit } from '../shared/limits.js'
 import { normalizeDomain } from '../shared/urls.js'
 
-import { paginationWhere, paginationOrder } from '../shared/pagination.js'
-import type { Pagination, PaginationColumn } from '../shared/pagination.js'
+import { paginationWhere } from '../shared/pagination.js'
+import type { Pagination } from '../shared/pagination.js'
 
 import type { Db, DbOrTx } from '@allmaps/db'
 import type { SQL } from 'drizzle-orm'
@@ -207,23 +208,15 @@ export function fromDbOrganizationWithUsers(
   }
 }
 
-function organizationColumns(
-  organizations: typeof authSchema.organizations
-): PaginationColumn[] {
-  return [
-    { column: organizations.name, direction: 'asc', type: 'string' },
-    { column: organizations.id, direction: 'asc', type: 'string' }
-  ]
-}
-
 function getOrganizationsWhere(options: ListOrganizationsOptions) {
   return {
-    RAW: options.pagination
+    RAW: options.pagination?.cursor
       ? (organizations: typeof authSchema.organizations) =>
           paginationWhere(
             options.pagination!,
-            organizationColumns(organizations)
-          ) ?? sql`TRUE`
+            [organizations.name, organizations.id],
+            'asc'
+          )!
       : undefined,
     id:
       options.organizationIds && options.organizationIds.length > 0
@@ -290,11 +283,8 @@ async function queryOrganizationPage(
     where: getOrganizationsWhere(options),
     orderBy: (organizations, { asc }) =>
       options.pagination
-        ? paginationOrder(
-            options.pagination,
-            organizationColumns(organizations)
-          )
-        : [asc(organizations.name), asc(organizations.id)],
+        ? [asc(organizations.name), asc(organizations.id)]
+        : asc(organizations.name),
     limit:
       options.pagination?.fetchLimit ??
       clampLimit(options.limit, options.userRole)
@@ -318,12 +308,19 @@ export async function listOrganizationsWithUsers(
   restBaseUrl: string,
   options: ListOrganizationsOptions = {}
 ) {
-  const rows = await queryOrganizationPage(db, options)
-  const usersByOrganizationId = await queryOrganizationUsersByOrganizationIds(
-    db,
-    restBaseUrl,
-    rows.map((row) => row.id)
-  )
+  const page = queryOrganizationPage(db, options)
+  const [rows, usersByOrganizationId] = await Promise.all([
+    page,
+    options.pagination
+      ? page.then((rows) =>
+          queryOrganizationUsersByOrganizationIds(
+            db,
+            restBaseUrl,
+            rows.map((row) => row.id)
+          )
+        )
+      : queryAllOrganizationUsers(db, restBaseUrl)
+  ])
   return rows.map((row) =>
     fromDbOrganizationWithUsers(
       restBaseUrl,
@@ -339,13 +336,17 @@ export async function listOrganizationsWithUsersByOrganizationIds(
   organizationIds: string[],
   options: ListOrganizationsOptions = {}
 ) {
-  const rows = await queryOrganizationPage(db, options)
   const organizationIdSet = new Set(organizationIds)
-  const usersByOrganizationId = await queryOrganizationUsersByOrganizationIds(
-    db,
-    restBaseUrl,
-    rows.filter((row) => organizationIdSet.has(row.id)).map((row) => row.id)
-  )
+  const page = queryOrganizationPage(db, options)
+  const memberIds = options.pagination
+    ? (await page)
+        .filter((row) => organizationIdSet.has(row.id))
+        .map((row) => row.id)
+    : organizationIds
+  const [rows, usersByOrganizationId] = await Promise.all([
+    page,
+    queryOrganizationUsersByOrganizationIds(db, restBaseUrl, memberIds)
+  ])
   return rows.map((row) => {
     const organization = fromDbOrganization(restBaseUrl, row)
     return organizationIdSet.has(row.id)

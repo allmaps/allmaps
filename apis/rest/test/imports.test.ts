@@ -200,7 +200,7 @@ describe.each([
 })
 
 test.each([
-  [50, 'private'],
+  [50, 'public'],
   [51, 'private']
 ] as const)(
   'uses the signed-in limit for users without memberships requesting %i organizations',

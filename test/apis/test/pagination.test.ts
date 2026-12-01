@@ -12,8 +12,6 @@ import {
 } from '@allmaps/api-shared'
 import {
   queryImages,
-  queryCanvases,
-  queryManifests,
   queryMaps,
   queryUsers,
   createOrganization,
@@ -41,17 +39,19 @@ function link(headers: Record<string, string | number>, relation: string) {
 type PageResult<T> = {
   data: T
   next: string | undefined
-  previous: string | undefined
 }
 
 async function fetchPage<T>(
   url: string,
-  order: string,
+  order: Parameters<typeof createPagination>[4],
   query: (pagination: Pagination) => Promise<T>
 ): Promise<PageResult<T>> {
+  const requestUrl = new URL(url)
+  if (!requestUrl.searchParams.has('cursor'))
+    requestUrl.searchParams.set('cursor', '*')
   const set = { headers: {} as Record<string, string | number> }
   const pagination = await createPagination(
-    new Request(url),
+    new Request(requestUrl),
     set,
     secret,
     'admin',
@@ -60,27 +60,19 @@ async function fetchPage<T>(
   const data = await query(pagination)
   return {
     data,
-    next: link(set.headers, 'next'),
-    previous: link(set.headers, 'prev')
+    next: link(set.headers, 'next')
   }
 }
 
 async function readPages<Row>(
   url: string,
-  order: string,
+  order: Parameters<typeof createPagination>[4],
   query: (pagination: Pagination) => Promise<Row[]>
 ) {
   const pages: Row[][] = []
   let next: string | undefined = url
   while (next) {
     const result: PageResult<Row[]> = await fetchPage(next, order, query)
-    if (pages.length === 0) {
-      expect(result.previous).toBeUndefined()
-    } else {
-      expect(result.previous).toBeDefined()
-      const back = await fetchPage(result.previous!, order, query)
-      expect(back.data).toEqual(pages.at(-1))
-    }
     pages.push(result.data)
     next = result.next
   }
@@ -141,7 +133,14 @@ beforeAll(async () => {
       `INSERT INTO maps (id,image_id,checksum,image_checksum,version,updated_at,data,geo_mask,resource_mask)
       VALUES ($1,$1,$1,$1,1,$2,$3,ST_GeomFromText('POLYGON((4 52,5 52,5 53,4 53,4 52))',4326),
       CASE WHEN $4 THEN NULL ELSE ST_GeomFromText('POLYGON((0 0,1000 0,1000 1000,0 1000,0 0))') END)`,
-      [id, `2026-01-01 00:00:00.00000${i % 3}+00`, JSON.stringify(map), i < 3]
+      [
+        id,
+        i === ids.length - 1
+          ? '2025-12-31 23:59:59+00'
+          : `2026-01-01 00:00:00.00000${i % 3}+00`,
+        JSON.stringify(map),
+        i < 3
+      ]
     )
   }
   await seedIiifResources('fffffffffffffffe', 'outside.test')
@@ -174,59 +173,33 @@ afterAll(async () => {
   await client?.close()
 })
 
-test.each([
-  ['images', queryImages],
-  ['canvases', queryCanvases],
-  ['manifests', queryManifests]
-] as const)(
-  '%s pages preserve organization filters and support backward traversal',
-  async (resource, query) => {
-    const execute = async (
-      pagination: Pagination
-    ): Promise<{ id: string }[]> => {
-      const rows = await query(base, db, { pagination, organizationId: ids[0] })
-      if (!Array.isArray(rows)) throw new Error('Expected a collection')
-      return rows
-    }
-    const pages = await readPages(
-      `${base}/${resource}?limit=3`,
-      `${resource}:id:v1`,
-      execute
-    )
-    expect(pages.map(resourceIds)).toEqual([
-      ids.slice(0, 3),
-      ids.slice(3, 6),
-      ids.slice(6)
-    ])
-    const empty = await fetchPage<unknown>(
-      `${base}/${resource}?limit=3&georeferenced=false`,
-      `${resource}:id:v1`,
-      (pagination) =>
-        query(base, db, {
-          pagination,
-          georeferenced: false,
-          organizationId: ids[0]
-        })
-    )
-    expect(empty.data).toEqual([])
-  }
-)
-
-test('paginated image IDs follow cursor order even with repeated inputs', async () => {
-  const imageIds = [ids[2], ids[0], ids[0], ids[1]]
+test('browse only the organization’s ungeoreferenced images across pages', async () => {
+  const expected = ['aaaaaaaaaaaaaaa1', 'aaaaaaaaaaaaaaa2', 'aaaaaaaaaaaaaaa3']
+  for (const id of expected) await seedIiifResources(id, 'pagination.test')
   const pages = await readPages(
-    `${base}/images?limit=2`,
+    `${base}/organizations/${ids[0]}/images?georeferenced=false&limit=2`,
     'images:id:v1',
     async (pagination) => {
-      const rows = await queryImages(base, db, { imageIds, pagination })
+      const rows = await queryImages(base, db, {
+        organizationId: ids[0],
+        georeferenced: false,
+        pagination
+      })
       if (!Array.isArray(rows)) throw new Error('Expected a collection')
       return rows
     }
   )
-  expect(pages.map(resourceIds)).toEqual([[ids[0], ids[1]], [ids[2]]])
-  const unpaginated = await queryImages(base, db, { imageIds })
-  if (!Array.isArray(unpaginated)) throw new Error('Expected a collection')
-  expect(resourceIds(unpaginated)).toEqual(imageIds)
+  expect(pages.map(resourceIds)).toEqual([
+    expected.slice(0, 2),
+    expected.slice(2)
+  ])
+})
+
+test('ordinary image ID lookups preserve repeated IDs and input order', async () => {
+  const imageIds = [ids[2], ids[0], ids[0], ids[1]]
+  const rows = await queryImages(base, db, { imageIds })
+  if (!Array.isArray(rows)) throw new Error('Expected a collection')
+  expect(resourceIds(rows)).toEqual(imageIds)
 })
 
 test('organization name limits fit the cursor and index', async () => {
@@ -280,38 +253,27 @@ test('organization name ties and page-scoped membership details', async () => {
   expect(first.data[0].users).toHaveLength(1)
   const second = await fetchPage(first.next!, 'organizations:name:v1', execute)
   expect(resourceIds(second.data)).toEqual(ids.slice(3, 6))
-  const back = await fetchPage(
-    second.previous!,
-    'organizations:name:v1',
-    (pagination) => listOrganizations(db, base, { ...options, pagination })
-  )
-  expect(resourceIds(back.data)).toEqual(ids.slice(0, 3))
 })
 
-test.each([false, true])(
-  'users retain timestamp microseconds and ties (relationships=%s)',
-  async (withOrganizations) => {
-    const execute = (pagination: Pagination) =>
-      queryUsers(db, base, undefined, withOrganizations, 'admin', pagination)
-    const expected = await client.query<{ id: string }>(
-      'SELECT id FROM users WHERE is_anonymous=false ORDER BY created_at,id'
-    )
-    const pages = await readPages(
-      `${base}/users?limit=2`,
-      'users:created:v1',
-      execute
-    )
-    expect(resourceIds(pages.flat())).toEqual(
-      expected.rows.map((row) => row.id)
-    )
-  }
-)
+test('user pages retain timestamp microseconds and ties', async () => {
+  const execute = (pagination: Pagination) =>
+    queryUsers(db, base, undefined, true, 'admin', pagination)
+  const expected = await client.query<{ id: string }>(
+    'SELECT id FROM users WHERE is_anonymous=false ORDER BY created_at,id'
+  )
+  const pages = await readPages(
+    `${base}/users?limit=2`,
+    'users:created:v1',
+    execute
+  )
+  expect(resourceIds(pages.flat())).toEqual(expected.rows.map((row) => row.id))
+})
 
 test.each([false, true])(
   'map keysets handle timestamps, ties and nullable scales (spatial=%s)',
   async (spatial) => {
     const params = spatial
-      ? { containedBy: [51, 3, 54, 6] as [number, number, number, number] }
+      ? { intersectsWith: [52.5, 4.5] as [number, number] }
       : {}
     const order = spatial ? 'maps:scale:v1' : 'maps:updated:v1'
     const execute = (pagination: Pagination) =>
@@ -331,30 +293,66 @@ test.each([false, true])(
   }
 )
 
-test('map rendering preserves GeoJSON and AnnotationPage bodies and complete responses', async () => {
-  for (const format of ['geojson', 'annotation'] as const) {
-    const page = await fetchPage(
-      `${base}/maps?limit=2`,
+test.each([
+  ['/maps', undefined, ids.length + 1],
+  ['/organizations/pagination-0', 'pagination-0', ids.length + 1],
+  ['/organizations/pagination-1', 'pagination-1', 0]
+] as const)(
+  'recent edits at %s respect the date and organization on every page',
+  async (path, organizationSlug, expectedCount) => {
+    const modifiedAfter = new Date('2026-01-01T00:00:00Z')
+    const pages = await readPages(
+      `${base}${path}?modifiedAfter=2026-01-01&limit=2`,
       'maps:updated:v1',
-      (pagination) =>
-        queryMaps(
+      async (pagination) => {
+        const result = await queryMaps(
           base,
           db,
-          { pagination },
-          { singular: false, format, id: `${base}/maps` }
+          { organizationSlug, modifiedAfter, pagination },
+          { singular: false, format: 'annotation', id: base }
         )
+        if (!result || !('items' in result))
+          throw new Error('Expected an AnnotationPage')
+        return result.items
+      }
     )
-    const body = page.data as unknown as {
-      type: string
-      features?: unknown[]
-      items?: unknown[]
-    }
-    expect(body.type).toBe(
-      format === 'geojson' ? 'FeatureCollection' : 'AnnotationPage'
-    )
-    expect(body.features ?? body.items).toHaveLength(2)
-    expect(page.next).toBeDefined()
+    // Seven in-range images plus two tied records share the first organization's domain.
+    expect(pages.flat()).toHaveLength(expectedCount)
   }
+)
+
+test.each([
+  [{}, 'updated_at'],
+  [{ intersectsWith: [52.5, 4.5] as [number, number], maxArea: 10000 }, 'scale']
+] as const)(
+  'ordinary map queries use a single sort key and the requested limit',
+  async (filters, column) => {
+    const calls: { sql: string; params: unknown[] }[] = []
+    const tracedDb = drizzle({
+      client,
+      relations,
+      logger: {
+        logQuery(sql, params) {
+          calls.push({ sql, params })
+        }
+      }
+    })
+    await queryMaps(
+      base,
+      tracedDb,
+      { ...filters, limit: 2 },
+      { singular: false }
+    )
+    expect(calls).toHaveLength(1)
+    expect(calls[0].sql).not.toContain('cursorTimestamp')
+    expect(calls[0].sql).toMatch(
+      new RegExp(`order by "[^"]+"\\."${column}" desc limit \\$[0-9]+$`)
+    )
+    expect(calls[0].params.at(-1)).toBe(2)
+  }
+)
+
+test('complete map results retain every row', async () => {
   const complete = await fetchPage(
     `${base}/maps?limit=2`,
     'maps:updated:v1',

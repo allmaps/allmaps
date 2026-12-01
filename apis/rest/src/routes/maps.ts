@@ -1,9 +1,10 @@
 import {
-  createPagination,
+  readBrowsePage,
   paginationQueryProperties,
   paginationDetail,
   ResponseError,
   normalizeMapsQueryParams,
+  needsElevatedLimitRole,
   setCacheControl
 } from '@allmaps/api-shared'
 import { t } from 'elysia'
@@ -205,17 +206,18 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
     )
     .get(
       '/maps',
-      async ({ request, env, db, set, getLimitRole }) => {
+      async ({ request, query, env, db, set, getLimitRole }) => {
         const queryParams = normalizeMapsQueryParams(request)
-        const userRole = await getLimitRole()
-        const pagination = await createPagination(
+        const { userRole, pagination } = await readBrowsePage(
           request,
           set,
           env.BETTER_AUTH_SECRET,
-          userRole,
-          queryParams.intersectsWith || queryParams.containedBy
-            ? 'maps:scale:v1'
-            : 'maps:updated:v1'
+          {
+            cursor: query.cursor,
+            limit: queryParams.limit,
+            getRole: getLimitRole,
+            order: 'maps:updated:v1'
+          }
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
@@ -242,7 +244,7 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
             mapFiltersDescription +
             ' ' +
             mapSortDescription +
-            ' For example, `GET /maps?intersects=52.01,4.36&limit=10`.',
+            ' Cursor browsing supports recent edits with an optional modifiedAfter filter. For example, `GET /maps?intersects=52.01,4.36&limit=10`.',
           tags: ['Maps']
         }
       }
@@ -251,20 +253,17 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
       '/maps.geojson',
       async ({ request, env, db, set, getLimitRole }) => {
         const queryParams = normalizeMapsQueryParams(request)
-        const userRole = await getLimitRole()
-        const pagination = await createPagination(
-          request,
+        const userRole = needsElevatedLimitRole(queryParams.limit)
+          ? await getLimitRole()
+          : 'public'
+        setCacheControl(
           set,
-          env.BETTER_AUTH_SECRET,
-          userRole,
-          queryParams.intersectsWith || queryParams.containedBy
-            ? 'maps:scale:v1'
-            : 'maps:updated:v1'
+          userRole === 'public' ? 'public-short' : 'private-no-store'
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
           db,
-          { ...queryParams, userRole, pagination },
+          { ...queryParams, userRole },
           {
             format: 'geojson',
             expectRows: false,
@@ -274,12 +273,8 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
         )
       },
       {
-        query: t.Object({
-          ...restMapsQuerySchema.properties,
-          ...paginationQueryProperties
-        }),
+        query: restMapsQuerySchema,
         detail: {
-          ...paginationDetail,
           summary: 'Get maps as GeoJSON',
           description:
             'Search current georeferenced maps and return a GeoJSON `FeatureCollection` with one geographic footprint per result. Each feature includes the map record in `properties`. For example, `GET /maps.geojson?containedBy=51.98,4.30,52.05,4.42&limit=10`.',

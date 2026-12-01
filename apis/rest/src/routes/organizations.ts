@@ -1,5 +1,7 @@
 import {
   createPagination,
+  readBrowsePage,
+  needsElevatedLimitRole,
   paginationQueryProperties,
   paginationDetail,
   ORGANIZATION_PLANS,
@@ -174,12 +176,14 @@ async function createIiifFromBody<T>(
 }
 
 async function listOrganizationsForRequest({
+  cursor,
   session,
   db,
   env,
   request,
   set
 }: {
+  cursor?: string
   session: BetterAuthContext['auth']['$Infer']['Session'] | null
   db: Db
   env: RestEnv
@@ -188,16 +192,20 @@ async function listOrganizationsForRequest({
 }) {
   const queryParams = normalizeOrganizationsQueryParams(request)
   const userRole = getUserLimitRole(session?.user)
-  const pagination = await createPagination(
-    request,
-    set,
-    env.BETTER_AUTH_SECRET,
-    userRole,
-    'organizations:name:v1',
-    'public-medium'
-  )
+  const pagination =
+    cursor === undefined
+      ? undefined
+      : await createPagination(
+          request,
+          set,
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          'organizations:name:v1',
+          'public-medium'
+        )
 
   if (session && isOrganizationManager(session.user.role)) {
+    setCacheControl(set, 'private-no-store')
     return listOrganizationsWithUsers(db, env.PUBLIC_REST_BASE_URL, {
       ...queryParams,
       pagination,
@@ -212,6 +220,7 @@ async function listOrganizationsForRequest({
     )
 
     if (organizationIds.length > 0) {
+      setCacheControl(set, 'private-no-store')
       return listOrganizationsWithUsersByOrganizationIds(
         db,
         env.PUBLIC_REST_BASE_URL,
@@ -221,6 +230,11 @@ async function listOrganizationsForRequest({
     }
   }
 
+  if (!pagination) {
+    const elevated =
+      userRole !== 'public' && needsElevatedLimitRole(queryParams.limit)
+    setCacheControl(set, elevated ? 'private-no-store' : 'public-medium')
+  }
   return listOrganizations(db, env.PUBLIC_REST_BASE_URL, {
     ...queryParams,
     userRole,
@@ -255,8 +269,9 @@ export function createOrganizationsRoutes(
     .use(createBetterAuthPlugin(betterAuth))
     .get(
       '/organizations',
-      async ({ db, env, request, set, getCurrentSession }) =>
+      async ({ db, env, request, query, set, getCurrentSession }) =>
         listOrganizationsForRequest({
+          cursor: query.cursor,
           session: await getCurrentSession(),
           db,
           env,
@@ -290,12 +305,8 @@ export function createOrganizationsRoutes(
           })
         ),
       {
-        query: t.Object({
-          ...organizationsQuerySchema.properties,
-          ...paginationQueryProperties
-        }),
+        query: organizationsQuerySchema,
         detail: {
-          ...paginationDetail,
           summary: 'List organizations as GeoJSON',
           description:
             'Return the same organization search as GeoJSON. Each organization is a feature with its configured location as a `Point`, or `null` when no location is set. For example, `GET /organizations.geojson?plan=supporter&limit=10`.',
@@ -386,25 +397,17 @@ export function createOrganizationsRoutes(
     )
     .get(
       '/organizations/:organizationId/manifests',
-      async ({
-        request,
-        env,
-        db,
-        params,
-        query,
-        set,
-        getOrganizationLimitRole
-      }) => {
-        const userRole = await getOrganizationLimitRole({
-          id: params.organizationId
-        })
-        const pagination = await createPagination(
-          request,
+      async ({ env, db, params, query, set, getOrganizationLimitRole }) => {
+        const userRole = needsElevatedLimitRole(query.limit)
+          ? await getOrganizationLimitRole({
+              id: params.organizationId
+            })
+          : 'public'
+        setCacheControl(
           set,
-          env.BETTER_AUTH_SECRET,
-          userRole,
-          'manifests:id:v1'
+          userRole === 'public' ? 'public-short' : 'private-no-store'
         )
+
         return queryManifests(
           env.PUBLIC_REST_BASE_URL,
           db,
@@ -412,20 +415,15 @@ export function createOrganizationsRoutes(
             organizationId: params.organizationId,
             georeferenced: query.georeferenced,
             limit: query.limit,
-            userRole,
-            pagination
+            userRole
           },
           { expectRows: false, singular: false }
         )
       },
       {
         params: organizationParams,
-        query: t.Object({
-          ...querySchema.properties,
-          ...paginationQueryProperties
-        }),
+        query: querySchema,
         detail: {
-          ...paginationDetail,
           summary: 'Get IIIF Manifests for a single organization',
           description:
             'List indexed manifests associated with the organization’s configured domains. Use `georeferenced=true` to select manifests with a current map record somewhere in the manifest. For example, `GET /organizations/669272abb8d042cf/manifests?georeferenced=true&limit=10`.',
@@ -495,25 +493,17 @@ export function createOrganizationsRoutes(
     )
     .get(
       '/organizations/:organizationId/canvases',
-      async ({
-        request,
-        env,
-        db,
-        params,
-        query,
-        set,
-        getOrganizationLimitRole
-      }) => {
-        const userRole = await getOrganizationLimitRole({
-          id: params.organizationId
-        })
-        const pagination = await createPagination(
-          request,
+      async ({ env, db, params, query, set, getOrganizationLimitRole }) => {
+        const userRole = needsElevatedLimitRole(query.limit)
+          ? await getOrganizationLimitRole({
+              id: params.organizationId
+            })
+          : 'public'
+        setCacheControl(
           set,
-          env.BETTER_AUTH_SECRET,
-          userRole,
-          'canvases:id:v1'
+          userRole === 'public' ? 'public-short' : 'private-no-store'
         )
+
         return queryCanvases(
           env.PUBLIC_REST_BASE_URL,
           db,
@@ -521,20 +511,15 @@ export function createOrganizationsRoutes(
             organizationId: params.organizationId,
             georeferenced: query.georeferenced,
             limit: query.limit,
-            userRole,
-            pagination
+            userRole
           },
           { expectRows: false, singular: false }
         )
       },
       {
         params: organizationParams,
-        query: t.Object({
-          ...querySchema.properties,
-          ...paginationQueryProperties
-        }),
+        query: querySchema,
         detail: {
-          ...paginationDetail,
           summary: 'Get IIIF Canvases for a single organization',
           description:
             'List indexed canvases with at least one image associated with the organization. Use `georeferenced=true` to select canvases with a current map record on a linked image. For example, `GET /organizations/669272abb8d042cf/canvases?georeferenced=true&limit=10`.',
@@ -553,15 +538,17 @@ export function createOrganizationsRoutes(
         set,
         getOrganizationLimitRole
       }) => {
-        const userRole = await getOrganizationLimitRole({
-          id: params.organizationId
-        })
-        const pagination = await createPagination(
+        const { userRole, pagination } = await readBrowsePage(
           request,
           set,
           env.BETTER_AUTH_SECRET,
-          userRole,
-          'images:id:v1'
+          {
+            cursor: query.cursor,
+            limit: query.limit,
+            getRole: (current) =>
+              getOrganizationLimitRole({ id: params.organizationId }, current),
+            order: query.georeferenced === false ? 'images:id:v1' : undefined
+          }
         )
         return queryImages(
           env.PUBLIC_REST_BASE_URL,
@@ -586,7 +573,7 @@ export function createOrganizationsRoutes(
           ...paginationDetail,
           summary: 'Get IIIF Images for a single organization',
           description:
-            'List indexed images associated with the organization’s configured domains. Use `georeferenced=false` to find images without a current map record. For example, `GET /organizations/669272abb8d042cf/images?georeferenced=false&limit=10`.',
+            'List indexed images associated with the organization’s configured domains. Use `georeferenced=false` to find images without a current map record. Cursor browsing requires this filter. For example, `GET /organizations/669272abb8d042cf/images?georeferenced=false&limit=10`.',
           tags: ['Organizations']
         }
       }

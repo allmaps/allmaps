@@ -1,36 +1,25 @@
 import { t } from 'elysia'
-import { and, or, sql } from 'drizzle-orm'
+import { z } from 'zod'
+import { sql } from 'drizzle-orm'
 
 import { setCacheControl } from '../elysia/cache.js'
 import { ResponseError } from './errors.js'
-import { clampLimit } from './limits.js'
+import { clampLimit, needsElevatedLimitRole } from './limits.js'
 import { MAX_PAGES } from './tiers.js'
 
 import type { SQL, SQLWrapper } from 'drizzle-orm'
 import type { UserRole } from './tiers.js'
 
-type CursorValue = string | number | null
-
-type Cursor = {
-  version: 1
-  scope: string
-  order: string
-  limit: number
-  page: number
-  direction: 'next' | 'prev'
-  boundary: CursorValue[]
-  expires: number
-}
-
-export type PaginationColumn = {
-  column: SQLWrapper
-  direction: 'asc' | 'desc'
-  type: 'string' | 'number'
-  nullable?: boolean
-}
+const cursorSchema = z.object({
+  limit: z.number().int().positive(),
+  page: z.number().int().min(2),
+  boundary: z.array(z.union([z.string(), z.number(), z.null()])).min(1),
+  expires: z.number()
+})
+type Cursor = z.infer<typeof cursorSchema>
+type CursorValue = Cursor['boundary'][number]
 
 export type Pagination = {
-  limit: number
   fetchLimit: number
   cursor?: Cursor
   finish: <Row>(rows: Row[], key: (row: Row) => CursorValue[]) => Promise<Row[]>
@@ -39,36 +28,24 @@ export type Pagination = {
 export const paginationQueryProperties = {
   cursor: t.Optional(
     t.String({
-      minLength: 1,
-      maxLength: 8192,
       description:
-        'Cursor pagination: follow the next/prev URLs in the Link response header. ' +
-        'The response body is unchanged. Limits and page caps depend on the current caller. ' +
-        'Cursors expire after 24 hours and cannot be reused with different filters or page sizes. ' +
-        'Results reflect current data, not a fixed snapshot. Exact totals are not provided.'
+        'Set cursor=* to start browsing. Follow rel="next" in the Link response header. Each page reflects current data. Cursors expire after 24 hours.'
     })
   )
 }
 
-export const paginationHeaders = [
-  'Link',
-  'X-Pagination-Limit',
-  'X-Pagination-Returned-Count',
-  'X-Pagination-Page',
-  'X-Pagination-Max-Pages',
-  'X-Pagination-Limited'
-]
+export const paginationHeaders = ['Link']
 
 export const paginationDetail = {
   responses: {
     200: {
       description: 'One page of results',
-      headers: Object.fromEntries(
-        paginationHeaders.map((name) => [
-          name,
-          { schema: { type: 'string' as const } }
-        ])
-      )
+      headers: {
+        Link: {
+          description: 'Next page, when available for this traversal.',
+          schema: { type: 'string' as const }
+        }
+      }
     }
   }
 }
@@ -95,12 +72,75 @@ function invalidCursor(): never {
   throw new ResponseError('Invalid or expired pagination cursor', 400)
 }
 
+const browseFilters = {
+  'users:created:v1': [],
+  'organizations:name:v1': [
+    'id',
+    'slug',
+    'plan',
+    'displaycollections',
+    'domain'
+  ],
+  'images:id:v1': ['georeferenced'],
+  'maps:updated:v1': ['modifiedafter'],
+  'maps:scale:v1': ['intersects', 'maxarea']
+} satisfies Record<string, string[]>
+
+type BrowseOrder = keyof typeof browseFilters
+type ResponseSettings = { headers: Record<string, string | number> }
+
+export async function readBrowsePage(
+  request: Request,
+  set: ResponseSettings,
+  secret: string,
+  options: {
+    cursor?: string
+    limit?: number
+    getRole: (current: boolean) => Promise<UserRole>
+    order?: BrowseOrder
+    publicCache?: 'public-short' | 'public-medium'
+  }
+) {
+  const {
+    cursor,
+    limit,
+    getRole,
+    order,
+    publicCache = 'public-short'
+  } = options
+  if (cursor === undefined) {
+    const userRole = needsElevatedLimitRole(limit)
+      ? await getRole(false)
+      : 'public'
+    setCacheControl(
+      set,
+      userRole === 'public' ? publicCache : 'private-no-store'
+    )
+    return { userRole }
+  }
+  if (!order)
+    throw new ResponseError(
+      'Cursor pagination is unavailable for this query',
+      400
+    )
+  const userRole = await getRole(true)
+  const pagination = await createPagination(
+    request,
+    set,
+    secret,
+    userRole,
+    order,
+    publicCache
+  )
+  return { userRole, pagination }
+}
+
 export async function createPagination(
   request: Request,
-  set: { headers: Record<string, string | number> },
+  set: ResponseSettings,
   secret: string,
   userRole: UserRole,
-  order: string,
+  order: BrowseOrder,
   publicCache: 'public-short' | 'public-medium' = 'public-short'
 ): Promise<Pagination> {
   if (!secret) throw new ResponseError('Pagination is not configured', 503)
@@ -108,8 +148,8 @@ export async function createPagination(
   const parameters = [...url.searchParams]
   const limits = parameters.filter(([name]) => name.toLowerCase() === 'limit')
   const cursors = parameters.filter(([name]) => name.toLowerCase() === 'cursor')
-  if (cursors.length > 1) {
-    throw new ResponseError('Duplicate pagination cursor', 400)
+  if (cursors.length !== 1) {
+    throw new ResponseError('Supply exactly one cursor', 400)
   }
   // The existing collection query parser uses the last occurrence of limit.
   const lastLimit = limits.at(-1)
@@ -124,17 +164,16 @@ export async function createPagination(
   const filters = parameters.filter(
     ([name]) => !['limit', 'cursor'].includes(name.toLowerCase())
   )
+  const allowed: readonly string[] = browseFilters[order]
+  if (filters.some(([name]) => !allowed.includes(name.toLowerCase()))) {
+    throw new ResponseError(
+      'Cursor pagination is unavailable for these filters',
+      400
+    )
+  }
   // Keep repeated parameters in request order: parsers may use the last value.
   // Case-insensitive grouping also preserves the order of aliases used by map queries.
   filters.sort(([a], [b]) => a.toLowerCase().localeCompare(b.toLowerCase()))
-  const scope = encode(
-    new Uint8Array(
-      await crypto.subtle.digest(
-        'SHA-256',
-        encoder.encode(JSON.stringify([url.origin, url.pathname, filters]))
-      )
-    )
-  )
   // Domain separation keeps cursor signatures independent of authentication tokens.
   const key = await crypto.subtle.importKey(
     'raw',
@@ -144,9 +183,18 @@ export async function createPagination(
     ['sign', 'verify']
   )
   const signedBytes = (payload: string) =>
-    encoder.encode(`allmaps-pagination-v1:${payload}`)
+    encoder.encode(
+      JSON.stringify([
+        'allmaps-pagination-v2',
+        url.origin,
+        url.pathname,
+        order,
+        filters,
+        payload
+      ])
+    )
   let cursor: Cursor | undefined
-  if (cursors.length) {
+  if (cursors[0][1] !== '*') {
     try {
       const token = cursors[0][1]
       if (token.length > 8192) invalidCursor()
@@ -161,29 +209,8 @@ export async function createPagination(
         ))
       )
         invalidCursor()
-      const parsed = JSON.parse(decoder.decode(decode(parts[0]))) as Cursor
-      if (
-        parsed.version !== 1 ||
-        parsed.scope !== scope ||
-        parsed.order !== order ||
-        !Number.isSafeInteger(parsed.limit) ||
-        parsed.limit < 1 ||
-        !Number.isSafeInteger(parsed.page) ||
-        parsed.page < 1 ||
-        !['next', 'prev'].includes(parsed.direction) ||
-        !Number.isFinite(parsed.expires) ||
-        parsed.expires <= Date.now() ||
-        !Array.isArray(parsed.boundary) ||
-        parsed.boundary.length === 0 ||
-        !parsed.boundary.every(
-          (value) =>
-            value === null ||
-            typeof value === 'string' ||
-            (typeof value === 'number' && Number.isFinite(value))
-        )
-      )
-        invalidCursor()
-      cursor = parsed
+      cursor = cursorSchema.parse(JSON.parse(decoder.decode(decode(parts[0]))))
+      if (cursor.expires <= Date.now()) invalidCursor()
     } catch {
       invalidCursor()
     }
@@ -205,24 +232,16 @@ export async function createPagination(
     )
   }
   const expires = cursor?.expires ?? Date.now() + 24 * 60 * 60 * 1000
-  const firstPageUrl = new URL(url)
+  const pageUrl = new URL(url)
   for (const [name] of [...limits, ...cursors])
-    firstPageUrl.searchParams.delete(name)
-  firstPageUrl.searchParams.set('limit', String(limit))
-  const link = async (
-    direction: 'next' | 'prev',
-    boundary: CursorValue[],
-    targetPage: number
-  ) => {
+    pageUrl.searchParams.delete(name)
+  pageUrl.searchParams.set('limit', String(limit))
+  const nextLink = async (boundary: CursorValue[]) => {
     const payload = encode(
       encoder.encode(
         JSON.stringify({
-          version: 1,
-          scope,
-          order,
           limit,
-          page: targetPage,
-          direction,
+          page: page + 1,
           boundary,
           expires
         } satisfies Cursor)
@@ -233,9 +252,9 @@ export async function createPagination(
         await crypto.subtle.sign('HMAC', key, signedBytes(payload))
       )
     )
-    const target = new URL(firstPageUrl)
+    const target = new URL(pageUrl)
     target.searchParams.set('cursor', `${payload}.${signature}`)
-    return `<${target.href}>; rel="${direction}"`
+    return `<${target.href}>; rel="next"`
   }
   setCacheControl(
     set,
@@ -247,107 +266,49 @@ export async function createPagination(
       : 'private-no-store'
   )
   return {
-    limit,
-    fetchLimit: limit + 1,
+    fetchLimit: page < maxPages ? limit + 1 : limit,
     cursor,
     async finish(rows, getKey) {
-      const more = rows.length > limit
-      const result = rows.slice(0, limit)
-      const backward = cursor?.direction === 'prev'
-      if (backward) result.reverse()
-      const hasPrevious = page > 1 && (backward ? more : Boolean(cursor))
-      const hasNext = backward ? Boolean(cursor) : more
-      const links: string[] = []
-      if (result.length) {
-        if (hasPrevious)
-          links.push(await link('prev', getKey(result[0]), page - 1))
-        if (hasNext && page < maxPages)
-          links.push(
-            await link('next', getKey(result[result.length - 1]), page + 1)
-          )
-      }
-      // An empty page can occur after concurrent deletions. Restart from page one.
-      if (!result.length && cursor) {
-        links.push(`<${firstPageUrl.href}>; rel="first"`)
-      }
-      if (links.length) set.headers.Link = links.join(', ')
-      set.headers['X-Pagination-Limit'] = limit
-      set.headers['X-Pagination-Returned-Count'] = result.length
-      set.headers['X-Pagination-Page'] = page
-      set.headers['X-Pagination-Max-Pages'] = maxPages
-      set.headers['X-Pagination-Limited'] = String(hasNext && page >= maxPages)
-      return result
+      if (rows.length <= limit) return rows
+      if (page < maxPages)
+        set.headers.Link = await nextLink(getKey(rows[limit - 1]))
+      return rows.slice(0, limit)
     }
   }
 }
 
-// PostgreSQL defaults: ASC NULLS LAST, DESC NULLS FIRST. Reverse both for prev.
-export function paginationOrder(
-  pagination: Pagination,
-  columns: PaginationColumn[]
-): SQL[] {
-  const backward = pagination.cursor?.direction === 'prev'
-  return columns.map(({ column, direction }) => {
-    const descending = (direction === 'desc') !== backward
-    return descending
-      ? sql`${column} DESC NULLS FIRST`
-      : sql`${column} ASC NULLS LAST`
-  })
+// Drizzle's inferred row type omits extras selected conditionally.
+export function cursorTimestamp(row: object): string {
+  if ('cursorTimestamp' in row && typeof row.cursorTimestamp === 'string')
+    return row.cursorTimestamp
+  throw new Error('Missing timestamp for pagination cursor')
 }
 
+// Each supported order uses one direction for the entire key. PostgreSQL row
+// comparisons retain timestamp precision and can seek on the compound index.
 export function paginationWhere(
   pagination: Pagination,
-  columns: PaginationColumn[]
+  columns: SQLWrapper[],
+  direction: 'asc' | 'desc'
 ): SQL | undefined {
-  const cursor = pagination.cursor
-  if (!cursor) return
-  if (cursor.boundary.length !== columns.length) invalidCursor()
-  for (const [index, { type, nullable }] of columns.entries()) {
-    const value = cursor.boundary[index]
-    if (value === null ? !nullable : typeof value !== type) invalidCursor()
-  }
-  // A row comparison provides a single index seek for uniform, non-null keys.
-  if (
-    columns.every(
-      ({ direction, nullable }) =>
-        direction === columns[0].direction && !nullable
-    )
-  ) {
-    const descending =
-      (columns[0].direction === 'desc') !== (cursor.direction === 'prev')
-    const fields = sql.join(
-      columns.map(({ column }) => sql`${column}`),
+  const boundary = pagination.cursor?.boundary
+  if (!boundary) return
+  if (boundary.length !== columns.length) invalidCursor()
+
+  function seek(fields: SQLWrapper[], values: CursorValue[]) {
+    const tuple = sql.join(fields, sql`, `)
+    const key = sql.join(
+      values.map((value) => sql`${value}`),
       sql`, `
     )
-    const values = sql.join(
-      cursor.boundary.map((value) => sql`${value}`),
-      sql`, `
-    )
-    return descending
-      ? sql`(${fields}) < (${values})`
-      : sql`(${fields}) > (${values})`
+    return direction === 'desc'
+      ? sql`(${tuple}) < (${key})`
+      : sql`(${tuple}) > (${key})`
   }
-  const prefix: SQL[] = []
-  const choices: SQL[] = []
-  for (const [index, { column, direction, nullable }] of columns.entries()) {
-    const value = cursor.boundary[index]
-    const descending = (direction === 'desc') !== (cursor.direction === 'prev')
-    // Raw SQL parameters preserve timestamp microseconds instead of mapping via Date.
-    const after =
-      value === null
-        ? descending
-          ? sql`${column} IS NOT NULL`
-          : sql`FALSE`
-        : descending
-          ? sql`${column} < ${value}`
-          : or(
-              sql`${column} > ${value}`,
-              nullable ? sql`${column} IS NULL` : undefined
-            )!
-    choices.push(and(...prefix, after)!)
-    prefix.push(
-      value === null ? sql`${column} IS NULL` : sql`${column} = ${value}`
-    )
+  // Here sorts by scale DESC NULLS FIRST. After a null scale, finish the
+  // tied null rows in map-key order before continuing into non-null scales.
+  if (boundary[0] === null) {
+    return sql`(${columns[0]} IS NOT NULL OR (${columns[0]} IS NULL AND ${seek(columns.slice(1), boundary.slice(1))}))`
   }
-  return or(...choices)
+  return seek(columns, boundary)
 }

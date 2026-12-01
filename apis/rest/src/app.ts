@@ -1,4 +1,8 @@
-import { paginationHeaders, setCacheControl } from '@allmaps/api-shared'
+import {
+  ResponseError,
+  paginationHeaders,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { cors } from '@elysiajs/cors'
 import { openapi } from '@elysiajs/openapi'
 
@@ -61,6 +65,13 @@ const openApiTags = [
   { name: 'Authentication' }
 ]
 
+const browseRoutes = new Set([
+  '/users',
+  '/organizations',
+  '/organizations/:organizationId/images',
+  '/maps'
+])
+
 export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
   const apiDocsUrl = new URL('/apis', env.PUBLIC_DOCS_BASE_URL).href
   const termsUrl = new URL(
@@ -112,6 +123,18 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
         exposeHeaders: paginationHeaders
       })
     )
+    .onTransform(({ query, request, route }) => {
+      if (
+        request.method === 'GET' &&
+        query.cursor !== undefined &&
+        !browseRoutes.has(route)
+      ) {
+        throw new ResponseError(
+          'Cursor pagination is unavailable for this endpoint',
+          400
+        )
+      }
+    })
     .use(createCachePolicy())
     .onAfterHandle(documentMapQueryParameters)
     .use(

@@ -1,6 +1,7 @@
+import { readAnnotationQuery } from '../query.js'
 import { apiExamples, mapsQuerySchema } from '@allmaps/api-shared/elysia'
 import {
-  createPagination,
+  readBrowsePage,
   paginationQueryProperties,
   paginationDetail,
   normalizeMapsQueryParams,
@@ -37,17 +38,22 @@ export function createMapsRoutes(
     .use(createBetterAuthPlugin(betterAuth))
     .get(
       '/maps',
-      async ({ request, env, db, set, getLimitRole }) => {
+      async ({ request, query, env, db, set, getLimitRole }) => {
         const queryParams = normalizeMapsQueryParams(request)
-        const userRole = await getLimitRole()
-        const pagination = await createPagination(
+        const { userRole, pagination } = await readBrowsePage(
           request,
           set,
           env.BETTER_AUTH_SECRET,
-          userRole,
-          queryParams.intersectsWith || queryParams.containedBy
-            ? 'maps:scale:v1'
-            : 'maps:updated:v1'
+          {
+            cursor: query.cursor,
+            limit: queryParams.limit,
+            getRole: getLimitRole,
+            order: queryParams.intersectsWith
+              ? queryParams.intersectsWith.length === 2
+                ? 'maps:scale:v1'
+                : undefined
+              : 'maps:updated:v1'
+          }
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
@@ -71,7 +77,7 @@ export function createMapsRoutes(
           ...paginationDetail,
           summary: 'Get Georeference Annotations',
           description:
-            'Search current georeferenced maps and return an `AnnotationPage`. Filter by location, source domain, scale, area, or modification date. Each annotation identifies the IIIF resource and includes ground control points and a mask where available. For example, `GET /maps?intersects=52.01,4.36&limit=10`.',
+            'Search current georeferenced maps and return an `AnnotationPage`. Filter by location, source domain, scale, area, or modification date. Each annotation identifies the IIIF resource and includes ground control points and a mask where available. Cursor browsing supports recent edits with optional modifiedAfter, or a point intersection with optional maxArea. For example, `GET /maps?intersects=52.01,4.36&limit=10`.',
           tags: ['Maps']
         }
       }
@@ -79,21 +85,18 @@ export function createMapsRoutes(
     .get(
       '/maps.geojson',
       async ({ request, env, db, set, getLimitRole }) => {
-        const queryParams = normalizeMapsQueryParams(request)
-        const userRole = await getLimitRole()
-        const pagination = await createPagination(
+        const { filters, userRole } = await readAnnotationQuery(
           request,
+          getLimitRole
+        )
+        setCacheControl(
           set,
-          env.BETTER_AUTH_SECRET,
-          userRole,
-          queryParams.intersectsWith || queryParams.containedBy
-            ? 'maps:scale:v1'
-            : 'maps:updated:v1'
+          userRole === 'public' ? 'public-short' : 'private-no-store'
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
           db,
-          { ...queryParams, userRole, pagination },
+          { ...filters, userRole },
           {
             id: request.url,
             format: 'geojson',
@@ -104,12 +107,8 @@ export function createMapsRoutes(
         )
       },
       {
-        query: t.Object({
-          ...mapsQuerySchema.properties,
-          ...paginationQueryProperties
-        }),
+        query: mapsQuerySchema,
         detail: {
-          ...paginationDetail,
           summary: 'Get map footprints as GeoJSON',
           description:
             'Return a GeoJSON `FeatureCollection` with one geographic footprint per matching map. Each feature includes the map record in `properties`. For example, `GET /maps.geojson?containedBy=51.98,4.30,52.05,4.42&limit=10`.',
