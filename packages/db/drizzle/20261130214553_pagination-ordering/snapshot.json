@@ -3614,6 +3614,13 @@
       "entityType": "uniques"
     },
     {
+      "value": "char_length(\"name\") <= 255",
+      "name": "organizations_name_length",
+      "entityType": "checks",
+      "schema": "public",
+      "table": "organizations"
+    },
+    {
       "value": "\"slug\" ~ '^[a-z](?:[a-z0-9-]*[a-z0-9])?$'",
       "name": "organizations_slug_format",
       "entityType": "checks",

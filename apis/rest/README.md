@@ -211,7 +211,16 @@ during traversal can move an item between pages.
 
 The `20261130214553_pagination-ordering` migration adds the indexes for the
 organization and user directories and extends the latest georeferenced maps
-index with the map key.
+index with the map key. Organization names support up to 255 Unicode characters
+so the full name fits in the index and in pagination links. The migration checks
+existing names before building the indexes. To identify names that need to be
+shortened before rollout, run:
+
+```sql
+SELECT id, slug, char_length(name) AS name_length
+FROM organizations
+WHERE char_length(name) > 255;
+```
 
 ## Organization permissions and IIIF imports
 

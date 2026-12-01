@@ -9,6 +9,7 @@ import {
   queryOrganizationMembersById
 } from './auth.js'
 
+import { ResponseError } from '../shared/errors.js'
 import { clampLimit } from '../shared/limits.js'
 import { normalizeDomain } from '../shared/urls.js'
 
@@ -419,6 +420,16 @@ export async function queryOrganizationBySlug(
   return fromDbOrganization(restBaseUrl, organization)
 }
 
+function validateOrganizationName(name: string) {
+  // PostgreSQL char_length counts Unicode code points.
+  if ([...name].length > authSchema.MAX_ORGANIZATION_NAME_LENGTH) {
+    throw new ResponseError(
+      `Organization names must be at most ${authSchema.MAX_ORGANIZATION_NAME_LENGTH} characters`,
+      400
+    )
+  }
+}
+
 export async function createOrganization(
   db: Db,
   restBaseUrl: string,
@@ -433,6 +444,7 @@ export async function createOrganization(
     domains?: string[]
   }
 ) {
+  validateOrganizationName(data.name)
   const existing = await db
     .select({ id: authSchema.organizations.id })
     .from(authSchema.organizations)
@@ -479,6 +491,7 @@ export async function updateOrganization(
   }>,
   domains?: string[]
 ) {
+  if (patch.name !== undefined) validateOrganizationName(patch.name)
   return await db.transaction(async (tx) => {
     const [existing] = await tx
       .select()

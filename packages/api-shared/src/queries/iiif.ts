@@ -486,13 +486,13 @@ export async function queryImages(
     throw new ResponseError(message, 404)
   }
 
-  const rowsById = new Map(rows.map((row) => [row.id, row]))
-  const orderedRows = params.imageIds
-    ? params.imageIds
-        .map((imageId) => rowsById.get(imageId))
-        .filter((row): row is DbImage => row !== undefined)
-    : rows
-  const apiImages = orderedRows.map((image) => fromDbImage(restBaseUrl, image))
+  if (!pagination && params.imageIds) {
+    const rowsById = new Map(rows.map((row) => [row.id, row]))
+    rows = params.imageIds
+      .map((imageId) => rowsById.get(imageId))
+      .filter((row): row is NonNullable<typeof row> => row !== undefined)
+  }
+  const apiImages = rows.map((image) => fromDbImage(restBaseUrl, image))
   return responseOptions.singular ? apiImages[0] : apiImages
 }
 

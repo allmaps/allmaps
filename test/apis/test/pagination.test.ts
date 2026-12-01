@@ -16,6 +16,8 @@ import {
   queryManifests,
   queryMaps,
   queryUsers,
+  createOrganization,
+  updateOrganization,
   listOrganizations,
   listOrganizationsWithUsers
 } from '@allmaps/api-shared/db'
@@ -72,8 +74,11 @@ async function readPages<Row>(
   let next: string | undefined = url
   while (next) {
     const result: PageResult<Row[]> = await fetchPage(next, order, query)
-    if (result.previous) {
-      const back = await fetchPage(result.previous, order, query)
+    if (pages.length === 0) {
+      expect(result.previous).toBeUndefined()
+    } else {
+      expect(result.previous).toBeDefined()
+      const back = await fetchPage(result.previous!, order, query)
       expect(back.data).toEqual(pages.at(-1))
     }
     pages.push(result.data)
@@ -86,33 +91,38 @@ function resourceIds(rows: { id: string }[]) {
   return rows.map((row) => row.id.split('/').at(-1))
 }
 
+async function seedIiifResources(id: string, domain: string) {
+  const uri = `https://${domain}/images/${id}`
+  await client.query(
+    'INSERT INTO iiif.images (id, uri, width, height) VALUES ($1,$2,1000,1000)',
+    [id, uri]
+  )
+  await client.query(
+    'INSERT INTO iiif.canvases (id, uri, width, height) VALUES ($1,$2,1000,1000)',
+    [id, `https://${domain}/canvases/${id}`]
+  )
+  await client.query('INSERT INTO iiif.manifests (id, uri) VALUES ($1,$2)', [
+    id,
+    `https://${domain}/manifests/${id}`
+  ])
+  await client.query(
+    'INSERT INTO iiif.canvases_images (canvas_id,image_id) VALUES ($1,$1)',
+    [id]
+  )
+  await client.query(
+    'INSERT INTO iiif.manifests_canvases (manifest_id,canvas_id) VALUES ($1,$1)',
+    [id]
+  )
+  return uri
+}
+
 beforeAll(async () => {
   client = await PGlite.create({ extensions: { postgis } })
   await initializePglite(client)
   db = drizzle({ client, relations })
   // Seed tied names/timestamps and IIIF relationships without network requests.
   for (const [i, id] of ids.entries()) {
-    const uri = `https://pagination.test/images/${id}`
-    await client.query(
-      'INSERT INTO iiif.images (id, uri, width, height) VALUES ($1,$2,1000,1000)',
-      [id, uri]
-    )
-    await client.query(
-      'INSERT INTO iiif.canvases (id, uri, width, height) VALUES ($1,$2,1000,1000)',
-      [id, `https://pagination.test/canvases/${id}`]
-    )
-    await client.query('INSERT INTO iiif.manifests (id, uri) VALUES ($1,$2)', [
-      id,
-      `https://pagination.test/manifests/${id}`
-    ])
-    await client.query(
-      'INSERT INTO iiif.canvases_images (canvas_id,image_id) VALUES ($1,$1)',
-      [id]
-    )
-    await client.query(
-      'INSERT INTO iiif.manifests_canvases (manifest_id,canvas_id) VALUES ($1,$1)',
-      [id]
-    )
+    const uri = await seedIiifResources(id, 'pagination.test')
     await client.query(
       "INSERT INTO organizations (id,name,slug,created_at) VALUES ($1,'Pagination Test',$2,now())",
       [id, `pagination-${i}`]
@@ -134,6 +144,11 @@ beforeAll(async () => {
       [id, `2026-01-01 00:00:00.00000${i % 3}+00`, JSON.stringify(map), i < 3]
     )
   }
+  await seedIiifResources('fffffffffffffffe', 'outside.test')
+  await client.query(
+    "INSERT INTO organization_urls (organization_id,url,type) VALUES ($1,'outside.test','domain')",
+    [ids[1]]
+  )
   // Duplicate map IDs with distinct checksum/version keys exercise full-key ties.
   await client.query(
     `INSERT INTO maps (id,image_id,checksum,image_checksum,version,updated_at,data,geo_mask,resource_mask)
@@ -196,6 +211,61 @@ test.each([
     expect(empty.data).toEqual([])
   }
 )
+
+test('paginated image IDs follow cursor order even with repeated inputs', async () => {
+  const imageIds = [ids[2], ids[0], ids[0], ids[1]]
+  const pages = await readPages(
+    `${base}/images?limit=2`,
+    'images:id:v1',
+    async (pagination) => {
+      const rows = await queryImages(base, db, { imageIds, pagination })
+      if (!Array.isArray(rows)) throw new Error('Expected a collection')
+      return rows
+    }
+  )
+  expect(pages.map(resourceIds)).toEqual([[ids[0], ids[1]], [ids[2]]])
+  const unpaginated = await queryImages(base, db, { imageIds })
+  if (!Array.isArray(unpaginated)) throw new Error('Expected a collection')
+  expect(resourceIds(unpaginated)).toEqual(imageIds)
+})
+
+test('organization name limits fit the cursor and index', async () => {
+  const name = '\u0001'.repeat(254) + '🗺'
+  const organization = await createOrganization(db, base, {
+    name,
+    slug: 'long-name'
+  })
+  expect(organization?.name).toBe(name)
+  const organizationId = organization!.id.split('/').at(-1)!
+  const pages = await readPages(
+    `${base}/organizations?limit=1`,
+    'organizations:name:v1',
+    (pagination) =>
+      listOrganizations(db, base, {
+        organizationIds: [ids[0], organizationId],
+        pagination
+      })
+  )
+  expect(
+    pages
+      .flat()
+      .map((row) => row.name)
+      .sort()
+  ).toEqual([name, 'Pagination Test'].sort())
+  const oversized = name + 'x'
+  await expect(
+    createOrganization(db, base, { name: oversized, slug: 'too-long' })
+  ).rejects.toMatchObject({ status: 400 })
+  await expect(
+    updateOrganization(db, base, organizationId, { name: oversized })
+  ).rejects.toMatchObject({ status: 400 })
+  await expect(
+    client.query('UPDATE organizations SET name=$1 WHERE id=$2', [
+      oversized,
+      organizationId
+    ])
+  ).rejects.toMatchObject({ constraint: 'organizations_name_length' })
+})
 
 test('organization name ties and page-scoped membership details', async () => {
   const options = { organizationIds: ids }
