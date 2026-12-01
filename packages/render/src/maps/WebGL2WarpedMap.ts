@@ -757,7 +757,7 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
       ])
     )
     this.uploadBuffer(
-      'points',
+      'lines',
       program,
       new Float32Array(clipSixPoints.flat()),
       2,
@@ -776,7 +776,7 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
       ])
     )
     this.uploadBuffer(
-      'points',
+      'lines',
       program,
       new Float32Array(clipSixOtherPoints.flat()),
       2,
