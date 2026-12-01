@@ -4,6 +4,7 @@ import {
   type WorkflowStep
 } from 'cloudflare:workers'
 import { NonRetryableError } from 'cloudflare:workflows'
+import { ResourceFetchError } from '@allmaps/stdlib'
 import { getPgContext } from '@allmaps/db'
 import { ResponseError } from '@allmaps/api-shared'
 import {
@@ -26,7 +27,9 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ImportTask> {
           return await importResource(db, task.data)
         } catch (error) {
           if (
-            error instanceof ResponseError &&
+            (error instanceof ResponseError ||
+              error instanceof ResourceFetchError) &&
+            error.status !== undefined &&
             [400, 403, 404, 422].includes(error.status)
           )
             throw new NonRetryableError(error.message)

@@ -1031,11 +1031,12 @@ export async function resolveImageServices(
       type: `ImageService${parsed.majorVersion}` as const
     }
   }
-  const candidates: unknown[] = []
+  const candidates: { serviceUri: string; data: unknown }[] = []
   const refresh =
     options.verifiedSource ||
     (options.sourceUrl && known?.uri === serviceUris[0])
-  if (known?.data && !refresh) candidates.push(known.data)
+  if (known?.data && !refresh)
+    candidates.push({ serviceUri: known.uri, data: known.data })
   for (const uri of serviceUris) {
     if (
       !refresh &&
@@ -1076,7 +1077,7 @@ export async function resolveImageServices(
       ) {
         ids.add(await generateId(parsed.uri))
       }
-      candidates.push(data)
+      candidates.push({ serviceUri: uri, data })
     } catch (error) {
       if (
         serviceUris.length === 1 ||
@@ -1088,12 +1089,14 @@ export async function resolveImageServices(
   if (!candidates.length)
     throw new ResponseError('Image information unavailable', 502)
   // The declared ID may itself have moved since the manifest was published.
-  const declared = await generateId(Image.parse(candidates[0]).uri)
+  const [preferred] = candidates
+  const canonicalUri = Image.parse(preferred.data).uri
+  const declared = await generateId(canonicalUri)
   const [target] = await db
     .select()
     .from(aliases)
     .where(eq(aliases.imageId, declared))
-  let data = candidates[0]
+  let data = preferred.data
   if (target && target.canonicalImageId !== declared) {
     const current = await db.query.images.findFirst({
       where: { id: target.canonicalImageId }
@@ -1101,23 +1104,25 @@ export async function resolveImageServices(
     if (!current?.data)
       throw new ResponseError('Missing canonical image information', 409)
     data = current.data
-  } else if (
-    (options.verifiedSource || !known?.data) &&
-    !serviceUris.includes(Image.parse(data).uri)
-  ) {
-    // A proxy can point to a canonical service. Read the metadata from that
-    // service before storing it under the publisher's ID.
-    const canonicalUri = Image.parse(data).uri
-    assertAllowedDomain(
-      getHttpUrlDomain(canonicalUri),
-      options.allowedParsedUriDomains
+  } else if (preferred.serviceUri !== canonicalUri) {
+    // A proxy can declare the canonical ID while reporting different dimensions.
+    const canonical = candidates.find(
+      (candidate) => candidate.serviceUri === canonicalUri
     )
-    const response = await fetchIiifResource(
-      `${canonicalUri.replace(/\/$/, '')}/info.json`,
-      options.allowedParsedUriDomains ?? options.allowedUrlDomains,
-      options.signal
-    )
-    data = await response.json()
+    if (canonical) {
+      data = canonical.data
+    } else {
+      assertAllowedDomain(
+        getHttpUrlDomain(canonicalUri),
+        options.allowedParsedUriDomains
+      )
+      const response = await fetchIiifResource(
+        `${canonicalUri.replace(/\/$/, '')}/info.json`,
+        options.allowedParsedUriDomains ?? options.allowedUrlDomains,
+        options.signal
+      )
+      data = await response.json()
+    }
     if (Image.parse(data).uri !== canonicalUri)
       throw new ResponseError('Inconsistent canonical image ID', 409)
   }
@@ -1325,7 +1330,7 @@ export async function createParsedManifest(
         set: {
           data: newManifestData,
           checksum: newManifestChecksum,
-          label: manifestLabel,
+          label: manifestLabel ?? null,
           updatedAt: sql`NOW()`
         }
       })
@@ -1501,7 +1506,8 @@ export async function createManifestFromUrl(
   )
   const response = await fetchIiifResource(
     newManifestUrl,
-    options.allowedUrlDomains
+    options.allowedUrlDomains,
+    options.signal
   )
   const newManifestData: unknown = await response.json()
 
