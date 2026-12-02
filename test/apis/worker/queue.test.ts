@@ -3,9 +3,8 @@ import {
   batchImportTasks,
   type ImportTask
 } from '@allmaps/api-shared/processing'
-import worker, {
-  IiifProcessing
-} from '../../../workers/iiif-processing/src/worker.ts'
+import worker from '../../../workers/iiif-processing/src/worker.ts'
+import { IiifProcessing as LocalIiifProcessing } from '../../../workers/iiif-processing/src/local.ts'
 
 vi.mock('cloudflare:workers', () => ({ WorkflowEntrypoint: class {} }))
 vi.mock('cloudflare:workflows', () => ({ NonRetryableError: Error }))
@@ -92,10 +91,10 @@ it('preserves order when batching by message count or UTF-8 bytes', () => {
 it('skips thumbnail workflow steps when disabled locally', async () => {
   const step = { do: vi.fn() }
   const task = { type: 'thumbnail', imageId: '0123456789abcdef' } as const
-  await IiifProcessing.prototype.run.call(
-    { env: { THUMBNAILS_ENABLED: 'false' } },
-    { payload: task } as Parameters<IiifProcessing['run']>[0],
-    step as unknown as Parameters<IiifProcessing['run']>[1]
+  const workflow = new LocalIiifProcessing({} as ExecutionContext, {} as Env)
+  await workflow.run(
+    { payload: task } as Parameters<typeof workflow.run>[0],
+    step as unknown as Parameters<typeof workflow.run>[1]
   )
   expect(step.do).not.toHaveBeenCalled()
 })

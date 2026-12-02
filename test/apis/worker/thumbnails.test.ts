@@ -2,6 +2,7 @@ import sharp from 'sharp'
 import { expect, it, vi } from 'vitest'
 import { generateId } from '../../../packages/id/src/index.ts'
 import { Image } from '@allmaps/iiif-parser'
+import { createThumbnailPublisher } from '../../../apis/live/src/thumbnail-publisher.ts'
 import AllmapsShareDB from '../../../apis/live/src/sharedb/sharedb.ts'
 import { storeImage } from '../../../packages/api-shared/src/queries/iiif.ts'
 import { createTestContext } from '../test/helpers/context.ts'
@@ -138,16 +139,44 @@ it('checks tile budgets before requesting tiles and uses a coarser level when it
 })
 
 it('queues thumbnails after a georeferenced edit commits and recovers on a later edit', async () => {
-  const { db, close } = await createTestContext({ seed: 'map' })
   const sendBatch = vi
     .fn()
     .mockRejectedValueOnce(new Error('queue unavailable'))
     .mockResolvedValue(undefined)
-  const live = new AllmapsShareDB({ db }, { sendBatch })
+  const { db, close, rest, env } = await createTestContext({
+    seed: 'map',
+    processingQueue: { sendBatch }
+  })
+  const post = (imageId: string, authorization?: string) =>
+    rest.handle(
+      new Request(
+        `${env.PUBLIC_REST_BASE_URL}/internal/thumbnails/${imageId}`,
+        {
+          method: 'POST',
+          headers: authorization ? { Authorization: authorization } : {}
+        }
+      )
+    )
+  const transport = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation((input, init) => rest.handle(new Request(input, init)))
+  const live = new AllmapsShareDB(
+    { db },
+    createThumbnailPublisher({ ...env, THUMBNAILS_ENABLED: true })
+  )
   try {
+    const imageId = await generateId(fixtureMap.resource.id)
+    expect((await post(imageId)).status).toBe(401)
+    const wrongSecret = 'x'.repeat(env.LIVE_IMPORT_SECRET!.length)
+    expect((await post(imageId, `Bearer ${wrongSecret}`)).status).toBe(401)
+    expect(
+      (await post('invalid', `Bearer ${env.LIVE_IMPORT_SECRET}`)).status
+    ).toBe(400)
+    expect(sendBatch).not.toHaveBeenCalled()
+
     const edited = structuredClone(fixtureMap)
     edited.gcps[0].geo = [4.891, 52.371]
-    const [{ imageId }] = await live.saveMaps([edited])
+    await live.saveMaps([edited])
     await live.flushPendingSnapshots()
     expect(live.persistErrors).toBe(0)
     expect(
@@ -155,12 +184,42 @@ it('queues thumbnails after a georeferenced edit commits and recovers on a later
     ).toBeDefined()
     await live.saveMaps([fixtureMap])
     await live.flushPendingSnapshots()
+    expect(transport).toHaveBeenCalledTimes(2)
+    expect(transport).toHaveBeenLastCalledWith(
+      `${env.PUBLIC_REST_BASE_URL}/internal/thumbnails/${imageId}`,
+      expect.objectContaining({ method: 'POST', redirect: 'error' })
+    )
     expect(sendBatch).toHaveBeenCalledTimes(2)
     expect(sendBatch).toHaveBeenLastCalledWith([
       { body: { type: 'thumbnail', imageId }, contentType: 'json' }
     ])
   } finally {
+    transport.mockRestore()
     await live.close()
     await close()
   }
+})
+
+it('enables the Live publisher only with a secure REST URL and service credential', () => {
+  const options = {
+    PUBLIC_REST_BASE_URL: 'https://dev.api.allmaps.org',
+    LIVE_IMPORT_SECRET: 'test-secret',
+    THUMBNAILS_ENABLED: true
+  }
+  expect(
+    createThumbnailPublisher({
+      ...options,
+      THUMBNAILS_ENABLED: false,
+      LIVE_IMPORT_SECRET: undefined
+    })
+  ).toBeUndefined()
+  expect(() =>
+    createThumbnailPublisher({ ...options, LIVE_IMPORT_SECRET: undefined })
+  ).toThrow('LIVE_IMPORT_SECRET')
+  expect(() =>
+    createThumbnailPublisher({
+      ...options,
+      PUBLIC_REST_BASE_URL: 'http://dev.api.allmaps.org'
+    })
+  ).toThrow('HTTPS')
 })

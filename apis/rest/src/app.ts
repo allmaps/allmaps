@@ -21,7 +21,8 @@ import {
   createBetterAuthRoutes as createSharedBetterAuthRoutes
 } from './elysia.js'
 
-import type { ImportQueue } from './imports.js'
+import type { ProcessingQueue } from '@allmaps/api-shared/processing'
+import { createThumbnailRoutes } from './routes/thumbnails.js'
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { RestEnv } from '@allmaps/env/rest'
 
@@ -77,7 +78,7 @@ const browseRoutes = new Set([
 export function createApp(
   env: RestEnv,
   betterAuth: BetterAuthContext,
-  queue?: ImportQueue
+  queue?: ProcessingQueue
 ) {
   const apiDocsUrl = new URL('/apis', env.PUBLIC_DOCS_BASE_URL).href
   const termsUrl = new URL(
@@ -188,6 +189,7 @@ export function createApp(
     .use(createManifestsRoutes(env, betterAuth, queue))
     .use(createCanvasesRoutes(env, betterAuth))
     .use(createImagesRoutes(env, betterAuth, queue))
+    .use(createThumbnailRoutes(queue))
     .use(projections)
     .get(
       '/',

@@ -1,4 +1,4 @@
-import { httpProcessingQueue } from '@allmaps/api-shared/processing'
+import { createThumbnailPublisher } from './thumbnail-publisher.ts'
 import AllmapsShareDB from './sharedb/sharedb.ts'
 import { createLiveServer } from './app.ts'
 
@@ -11,16 +11,10 @@ if (!env.DATABASE_URL) {
   throw new Error('Missing DATABASE_URL')
 }
 
-const thumbnailQueue = env.THUMBNAILS_ENABLED
-  ? httpProcessingQueue(process.env)
-  : undefined
-if (env.THUMBNAILS_ENABLED && !thumbnailQueue)
-  throw new Error(
-    'Thumbnail processing requires IIIF_QUEUE_ID and IIIF_QUEUE_TOKEN'
-  )
+const publishThumbnail = createThumbnailPublisher(env)
 
 const database = getPgContext(env.DATABASE_URL)
-const shareDb = new AllmapsShareDB(database, thumbnailQueue)
+const shareDb = new AllmapsShareDB(database, publishThumbnail)
 
 const { server, wss } = createLiveServer(shareDb, env)
 

@@ -18,6 +18,8 @@ import { importResource } from './import-resource.js'
 import { publishThumbnails } from './thumbnails.js'
 
 export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
+  protected readonly thumbnailsEnabled: boolean = true
+
   private databaseStep<T extends Rpc.Serializable<T>>(
     step: WorkflowStep,
     name: string,
@@ -51,9 +53,8 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
     if (!parsed.success)
       throw new NonRetryableError('Invalid IIIF processing message')
     const task = parsed.data
-    const thumbnailsEnabled = this.env.THUMBNAILS_ENABLED === 'true'
     if (task.type === 'thumbnail') {
-      if (!thumbnailsEnabled) return
+      if (!this.thumbnailsEnabled) return
       await this.databaseStep(step, 'Publish thumbnails', (db) =>
         publishThumbnails(db, this.env, task.imageId)
       )
@@ -76,7 +77,7 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
       let nextPage = await processPage(null)
       while (nextPage) nextPage = await processPage(nextPage)
     }
-    if (thumbnailsEnabled) {
+    if (this.thumbnailsEnabled) {
       const enqueuePage = (after: string) =>
         this.databaseStep(
           step,

@@ -1,4 +1,4 @@
-import type { ImportQueue } from '@allmaps/api-shared/processing'
+import type { ProcessingQueue } from '@allmaps/api-shared/processing'
 import { schema } from '@allmaps/db'
 import { createHash } from 'node:crypto'
 import { mkdtemp } from 'node:fs/promises'
@@ -27,7 +27,7 @@ export async function createTestContext(
   options: {
     dataDir?: string
     seed?: 'map' | 'demo'
-    processingQueue?: ImportQueue
+    processingQueue?: ProcessingQueue
   } = {}
 ) {
   testDirectory()

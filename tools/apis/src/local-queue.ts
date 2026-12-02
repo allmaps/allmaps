@@ -1,6 +1,6 @@
-import type { ImportQueue } from '@allmaps/api-shared/processing'
+import type { ProcessingQueue } from '@allmaps/api-shared/processing'
 
-export const localProcessingQueue: ImportQueue = {
+export const localProcessingQueue: ProcessingQueue = {
   async sendBatch(messages) {
     const response = await fetch('http://127.0.0.1:8787/__dev/iiif-queue', {
       method: 'POST',

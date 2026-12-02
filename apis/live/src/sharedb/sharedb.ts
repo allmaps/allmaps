@@ -30,10 +30,6 @@ import ShareDbPostgresDb from './postgres.ts'
 
 import { DbMap3Schema, DbMapsSchema } from '@allmaps/db/maps'
 
-import type {
-  ProcessingQueue,
-  ThumbnailTask
-} from '@allmaps/api-shared/processing'
 import type { Polygon } from 'geojson'
 import type { WebSocket } from 'ws'
 import type { GeoreferencedMap } from '@allmaps/annotation'
@@ -53,7 +49,7 @@ type PersistEntry = {
 
 export default class AllmapsShareDB {
   db: Db
-  private readonly thumbnailQueue?: ProcessingQueue<ThumbnailTask>
+  private readonly queueThumbnail?: (imageId: string) => Promise<void>
   shareDb: ShareDB
   connection: ReturnType<ShareDB['connect']>
   latestSnapshotByImageId = new Map<string, ShareDB.Snapshot>()
@@ -79,10 +75,10 @@ export default class AllmapsShareDB {
 
   constructor(
     postgresContext: { db: Db },
-    thumbnailQueue?: ProcessingQueue<ThumbnailTask>
+    queueThumbnail?: (imageId: string) => Promise<void>
   ) {
     this.db = postgresContext.db
-    this.thumbnailQueue = thumbnailQueue
+    this.queueThumbnail = queueThumbnail
 
     const shareDbPostgresDb = new ShareDbPostgresDb(postgresContext)
 
@@ -397,13 +393,10 @@ export default class AllmapsShareDB {
       }
       return true
     })
-    if (saved && this.thumbnailQueue) {
+    if (saved && this.queueThumbnail) {
       try {
         const missing = await missingThumbnails(this.db, 'image', imageId)
-        if (missing.length)
-          await this.thumbnailQueue.sendBatch([
-            { body: { type: 'thumbnail', imageId }, contentType: 'json' }
-          ])
+        if (missing.length) await this.queueThumbnail(imageId)
       } catch (error) {
         // The snapshot is committed. A later edit or import can queue the image again.
         console.error('Failed to queue thumbnails for image', imageId, error)

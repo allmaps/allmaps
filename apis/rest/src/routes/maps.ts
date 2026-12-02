@@ -1,3 +1,4 @@
+import { serviceBaseUrl } from '@allmaps/api-shared/service-auth'
 import {
   readBrowsePage,
   paginationQueryProperties,
@@ -125,20 +126,8 @@ async function writeMaps(db: Db, env: RestEnv, body: unknown, mapId?: string) {
 
   const path =
     mapId === undefined ? '/maps' : `/maps/${encodeURIComponent(mapId)}`
-  const url = new URL(env.PUBLIC_LIVE_BASE_URL)
-  const localHttp =
-    url.protocol === 'http:' &&
-    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-  if (
-    (url.protocol !== 'https:' && !localHttp) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash
-  ) {
-    return error(503, 'Live imports require HTTPS or local HTTP')
-  }
-
+  const url = serviceBaseUrl(env.PUBLIC_LIVE_BASE_URL)
+  if (!url) return error(503, 'Live imports require HTTPS or local HTTP')
   url.pathname = url.pathname.replace(/\/+$/, '') + path
 
   const mapOrMaps = validateGeoreferencedMap(body)
