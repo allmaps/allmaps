@@ -37,4 +37,6 @@ Provision both queues for the target environment before the first deployment.
 | Development | iiif-processing-dev | iiif-processing-dev-dead | iiif-processing-develop |
 | Production  | iiif-processing     | iiif-processing-dead     | iiif-processing         |
 
-The API release preflight verifies that every Worker already has its environment's Hyperdrive binding. After provisioning the queues, bootstrap the Worker once with `pnpm --filter @allmaps/iiif-processing run deploy:dev` for development or `pnpm --filter @allmaps/iiif-processing run deploy --env ''` for production. Subsequent enabled API releases deploy it automatically.
+The API release preflight verifies that every Worker already has its environment's Hyperdrive binding. After provisioning the queues, bootstrap the Worker once with `pnpm --filter @allmaps/iiif-processing run deploy:dev` for development or `pnpm --filter @allmaps/iiif-processing run deploy --env ''` for production. Run the same command with Queue and Workflow management permissions when changing the consumer or Workflow configuration.
+
+Routine API releases upload a Worker version and deploy it to 100% using the existing Queue consumer and Workflow. The version tag identifies the GitHub Actions run and attempt.

@@ -1,7 +1,10 @@
 <script lang="ts">
   import { getUiState } from '$lib/latest/state/ui.svelte.js'
 
-  let { organizationName }: { organizationName?: string } = $props()
+  let {
+    organizationName,
+    editorBaseUrl
+  }: { organizationName?: string; editorBaseUrl: string } = $props()
 
   const uiState = getUiState()
 </script>
@@ -11,7 +14,7 @@
     <h1 class="font-bold text-xl sm:text-2x">
       The latest maps{organizationName ? ` from ${organizationName}` : ''}
       georeferenced with
-      <a class="underline" href="https://editor.allmaps.org">Allmaps Editor</a>
+      <a class="underline" href={editorBaseUrl}>Allmaps Editor</a>
     </h1>
     {#if !uiState.loading}
       <div class="flex-row justify-between hidden @[200px]:flex">
