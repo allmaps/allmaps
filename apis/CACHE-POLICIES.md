@@ -89,7 +89,7 @@ headers, errors, and request cache-bypass directives also prevent shared reuse.
 
 Cache keys preserve the exact path and complete query string, representation,
 Origin, Accept and Accept-Encoding headers, host, and API/version namespace. The namespaces are
-`rest-v6` and `annotations-v5`; bump them if response semantics or visibility
+`rest-v7` and `annotations-v6`; bump them if response semantics or visibility
 rules change. Cache failures fall back to the handler. Writes and socket cleanup
 run through `waitUntil`. Responses report `X-Allmaps-Cache: HIT|MISS|BYPASS`.
 

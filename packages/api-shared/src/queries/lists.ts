@@ -21,6 +21,7 @@ import * as iiifSchema from '@allmaps/db/schema/iiif'
 
 import { ResponseError, clampLimit } from '@allmaps/api-shared'
 import { makeMapUrl } from '../shared/urls.js'
+import { mapYear } from './map-year.js'
 import { canonicalImageIdSql } from './image-aliases.js'
 import { mapFilters, imageFilters } from './map-filters.js'
 import type { MapsQueryParams } from '../types.js'
@@ -193,6 +194,7 @@ async function queryListMapRows(
       updatedAt: true
     },
     extras: {
+      year: (map) => mapYear(db, map.imageId),
       geoMask: () => sql<Polygon>`NULL`.as('geoMask')
     },
     with: {

@@ -20,6 +20,7 @@ export type {
   YearCandidate
 } from './years.js'
 
+export { year as yearProcessor } from './processors/year.js'
 export { getMetadataProcessors } from './processors/index.js'
 export type {
   JsonValue,
