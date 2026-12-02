@@ -17,6 +17,8 @@ import {
 const sha = 'a'.repeat(40)
 const environment = {
   GITHUB_EVENT_NAME: 'push',
+  GITHUB_RUN_ID: '12345',
+  GITHUB_RUN_ATTEMPT: '2',
   GITHUB_REF: 'refs/heads/develop',
   GITHUB_SHA: sha,
   GITHUB_REPOSITORY: 'allmaps/allmaps',
@@ -261,22 +263,39 @@ for (const branch of ['develop', 'main']) {
       },
       noSleep
     )
-    assert.equal(commands.length, 4)
-    assert.ok(commands[1].includes('@allmaps/api-rest'))
-    assert.ok(commands[2].includes('@allmaps/api-annotations'))
-    assert.ok(commands[0].includes('@allmaps/iiif-processing'))
-    for (const command of commands.slice(0, 3)) {
-      assert.ok(command.includes('--keep-vars'))
-      assert.equal(
-        command[command.indexOf('--env') + 1],
-        branch === 'develop' ? 'dev' : ''
-      )
-    }
-    assert.ok(commands[3].includes('@railway/cli@5.71.0'))
-    assert.ok(commands[3].includes(`Allmaps ${branch} ${sha}`))
-    assert.ok(commands[3].includes('--project'))
-    assert.ok(commands[3].includes('--environment'))
-    assert.ok(commands[3].includes('--service'))
+    const envArgs = ['--env', branch === 'develop' ? 'dev' : '']
+    const iiif = [
+      '--filter',
+      '@allmaps/iiif-processing',
+      'exec',
+      'wrangler',
+      'versions'
+    ]
+    assert.deepEqual(commands.slice(0, -1), [
+      [...iiif, 'upload', '--keep-vars', '--tag', 'ci-12345-2', ...envArgs],
+      [
+        ...iiif,
+        'deploy',
+        '--version-tag',
+        'ci-12345-2@100%',
+        '--yes',
+        ...envArgs
+      ],
+      ...['@allmaps/api-rest', '@allmaps/api-annotations'].map((workspace) => [
+        '--filter',
+        workspace,
+        'exec',
+        'wrangler',
+        'deploy',
+        '--keep-vars',
+        ...envArgs
+      ])
+    ])
+    assert.ok(commands[4].includes('@railway/cli@5.71.0'))
+    assert.ok(commands[4].includes(`Allmaps ${branch} ${sha}`))
+    assert.ok(commands[4].includes('--project'))
+    assert.ok(commands[4].includes('--environment'))
+    assert.ok(commands[4].includes('--service'))
     assert.deepEqual(polledIds, ['submitted-deployment'])
     assert.equal(healthUrls.length, 3)
     assert.ok(
@@ -287,22 +306,28 @@ for (const branch of ['develop', 'main']) {
   })
 }
 
-test('failed Worker deployment stops the release before uploading to Railway', async () => {
-  let commands = 0
-  await assert.rejects(
-    deploy(
-      environment,
-      async () => {
-        commands++
-        throw new Error('Worker deploy failed')
-      },
-      success,
-      noSleep
-    ),
-    /Worker deploy failed/
-  )
-  assert.equal(commands, 1)
-})
+for (const stage of ['upload', 'deploy']) {
+  test(`failed IIIF version ${stage} stops subsequent deployments`, async () => {
+    const commands: string[][] = []
+    await assert.rejects(
+      deploy(
+        environment,
+        async (args) => {
+          commands.push(args)
+          if (args.includes(stage)) throw new Error('Worker release failed')
+          return ''
+        },
+        success,
+        noSleep
+      ),
+      /Worker release failed/
+    )
+    assert.equal(commands.length, stage === 'upload' ? 1 : 2)
+    assert.ok(
+      commands.every((args) => args.includes('@allmaps/iiif-processing'))
+    )
+  })
+}
 
 test('missing release configuration fails before any deploy command', async () => {
   await assert.rejects(

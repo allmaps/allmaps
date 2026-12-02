@@ -294,11 +294,7 @@ export async function deploy(
     },
     request
   )
-  for (const workspace of [
-    '@allmaps/iiif-processing',
-    '@allmaps/api-rest',
-    '@allmaps/api-annotations'
-  ]) {
+  const deployWorker = async (workspace: string, args: string[]) => {
     console.log(
       await command(
         [
@@ -306,8 +302,7 @@ export async function deploy(
           workspace,
           'exec',
           'wrangler',
-          'deploy',
-          '--keep-vars',
+          ...args,
           ...target.wranglerArguments
         ],
         {
@@ -316,6 +311,26 @@ export async function deploy(
         }
       )
     )
+  }
+  const runId = required(environment, 'GITHUB_RUN_ID')
+  const attempt = required(environment, 'GITHUB_RUN_ATTEMPT')
+  const tag = `ci-${runId}-${attempt}`
+  await deployWorker('@allmaps/iiif-processing', [
+    'versions',
+    'upload',
+    '--keep-vars',
+    '--tag',
+    tag
+  ])
+  await deployWorker('@allmaps/iiif-processing', [
+    'versions',
+    'deploy',
+    '--version-tag',
+    `${tag}@100%`,
+    '--yes'
+  ])
+  for (const workspace of ['@allmaps/api-rest', '@allmaps/api-annotations']) {
+    await deployWorker(workspace, ['deploy', '--keep-vars'])
   }
   // Upload this checkout, never "deploy latest commit" from a moving Git branch.
   const output = await command(
