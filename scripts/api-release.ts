@@ -1,4 +1,7 @@
 import { execFile } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { setTimeout } from 'node:timers/promises'
 import {
@@ -275,6 +278,24 @@ export async function runCommand(args: string[], environment: Environment) {
   return stdout
 }
 
+function uploadedVersionId(outputFile: string): string {
+  const uploads = readFileSync(outputFile, 'utf8')
+    .trim()
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter((record) => record?.type === 'version-upload')
+  const id = uploads[0]?.version_id
+  if (
+    uploads.length !== 1 ||
+    typeof id !== 'string' ||
+    !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)
+  ) {
+    throw new Error('Expected one uploaded Worker version ID from Wrangler')
+  }
+  return id
+}
+
 export async function deploy(
   environment: Environment,
   command: Command = runCommand,
@@ -294,7 +315,11 @@ export async function deploy(
     },
     request
   )
-  const deployWorker = async (workspace: string, args: string[]) => {
+  const deployWorker = async (
+    workspace: string,
+    args: string[],
+    extraEnvironment: Environment = {}
+  ) => {
     console.log(
       await command(
         [
@@ -307,7 +332,8 @@ export async function deploy(
         ],
         {
           CLOUDFLARE_ACCOUNT_ID: configuration.cloudflareAccountId,
-          CLOUDFLARE_API_TOKEN: configuration.cloudflareApiToken
+          CLOUDFLARE_API_TOKEN: configuration.cloudflareApiToken,
+          ...extraEnvironment
         }
       )
     )
@@ -315,18 +341,23 @@ export async function deploy(
   const runId = required(environment, 'GITHUB_RUN_ID')
   const attempt = required(environment, 'GITHUB_RUN_ATTEMPT')
   const tag = `ci-${runId}-${attempt}`
-  await deployWorker('@allmaps/iiif-processing', [
-    'versions',
-    'upload',
-    '--keep-vars',
-    '--tag',
-    tag
-  ])
+  const directory = mkdtempSync(join(tmpdir(), 'allmaps-worker-upload-'))
+  let versionId: string
+  try {
+    const outputFile = join(directory, 'wrangler.jsonl')
+    await deployWorker(
+      '@allmaps/iiif-processing',
+      ['versions', 'upload', '--keep-vars', '--tag', tag],
+      { WRANGLER_OUTPUT_FILE_PATH: outputFile }
+    )
+    versionId = uploadedVersionId(outputFile)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
   await deployWorker('@allmaps/iiif-processing', [
     'versions',
     'deploy',
-    '--version-tag',
-    `${tag}@100%`,
+    `${versionId}@100%`,
     '--yes'
   ])
   for (const workspace of ['@allmaps/api-rest', '@allmaps/api-annotations']) {
