@@ -1,4 +1,7 @@
-import type { ImportTask } from '@allmaps/api-shared/processing'
+import {
+  importTaskSchema,
+  type ProcessingTask
+} from '@allmaps/api-shared/processing'
 import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
@@ -155,7 +158,7 @@ it('rebuilds unchanged manifest links after the publisher approves a service dom
 it('queues an Editor import until the matching source has been verified recently', async ({
   onTestFinished
 }) => {
-  const sendBatch = vi.fn(async (_messages: { body: ImportTask }[]) => {})
+  const sendBatch = vi.fn(async (_messages: { body: ProcessingTask }[]) => {})
   const context = await createTestContext({ processingQueue: { sendBatch } })
   onTestFinished(() => context.close())
   const uri = 'https://publisher.example/queued-image'
@@ -188,15 +191,16 @@ it('queues an Editor import until the matching source has been verified recently
   expect((await submit({ url, checksum })).status).toBe(202)
   expect(fetchSource).not.toHaveBeenCalled()
   const [message] = sendBatch.mock.calls[1][0]
-  expect(message.body).toEqual({
+  const task = importTaskSchema.parse(message.body)
+  expect(task).toEqual({
     type: 'import',
     resourceType: 'image',
     expectedId: id,
     url,
     checksum
   })
-  await importResource(context.db, message.body)
-  await importResource(context.db, message.body)
+  await importResource(context.db, task)
+  await importResource(context.db, task)
   expect(fetchSource).toHaveBeenCalledTimes(1)
   expect((await submit({ url, checksum })).status).toBe(204)
   expect(sendBatch).toHaveBeenCalledTimes(2)
@@ -205,14 +209,17 @@ it('queues an Editor import until the matching source has been verified recently
     .set({ updatedAt: new Date(0) })
     .where(eq(schema.images.id, id))
   expect((await submit({ url, checksum })).status).toBe(202)
-  await importResource(context.db, message.body)
+  await importResource(context.db, task)
   expect(fetchSource).toHaveBeenCalledTimes(2)
   expect((await submit({ url, checksum })).status).toBe(204)
   data.width = 1200
   expect(
     (await submit({ url, checksum: await generateChecksum(data) })).status
   ).toBe(202)
-  await importResource(context.db, sendBatch.mock.calls.at(-1)![0][0].body)
+  await importResource(
+    context.db,
+    importTaskSchema.parse(sendBatch.mock.calls.at(-1)![0][0].body)
+  )
   expect(
     await context.db.query.images.findFirst({ where: { id } })
   ).toMatchObject({ width: 1200 })

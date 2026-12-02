@@ -20,12 +20,12 @@ import { loginSeedUser } from './local-auth.ts'
 
 import {
   httpProcessingQueue,
-  type ImportQueue
+  type ProcessingQueue
 } from '@allmaps/api-shared/processing'
 
 type ApiEnvironment = ReturnType<typeof parseRestEnv>
 
-function createApps(db: Db, env: ApiEnvironment, queue?: ImportQueue) {
+function createApps(db: Db, env: ApiEnvironment, queue?: ProcessingQueue) {
   const betterAuth = createAuth(env, db)
   const rest = createElysia<ApiEnvironment>({ adapter: nodeAdapter() })
     .decorate('env', env)
@@ -49,7 +49,7 @@ async function closeShareDb(shareDb: AllmapsShareDB) {
 export async function createPgliteContext(options: {
   dataDir?: string
   seed?: 'demo'
-  processingQueue?: ImportQueue
+  processingQueue?: ProcessingQueue
   socketPort?: number
   fixturePort?: number
   environment: Record<string, string | undefined>

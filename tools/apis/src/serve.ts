@@ -1,6 +1,6 @@
 import { createPgliteContext, createPostgresContext } from './context.ts'
 import type { RunningContext } from './context.ts'
-import type { ImportQueue } from '@allmaps/api-shared/processing'
+import type { ProcessingQueue } from '@allmaps/api-shared/processing'
 import { openServers, assertAvailable, fixtureAvailable } from './servers.ts'
 
 export type RunnerConfiguration = {
@@ -16,7 +16,7 @@ export type RunnerConfiguration = {
 
 export async function runApis(
   configuration: RunnerConfiguration,
-  processingQueue?: ImportQueue
+  processingQueue?: ProcessingQueue
 ) {
   const { environment } = configuration
   let context: RunningContext | undefined

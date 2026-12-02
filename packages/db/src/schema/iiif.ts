@@ -1,6 +1,7 @@
 import {
   integer,
   pgSchema,
+  timestamp,
   jsonb,
   text,
   boolean,
@@ -32,6 +33,10 @@ export const images = iiifSchema.table(
     width: integer('width'),
     height: integer('height'),
     data: jsonb('data'),
+    thumbnailUpdatedAt: timestamp('thumbnail_updated_at', {
+      withTimezone: true,
+      precision: 6
+    }),
     embedded: boolean('embedded').notNull().default(true),
     archived: boolean('archived').notNull().default(false),
     checksum: text('checksum'),

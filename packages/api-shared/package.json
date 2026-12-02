@@ -14,6 +14,7 @@
   "exports": {
     ".": "./dist/index.js",
     "./db": "./dist/db.js",
+    "./service-auth": "./dist/service-auth.js",
     "./processing": "./dist/processing.js",
     "./elysia": "./dist/elysia.js",
     "./shared": "./dist/shared.js",

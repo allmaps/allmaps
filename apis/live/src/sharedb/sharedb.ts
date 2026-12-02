@@ -1,4 +1,5 @@
 import {
+  missingThumbnails,
   canonicalImageId,
   lockImageIds,
   getSavedImageResource
@@ -48,6 +49,7 @@ type PersistEntry = {
 
 export default class AllmapsShareDB {
   db: Db
+  private readonly queueThumbnail?: (imageId: string) => Promise<void>
   shareDb: ShareDB
   connection: ReturnType<ShareDB['connect']>
   latestSnapshotByImageId = new Map<string, ShareDB.Snapshot>()
@@ -71,8 +73,12 @@ export default class AllmapsShareDB {
   readonly SNAPSHOT_MAX_WAIT_MS = 10 /* seconds */ * 1000
   readonly SNAPSHOT_IDLE_TTL_MS = 2 /* minutes */ * 60 * 1000
 
-  constructor(postgresContext: { db: Db }) {
+  constructor(
+    postgresContext: { db: Db },
+    queueThumbnail?: (imageId: string) => Promise<void>
+  ) {
     this.db = postgresContext.db
+    this.queueThumbnail = queueThumbnail
 
     const shareDbPostgresDb = new ShareDbPostgresDb(postgresContext)
 
@@ -246,7 +252,7 @@ export default class AllmapsShareDB {
 
     const imageChecksum = await generateChecksum(maps)
 
-    await this.db.transaction(async (tx) => {
+    const saved = await this.db.transaction(async (tx) => {
       await lockImageIds(tx, [imageId])
       if ((await canonicalImageId(tx, imageId)) !== imageId) return
       // An alias promotion can populate an empty document while its initial
@@ -385,7 +391,17 @@ export default class AllmapsShareDB {
             }
           })
       }
+      return true
     })
+    if (saved && this.queueThumbnail) {
+      try {
+        const missing = await missingThumbnails(this.db, 'image', imageId)
+        if (missing.length) await this.queueThumbnail(imageId)
+      } catch (error) {
+        // The snapshot is committed. A later edit or import can queue the image again.
+        console.error('Failed to queue thumbnails for image', imageId, error)
+      }
+    }
   }
 
   onWebSocketConnection(ws: WebSocket) {

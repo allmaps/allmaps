@@ -102,6 +102,7 @@ type DbImage = {
   width: number | null
   height: number | null
   embedded: boolean
+  thumbnailUpdatedAt: Date | null
   updatedAt: Date
   createdAt: Date
   fetched: boolean
@@ -276,6 +277,7 @@ export async function queryImage(restBaseUrl: string, db: Db, imageId: string) {
       width: true,
       height: true,
       embedded: true,
+      thumbnailUpdatedAt: true,
       updatedAt: true,
       createdAt: true
     },
@@ -327,8 +329,9 @@ export async function queryImage(restBaseUrl: string, db: Db, imageId: string) {
   const { imageAliases } = schema
   type ImageDetails = Omit<
     NonNullable<Awaited<typeof details>>,
-    'createdAt' | 'updatedAt'
+    'createdAt' | 'updatedAt' | 'thumbnailUpdatedAt'
   > & {
+    thumbnailUpdatedAt: string | null
     createdAt: string
     updatedAt: string
   }
@@ -351,6 +354,9 @@ export async function queryImage(restBaseUrl: string, db: Db, imageId: string) {
   if (!result.image) throw new ResponseError(`Image not found: ${imageId}`, 404)
   return fromDbImage(restBaseUrl, {
     ...result.image,
+    thumbnailUpdatedAt: result.image.thumbnailUpdatedAt
+      ? new Date(result.image.thumbnailUpdatedAt)
+      : null,
     createdAt: new Date(result.image.createdAt),
     updatedAt: new Date(result.image.updatedAt)
   })
@@ -386,6 +392,7 @@ export async function queryImages(
       width: true,
       height: true,
       embedded: true,
+      thumbnailUpdatedAt: true,
       updatedAt: true,
       createdAt: true
     },
@@ -935,6 +942,7 @@ export async function storeImage(
         height: newParsedImage.height,
         data: newImageData,
         checksum: newImageChecksum,
+        thumbnailUpdatedAt: sql`CASE WHEN ${schema.images.checksum} IS DISTINCT FROM ${newImageChecksum} THEN NULL ELSE ${schema.images.thumbnailUpdatedAt} END`,
         embedded: false
       }
     })

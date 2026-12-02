@@ -1,10 +1,12 @@
 import {
-  importTaskSchema,
-  type ImportTask
+  processingTaskSchema,
+  type ProcessingTask
 } from '@allmaps/api-shared/processing'
-import worker from './worker.js'
+import worker, { IiifProcessing as HostedIiifProcessing } from './worker.js'
 
-export { IiifProcessing } from './worker.js'
+export class IiifProcessing extends HostedIiifProcessing {
+  protected override readonly thumbnailsEnabled = false
+}
 
 // Only the local dev command uses this entry point.
 export default {
@@ -26,13 +28,16 @@ export default {
       messages.length === 0 ||
       messages.length > 100 ||
       !messages.every(
-        (message) => importTaskSchema.safeParse(message?.body).success
+        (message) => processingTaskSchema.safeParse(message?.body).success
       )
     )
-      return new Response('Expected a batch of 1–100 IIIF import messages', {
-        status: 400
-      })
+      return new Response(
+        'Expected a batch of 1–100 IIIF processing messages',
+        {
+          status: 400
+        }
+      )
     await env.IIIF_QUEUE.sendBatch(messages)
     return new Response(null, { status: 204 })
   }
-} satisfies ExportedHandler<Cloudflare.DevEnv, ImportTask>
+} satisfies ExportedHandler<Cloudflare.DevEnv, ProcessingTask>

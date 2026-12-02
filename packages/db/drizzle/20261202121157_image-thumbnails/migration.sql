@@ -1,0 +1,1 @@
+ALTER TABLE "iiif"."images" ADD COLUMN "thumbnail_updated_at" timestamp(6) with time zone;

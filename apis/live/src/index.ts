@@ -1,3 +1,4 @@
+import { createThumbnailPublisher } from './thumbnail-publisher.ts'
 import AllmapsShareDB from './sharedb/sharedb.ts'
 import { createLiveServer } from './app.ts'
 
@@ -10,8 +11,10 @@ if (!env.DATABASE_URL) {
   throw new Error('Missing DATABASE_URL')
 }
 
+const publishThumbnail = createThumbnailPublisher(env)
+
 const database = getPgContext(env.DATABASE_URL)
-const shareDb = new AllmapsShareDB(database)
+const shareDb = new AllmapsShareDB(database, publishThumbnail)
 
 const { server, wss } = createLiveServer(shareDb, env)
 

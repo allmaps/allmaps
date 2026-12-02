@@ -83,3 +83,4 @@ export { normalizeDomain } from './shared/urls.js'
 export { changeOrganizationMember } from './queries/members.js'
 
 export { findFreshSource } from './queries/freshness.js'
+export { missingThumbnails } from './queries/thumbnails.js'

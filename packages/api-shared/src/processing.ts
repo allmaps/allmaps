@@ -18,11 +18,24 @@ export const importTaskSchema = z.object({
 
 export type ImportTask = z.infer<typeof importTaskSchema>
 
-type ImportMessage = { body: ImportTask; contentType: 'json' }
+export const thumbnailTaskSchema = z.object({
+  type: z.literal('thumbnail'),
+  imageId: z.string().regex(/^[0-9a-f]{16}$/)
+})
+export type ThumbnailTask = z.infer<typeof thumbnailTaskSchema>
+export const processingTaskSchema = z.discriminatedUnion('type', [
+  importTaskSchema,
+  thumbnailTaskSchema
+])
+export type ProcessingTask = z.infer<typeof processingTaskSchema>
 
-export type ImportQueue = {
-  sendBatch(messages: ImportMessage[]): Promise<unknown>
+type ProcessingMessage<T> = { body: T; contentType: 'json' }
+
+export type ProcessingQueue<T extends ProcessingTask = ProcessingTask> = {
+  sendBatch(messages: ProcessingMessage<T>[]): Promise<unknown>
 }
+
+export type ImportQueue = ProcessingQueue<ImportTask>
 
 // Cloudflare measures KB in decimal bytes and includes internal message metadata.
 // https://developers.cloudflare.com/queues/platform/limits/
@@ -33,8 +46,8 @@ const metadataBytesPerMessage = 100
 const encoder = new TextEncoder()
 
 export function batchImportTasks(tasks: ImportTask[]) {
-  const batches: ImportMessage[][] = []
-  let batch: ImportMessage[] = []
+  const batches: ProcessingMessage<ImportTask>[][] = []
+  let batch: ProcessingMessage<ImportTask>[] = []
   let batchBytes = 0
 
   for (const body of tasks) {
@@ -63,7 +76,7 @@ export function batchImportTasks(tasks: ImportTask[]) {
 // Node API runners publish through the Cloudflare HTTP API.
 export function httpProcessingQueue(
   environment: Record<string, string | undefined>
-): ImportQueue | undefined {
+): ProcessingQueue | undefined {
   const {
     CLOUDFLARE_ACCOUNT_ID: accountId,
     IIIF_QUEUE_ID: queueId,

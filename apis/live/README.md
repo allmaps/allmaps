@@ -21,3 +21,16 @@ It rejects redirects. Missing configuration disables HTTP imports with a 503.
 If the two configured credentials differ, Live returns 401 and the REST caller
 receives 502. Health checks and Editor WebSocket connections work independently
 of this credential.
+
+## Queue image thumbnails
+
+Set `THUMBNAILS_ENABLED=true` on the hosted Live service in Railway.
+Live uses `PUBLIC_REST_BASE_URL` and the same `LIVE_IMPORT_SECRET` as REST
+in that environment. Keep the local Live service disabled by default.
+
+After committing a georeferenced edit, Live checks whether the image needs
+thumbnails and sends its ID to `POST /internal/thumbnails/:imageId` on REST.
+REST authenticates the request and returns `202` after its own queue accepts
+the job. Development uses `iiif-processing-dev` and production uses
+`iiif-processing`. Live logs a failed request and a later edit or IIIF
+import can schedule the image again.

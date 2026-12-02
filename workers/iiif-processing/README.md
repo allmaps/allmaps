@@ -21,6 +21,36 @@ Increment its version when its inference rules change. On the next queued
 import the worker skips results with a current source checksum and processor
 version, including null results.
 
+## Image thumbnails
+
+Thumbnail generation requires a current georeferenced map and a saved IIIF
+image information document. If an edit arrives first, a later image import can
+queue the thumbnails after saving the document. Both imports and Live edits
+use this eligibility check. Each thumbnail message contains one canonical image ID.
+
+The workflow fetches one IIIF representation, using a bounded tile grid when
+the source only supports tiles. Cloudflare Images encodes three WebPs with
+maximum long edges of 256, 512 and 1024 pixels. Each keeps the aspect ratio
+and available resolution of the source. Append `/{imageId}/{size}.webp` to
+the hostname for the environment.
+
+| Environment | Public hostname              | R2 bucket                | Queue                 |
+| ----------- | ---------------------------- | ------------------------ | --------------------- |
+| Development | `dev.thumbnails.allmaps.org` | `allmaps-thumbnails-dev` | `iiif-processing-dev` |
+| Production  | `thumbnails.allmaps.org`     | `allmaps-thumbnails`     | `iiif-processing`     |
+
+The workflow sets `iiif.images.thumbnail_updated_at` after all three writes
+succeed. Retrying an interrupted upload overwrites the same keys. Importing
+changed image metadata clears the timestamp and makes the image eligible again.
+
+Each hosted Worker uses the `IMAGES` binding, the `THUMBNAILS` R2 binding and
+its own `IIIF_QUEUE` producer. Apply the database migration before deploying
+and enable the [Live API queue producer](../../apis/live/README.md#queue-image-thumbnails).
+
+To test on development, import or edit a single georeferenced image. Only
+images linked to that event become eligible for processing. The local
+Wrangler dev command disables thumbnails.
+
 ## Local development
 
 From the repository root, start the API runner with a shared PGlite database:
