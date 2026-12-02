@@ -1,6 +1,6 @@
 import { parseAnnotation, validateGeoreferencedMap } from '@allmaps/annotation'
 import { generateChecksum, generateId } from '@allmaps/id'
-import { ZodError } from 'zod'
+import { z, ZodError } from 'zod'
 
 import type { GeoreferencedMap } from '@allmaps/annotation'
 
@@ -25,10 +25,40 @@ export type ExistingMaps = {
 }
 
 export type MapImportResult = { imageId: string } & (
-  | { status: 'imported'; mapIds: string[] }
+  | { status: 'imported'; canonicalImageId: string; mapIds: string[] }
   | ({ status: 'conflict' } & ExistingMaps)
   | { status: 'failed' }
 )
+
+const savedImageSchema = z.object({
+  imageId: z.string().regex(/^[0-9a-f]{16}$/),
+  mapIds: z.array(z.string().min(1)).nonempty()
+})
+
+export function importedImageResult(imageId: string, response: unknown) {
+  // The Console submits one image per request. Live may canonicalize its ID.
+  const [saved] = z.tuple([savedImageSchema]).parse(response)
+  return {
+    status: 'imported' as const,
+    imageId,
+    canonicalImageId: saved.imageId,
+    mapIds: saved.mapIds
+  }
+}
+
+export function importedImageViewerUrl(
+  viewerBaseUrl: string,
+  annotationsBaseUrl: string,
+  canonicalImageId: string
+) {
+  const annotationUrl = new URL(
+    'images/' + canonicalImageId,
+    annotationsBaseUrl.replace(/\/+$/, '') + '/'
+  )
+  const viewer = new URL(viewerBaseUrl.replace(/\/+$/, '') + '/')
+  viewer.searchParams.set('url', annotationUrl.href)
+  return viewer.href
+}
 
 export async function prepareMapImport(
   file: string

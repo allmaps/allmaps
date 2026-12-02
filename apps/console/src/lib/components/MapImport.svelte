@@ -13,6 +13,7 @@
     MAP_IMPORT_FILE_LIMIT,
     MAP_IMPORT_FILE_LIMIT_LABEL,
     MAP_IMPORT_PAGE_SIZE,
+    importedImageViewerUrl,
     prepareMapImport
   } from '$lib/map-import.js'
   import { importMaps, previewMapImport } from '$lib/map-import.remote.js'
@@ -34,7 +35,7 @@
     reviewFailed?: boolean
     changed?: boolean
     importFailed?: boolean
-    importedMapCount?: number
+    imported?: Extract<MapImportResult, { status: 'imported' }>
   }
 
   type ImportSummary = {
@@ -63,7 +64,7 @@
   const remaining = $derived(
     images.filter(
       (image) =>
-        !image.exceedsSaveLimit && !reviews.get(image.imageId)?.importedMapCount
+        !image.exceedsSaveLimit && !reviews.get(image.imageId)?.imported
     )
   )
   async function prepareFile(files: FileList) {
@@ -128,7 +129,7 @@
         const review = reviews.get(imageId)
         return (
           !exceedsSaveLimit &&
-          !review?.importedMapCount &&
+          !review?.imported &&
           (!review?.existing || review.reviewFailed)
         )
       })
@@ -172,7 +173,7 @@
   function recordImportResult(outcome: MapImportResult) {
     const review = reviews.get(outcome.imageId)
     if (outcome.status === 'imported') {
-      reviews.set(outcome.imageId, { importedMapCount: outcome.mapIds.length })
+      reviews.set(outcome.imageId, { imported: outcome })
     } else if (outcome.status === 'conflict') {
       const changed =
         !!review?.existing &&
@@ -229,12 +230,15 @@
     }
   }
 
-  function viewerUrl(image: MapImportImage, imported: boolean) {
-    const viewer = `${viewerBaseUrl.replace(/\/+$/, '')}/`
-    if (imported) {
-      const annotationUrl = `${annotationsBaseUrl.replace(/\/+$/, '')}/images/${image.imageId}`
-      return `${viewer}?url=${encodeURIComponent(annotationUrl)}`
+  function viewerUrl(image: MapImportImage, canonicalImageId?: string) {
+    if (canonicalImageId) {
+      return importedImageViewerUrl(
+        viewerBaseUrl,
+        annotationsBaseUrl,
+        canonicalImageId
+      )
     }
+    const viewer = `${viewerBaseUrl.replace(/\/+$/, '')}/`
     const annotation = generateAnnotation(
       image.maps.length === 1 ? image.maps[0] : image.maps
     )
@@ -418,7 +422,7 @@
         {@const review = reviews.get(image.imageId)}
         {@const existingMapCount = review?.existing?.existingMapCount ?? 0}
         {@const incomingMapCount = image.maps.length}
-        {@const importedMapCount = review?.importedMapCount}
+        {@const importedMapCount = review?.imported?.mapIds.length}
         <li
           class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-3 py-3 text-sm sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:px-4"
         >
@@ -462,7 +466,7 @@
             class="col-start-2 flex flex-wrap items-center gap-3 sm:col-start-3 sm:flex-col sm:items-end sm:gap-1"
           >
             <a
-              href={viewerUrl(image, !!importedMapCount)}
+              href={viewerUrl(image, review?.imported?.canonicalImageId)}
               class="font-medium text-blue-700 underline underline-offset-2"
               target="_blank"
               rel="noreferrer"
