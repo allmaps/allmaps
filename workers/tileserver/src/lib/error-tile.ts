@@ -85,7 +85,7 @@ export function errorTilePixels(error: TileError, retina = false) {
 }
 
 export function createErrorTileResponse(error: TileError, request: Request) {
-  const pathname = new URL(request.url).pathname
+  const { pathname, searchParams } = new URL(request.url)
   const { pixels, size } = errorTilePixels(
     error,
     pathname.endsWith('@2x.png') || pathname.endsWith('@2x.webp')
@@ -95,9 +95,9 @@ export function createErrorTileResponse(error: TileError, request: Request) {
     ? encode_rgba_to_webp(pixels, size, size)
     : encode_rgba_to_png(pixels, size, size)
 
-  // Map clients generally discard non-2xx image responses. Expose the failure
-  // explicitly, while allowing the diagnostic image to be displayed.
+  // Default to 200 so status-checking map clients display the diagnostic image.
   return new Response(bytes, {
+    status: searchParams.get('error') === 'status' ? error.status : 200,
     headers: {
       'Content-Type': webp ? 'image/webp' : 'image/png',
       'Cache-Control': 'no-store',

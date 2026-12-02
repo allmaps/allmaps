@@ -1,16 +1,18 @@
-import { WebGL2Renderer, WebGL2WarpedMap } from '@allmaps/render/webgl2'
-import { WarpedMapList, WarpedMapEventType } from '@allmaps/render'
-import { mergeOptions, mergePartialOptions } from '@allmaps/stdlib'
+import { WebGL2Renderer } from '@allmaps/render/webgl2'
+import { WarpedMapEventType } from '@allmaps/render'
+import { fetchJson, mergeOptions, mergePartialOptions } from '@allmaps/stdlib'
 
+import type { WebGL2WarpedMap } from '@allmaps/render/webgl2'
 import type {
   AnimationOptions,
-  MaskOptions,
   ProjectionOptions,
-  BaseRenderOptions,
   Sprite,
+  WarpedMapList,
   WarpedMapListOptions,
   BatchMapResult,
-  BatchOptions
+  BatchOptions,
+  BaseRenderOptions,
+  SelectionOptions
 } from '@allmaps/render'
 import type { Point, Bbox, Ring, Gcp, Size } from '@allmaps/types'
 import type { TransformationType } from '@allmaps/transform'
@@ -40,9 +42,14 @@ export abstract class BaseWarpedMapLayer<
 
   renderer?: WebGL2Renderer
 
+  boundPassWarpedMapEvent = (event: Event) =>
+    this.nativePassWarpedMapEvent(event)
+  boundUpdate = () => this.nativeUpdate()
+
   /**
    * Creates a WarpedMapLayer instance
    *
+   * @param defaultSpecificWarpedMapLayerOptions - default SpecificWarpedMapLayerOptions
    * @param options - options
    */
   constructor(
@@ -66,7 +73,7 @@ export abstract class BaseWarpedMapLayer<
   abstract nativePassWarpedMapEvent(event: Event): void
 
   // Normal functions
-  // These function are copied automatically to @allmaps/openlayers and @allmaps/leaflet's WarpedMapLayer.ts
+  // These functions are copied automatically to @allmaps/openlayers and @allmaps/leaflet's WarpedMapLayer.ts
 
   // START_AUTOMATED_COPY
 
@@ -75,7 +82,8 @@ export abstract class BaseWarpedMapLayer<
    *
    * @param annotation - Georeference Annotation
    * @param mapOptions - Map options
-   * @returns Map IDs of the maps that were added, or an error per map
+   * @param batchOptions - Batch options
+   * @returns Batch results of the maps that were added
    */
   addGeoreferenceAnnotation(
     annotation: unknown,
@@ -98,7 +106,8 @@ export abstract class BaseWarpedMapLayer<
    * Removes a Georeference Annotation
    *
    * @param annotation - Georeference Annotation
-   * @returns Map IDs of the maps that were removed, or an error per map
+   * @param batchOptions - Batch options
+   * @returns Batch results of the maps that were removed
    */
   removeGeoreferenceAnnotation(
     annotation: unknown,
@@ -106,7 +115,7 @@ export abstract class BaseWarpedMapLayer<
   ): BatchMapResult[] {
     BaseWarpedMapLayer.assertRenderer(this.renderer)
 
-    const results = this.renderer.warpedMapList.removeGeoreferenceAnnotation(
+    const results = this.renderer.removeGeoreferenceAnnotation(
       annotation,
       batchOptions
     )
@@ -120,16 +129,24 @@ export abstract class BaseWarpedMapLayer<
    *
    * @param annotationUrl - URL of a Georeference Annotation
    * @param mapOptions - Map options
-   * @returns Map IDs of the maps that were added, or an error per map
+   * @param batchOptions - Batch options
+   * @returns Batch results of the maps that were added
+   * @throws {ResourceFetchError} If the annotation could not be fetched
    */
   async addGeoreferenceAnnotationByUrl(
     annotationUrl: string,
     mapOptions?: Partial<WebGL2WarpedMapOptions>,
     batchOptions?: Partial<BatchOptions>
   ): Promise<BatchMapResult[]> {
-    const annotation = await fetch(annotationUrl).then((response) =>
-      response.json()
-    )
+    BaseWarpedMapLayer.assertRenderer(this.renderer)
+    const renderer = this.renderer
+
+    const annotation = await fetchJson(annotationUrl)
+
+    // The layer was removed (or re-added) while fetching
+    if (this.renderer !== renderer) {
+      return []
+    }
 
     return this.addGeoreferenceAnnotation(annotation, mapOptions, batchOptions)
   }
@@ -138,15 +155,23 @@ export abstract class BaseWarpedMapLayer<
    * Removes a Georeference Annotation by URL
    *
    * @param annotationUrl - URL of a Georeference Annotation
-   * @returns Map IDs of the maps that were removed, or an error per map
+   * @param batchOptions - Batch options
+   * @returns Batch results of the maps that were removed
+   * @throws {ResourceFetchError} If the annotation could not be fetched
    */
   async removeGeoreferenceAnnotationByUrl(
     annotationUrl: string,
     batchOptions?: Partial<BatchOptions>
   ): Promise<BatchMapResult[]> {
-    const annotation = await fetch(annotationUrl).then((response) =>
-      response.json()
-    )
+    BaseWarpedMapLayer.assertRenderer(this.renderer)
+    const renderer = this.renderer
+
+    const annotation = await fetchJson(annotationUrl)
+
+    if (this.renderer !== renderer) {
+      return []
+    }
+
     return this.removeGeoreferenceAnnotation(annotation, batchOptions)
   }
 
@@ -237,8 +262,6 @@ export abstract class BaseWarpedMapLayer<
 
     await this.renderer.addSprites(sprites, imageUrl, imageSize)
     this.nativeUpdate()
-
-    return
   }
 
   /**
@@ -253,30 +276,41 @@ export abstract class BaseWarpedMapLayer<
   /**
    * Get mapIds for all maps in the layer
    *
-   * Note: more selection options are available on this function of WarpedMapList
+   * The options allow a.o. to:
+   * - filter for visible maps
+   * - filter for specific mapIds
+   * - filter for maps that overlap with a given point. Use geoPoint or projectedGeoPoint. Optionally specify projection for projectedGeoPoint. Use applyMask and applyAffineTransform to specify which mask should be used when computing overlap.
+   * - filter for maps whose bbox overlap with the specified bbox. Use geoBbox or projectedGeoBbox. Optionally specify projection for projectedGeoBbox. Use applyMask and applyAffineTransform to specify which mask should be used when computing overlap.
    *
+   * @param partialOptions - Selection and projection options, defaults to all maps, applied mask and current projection
    * @returns The mapIds of all maps
    */
-  getMapIds(): string[] {
+  getMapIds(
+    partialOptions?: Partial<SelectionOptions & ProjectionOptions>
+  ): string[] {
     BaseWarpedMapLayer.assertRenderer(this.renderer)
 
-    return this.renderer.warpedMapList.getMapIds()
+    return this.renderer.warpedMapList.getMapIds(partialOptions)
   }
 
   /**
    * Get the WarpedMap instances for all maps, or all selected maps
    *
-   * If no argument is passed, the WarpedMap instance of all maps in the layer is passed
+   * The options allow a.o. to:
+   * - filter for visible maps
+   * - filter for specific mapIds
+   * - filter for maps that overlap with a given point. Use geoPoint or projectedGeoPoint. Optionally specify projection for projectedGeoPoint. Use applyMask and applyAffineTransform to specify which mask should be used when computing overlap.
+   * - filter for maps whose bbox overlap with the specified bbox. Use geoBbox or projectedGeoBbox. Optionally specify projection for projectedGeoBbox. Use applyMask and applyAffineTransform to specify which mask should be used when computing overlap.
    *
-   * Note: more selection options are available on this function of WarpedMapList
-   *
-   * @param mapIds - Map IDs
+   * @param partialOptions - Selection and projection options, defaults to all maps, applied mask and current projection
    * @returns The WarpedMap instance of all (selected) map
    */
-  getWarpedMaps(mapIds?: string[]): Array<WebGL2WarpedMap> {
+  getWarpedMaps(
+    partialOptions?: Partial<SelectionOptions & ProjectionOptions>
+  ): Array<WebGL2WarpedMap> {
     BaseWarpedMapLayer.assertRenderer(this.renderer)
 
-    return this.renderer.warpedMapList.getWarpedMaps({ mapIds })
+    return this.renderer.warpedMapList.getWarpedMaps(partialOptions)
   }
 
   /**
@@ -295,13 +329,11 @@ export abstract class BaseWarpedMapLayer<
    *
    * The result is returned in lon-lat `EPSG:4326` by default.
    *
-   * Note: more selection options are available on this function of WarpedMapList
-   *
-   * @param options - Mask and projection options, defaults to applied mask and current projection
+   * @param options - Selection and projection options, defaults to applied mask and current projection
    * @returns The center of the bbox of all maps, in the chosen projection, or undefined if there were no maps.
    */
   getCenter(
-    options?: Partial<ProjectionOptions & MaskOptions>
+    options?: Partial<SelectionOptions & ProjectionOptions>
   ): Point | undefined {
     BaseWarpedMapLayer.assertRenderer(this.renderer)
 
@@ -313,20 +345,18 @@ export abstract class BaseWarpedMapLayer<
    *
    * The result is returned in lon-lat `EPSG:4326` by default.
    *
-   * Note: more selection options are available on this function of WarpedMapList
-   *
    * @param mapIds - Map IDs
-   * @param options - Mask and projection options, defaults to applied mask and current projection
+   * @param options - Selection and projection options, defaults to applied mask and current projection
    * @returns The center of the bbox of all selected maps, in the chosen projection, or undefined if there were no maps matching the selection.
    */
   getMapsCenter(
     mapIds: string[],
-    options?: Partial<ProjectionOptions & MaskOptions>
+    options?: Partial<SelectionOptions & ProjectionOptions>
   ): Point | undefined {
     BaseWarpedMapLayer.assertRenderer(this.renderer)
 
     return this.renderer.warpedMapList.getMapsCenter(
-      mergePartialOptions({ mapIds }, options)
+      mergePartialOptions(options, { mapIds })
     )
   }
 
@@ -335,13 +365,11 @@ export abstract class BaseWarpedMapLayer<
    *
    * The result is returned in lon-lat `EPSG:4326` by default.
    *
-   * Note: more selection options are available on this function of WarpedMapList
-   *
-   * @param options - Mask and projection options, defaults to applied mask and current projection
+   * @param options - Selection and projection options, defaults to applied mask and current projection
    * @returns The bbox of all maps, in the chosen projection, or undefined if there were no maps.
    */
   getBbox(
-    options?: Partial<ProjectionOptions & MaskOptions>
+    options?: Partial<SelectionOptions & ProjectionOptions>
   ): Bbox | undefined {
     BaseWarpedMapLayer.assertRenderer(this.renderer)
 
@@ -353,20 +381,18 @@ export abstract class BaseWarpedMapLayer<
    *
    * The result is returned in lon-lat `EPSG:4326` by default.
    *
-   * Note: more selection options are available on this function of WarpedMapList
-   *
    * @param mapIds - Map IDs
-   * @param options - Mask and projection options, defaults to applied mask and current projection
+   * @param options - Selection and projection options, defaults to applied mask and current projection
    * @returns The bbox of all selected maps, in the chosen projection, or undefined if there were no maps matching the selection.
    */
   getMapsBbox(
     mapIds: string[],
-    options?: Partial<ProjectionOptions & MaskOptions>
+    options?: Partial<SelectionOptions & ProjectionOptions>
   ): Bbox | undefined {
     BaseWarpedMapLayer.assertRenderer(this.renderer)
 
     return this.renderer.warpedMapList.getMapsBbox(
-      mergePartialOptions({ mapIds }, options)
+      mergePartialOptions(options, { mapIds })
     )
   }
 
@@ -375,14 +401,11 @@ export abstract class BaseWarpedMapLayer<
    *
    * The result is returned in lon-lat `EPSG:4326` by default.
    *
-   * Note: more selection options are available on this function of WarpedMapList
-   *
-   * @param mapIds - Map IDs
-   * @param options - Mask and projection options, defaults to applied mask and current projection
+   * @param options - Selection and projection options, defaults to applied mask and current projection
    * @returns The convex hull of all maps, in the chosen projection, or undefined if there were no maps.
    */
   getConvexHull(
-    options?: Partial<ProjectionOptions & MaskOptions>
+    options?: Partial<SelectionOptions & ProjectionOptions>
   ): Ring | undefined {
     BaseWarpedMapLayer.assertRenderer(this.renderer)
 
@@ -390,24 +413,22 @@ export abstract class BaseWarpedMapLayer<
   }
 
   /**
-   * Get the convex hull of all selected maps maps
+   * Get the convex hull of all selected maps
    *
    * The result is returned in lon-lat `EPSG:4326` by default.
    *
-   * Note: more selection options are available on this function of WarpedMapList
-   *
    * @param mapIds - Map IDs
-   * @param options - Mask and projection options, defaults to applied mask and current projection
+   * @param options - Selection and projection options, defaults to applied mask and current projection
    * @returns The convex hull of all selected maps, in the chosen projection, or undefined if there were no maps matching the selection.
    */
   getMapsConvexHull(
     mapIds: string[],
-    options?: Partial<ProjectionOptions & MaskOptions>
+    options?: Partial<SelectionOptions & ProjectionOptions>
   ): Ring | undefined {
     BaseWarpedMapLayer.assertRenderer(this.renderer)
 
     return this.renderer.warpedMapList.getMapsConvexHull(
-      mergePartialOptions({ mapIds }, options)
+      mergePartialOptions(options, { mapIds })
     )
   }
 
@@ -449,7 +470,7 @@ export abstract class BaseWarpedMapLayer<
   /**
    * Get the default options of a map
    *
-   * These come from the default option settings for WebGL2WarpedMaps and the map's georeferenced map proporties
+   * These come from the default option settings for WebGL2WarpedMaps and the map's georeferenced map properties
    *
    * @param mapId - Map ID for which the options apply
    */
@@ -463,14 +484,14 @@ export abstract class BaseWarpedMapLayer<
    * Get the layer options
    */
   getLayerOptions(): Partial<
-    SpecificWarpedMapLayerOptions & Partial<WebGL2RenderOptions>
+    SpecificWarpedMapLayerOptions & WebGL2RenderOptions
   > {
     BaseWarpedMapLayer.assertRenderer(this.renderer)
 
     return mergePartialOptions(
-      this.options,
-      this.renderer.getOptions()
-    ) as Partial<SpecificWarpedMapLayerOptions & Partial<WebGL2RenderOptions>>
+      this.renderer.getOptions(),
+      this.options
+    ) as Partial<SpecificWarpedMapLayerOptions & WebGL2RenderOptions>
   }
 
   /**
@@ -515,7 +536,7 @@ export abstract class BaseWarpedMapLayer<
   setOptions(
     options?:
       Partial<SpecificWarpedMapLayerOptions> | Partial<WebGL2RenderOptions>
-  ): void {
+  ) {
     this.options = mergeOptions(this.options, options)
   }
 
@@ -526,6 +547,7 @@ export abstract class BaseWarpedMapLayer<
    *
    * @param layerOptions - Layer options to set
    * @param animationOptions - Animation options
+   * @example
    * ```js
    * warpedMapLayer.setLayerOptions({ transformationType: 'thinPlateSpline' })
    * ```
@@ -533,7 +555,7 @@ export abstract class BaseWarpedMapLayer<
   setLayerOptions(
     layerOptions?: Partial<WarpedMapListOptions<WebGL2WarpedMap>>,
     animationOptions?: Partial<AnimationOptions>
-  ): void {
+  ) {
     BaseWarpedMapLayer.assertRenderer(this.renderer)
 
     this.renderer.setListOptions(layerOptions, animationOptions)
@@ -549,10 +571,7 @@ export abstract class BaseWarpedMapLayer<
     transformationType?: TransformationType,
     animationOptions?: Partial<AnimationOptions>
   ) {
-    return this.setLayerOptions(
-      { transformationType: transformationType },
-      animationOptions
-    )
+    return this.setLayerOptions({ transformationType }, animationOptions)
   }
 
   /**
@@ -618,11 +637,7 @@ export abstract class BaseWarpedMapLayer<
     transformationType?: TransformationType,
     animationOptions?: Partial<AnimationOptions>
   ) {
-    return this.setMapOptions(
-      mapId,
-      { transformationType: transformationType },
-      animationOptions
-    )
+    return this.setMapOptions(mapId, { transformationType }, animationOptions)
   }
 
   /**
@@ -644,11 +659,7 @@ export abstract class BaseWarpedMapLayer<
     transformationType?: TransformationType,
     animationOptions?: Partial<AnimationOptions>
   ) {
-    return this.setMapsOptions(
-      mapIds,
-      { transformationType: transformationType },
-      animationOptions
-    )
+    return this.setMapsOptions(mapIds, { transformationType }, animationOptions)
   }
 
   /**
@@ -790,7 +801,7 @@ export abstract class BaseWarpedMapLayer<
    * @param animationOptions - Animation options
    * @example
    * ```js
-   * warpedMapLayer.setMapsOptions((mapId) => mapId == myMapId ? { transformationType: 'thinPlateSpline' } : undefined, {visible: true})
+   * warpedMapLayer.setMapsAndLayerOptions((mapId) => mapId == myMapId ? { transformationType: 'thinPlateSpline' } : undefined, {visible: true})
    * ```
    */
   setMapsAndLayerOptions(
@@ -799,31 +810,6 @@ export abstract class BaseWarpedMapLayer<
     ) => Partial<WebGL2WarpedMapOptions> | undefined,
     layerOptions?: Partial<WarpedMapListOptions<WebGL2WarpedMap>>,
     animationOptions?: Partial<AnimationOptions>
-  ): void
-  setMapsAndLayerOptions(
-    mapIds: string[],
-    mapsOptions?: Partial<WebGL2WarpedMapOptions>,
-    layerOptions?: Partial<WarpedMapListOptions<WebGL2WarpedMap>>,
-    animationOptions?: Partial<AnimationOptions>
-  ): void
-  setMapsAndLayerOptions(
-    mapsOptionsCallbackFn: (
-      mapId: string
-    ) => Partial<WebGL2WarpedMapOptions> | undefined,
-    layerOptions?: Partial<WarpedMapListOptions<WebGL2WarpedMap>>,
-    animationOptions?: Partial<AnimationOptions>
-  ): void
-  setMapsAndLayerOptions(
-    firstArgument:
-      | string[]
-      | ((mapId: string) => Partial<WebGL2WarpedMapOptions> | undefined),
-    secondArgument?:
-      | Partial<WebGL2WarpedMapOptions>
-      | Partial<WarpedMapListOptions<WebGL2WarpedMap>>,
-    thirdArgument?:
-      | Partial<WarpedMapListOptions<WebGL2WarpedMap>>
-      | Partial<AnimationOptions>,
-    fourthArgument?: Partial<AnimationOptions>
   ): void
   setMapsAndLayerOptions(
     firstArgument:
@@ -858,7 +844,7 @@ export abstract class BaseWarpedMapLayer<
    * @param animationOptions - Animation options
    */
   resetLayerOptions(
-    layerOptionKeys?: string[],
+    layerOptionKeys?: Array<keyof WarpedMapListOptions<WebGL2WarpedMap>>,
     animationOptions?: Partial<AnimationOptions>
   ) {
     BaseWarpedMapLayer.assertRenderer(this.renderer)
@@ -902,14 +888,6 @@ export abstract class BaseWarpedMapLayer<
     secondArgument?:
       Array<keyof WebGL2WarpedMapOptions> | Partial<AnimationOptions>,
     thirdArgument?: Partial<AnimationOptions>
-  ): void
-  resetMapsOptions(
-    firstArgument?:
-      | string[]
-      | ((mapId: string) => Array<keyof WebGL2WarpedMapOptions> | undefined),
-    secondArgument?:
-      Array<keyof WebGL2WarpedMapOptions> | Partial<AnimationOptions>,
-    thirdArgument?: Partial<AnimationOptions>
   ): void {
     BaseWarpedMapLayer.assertRenderer(this.renderer)
 
@@ -930,7 +908,7 @@ export abstract class BaseWarpedMapLayer<
   resetMapsAndListOptions(
     mapIds: string[],
     mapsOptionKeys?: Array<keyof WebGL2WarpedMapOptions>,
-    layerOptionKeys?: Array<keyof WebGL2WarpedMapOptions>,
+    layerOptionKeys?: Array<keyof WarpedMapListOptions<WebGL2WarpedMap>>,
     animationOptions?: Partial<AnimationOptions>
   ): void
   /**
@@ -950,25 +928,19 @@ export abstract class BaseWarpedMapLayer<
     mapsOptionKeysCallbackFn: (
       mapId: string
     ) => Array<keyof WebGL2WarpedMapOptions> | undefined,
-    layerOptionKeys?: Array<keyof WebGL2WarpedMapOptions>,
+    layerOptionKeys?: Array<keyof WarpedMapListOptions<WebGL2WarpedMap>>,
     animationOptions?: Partial<AnimationOptions>
   ): void
   resetMapsAndListOptions(
     firstArgument?:
       | string[]
       | ((mapId: string) => Array<keyof WebGL2WarpedMapOptions> | undefined),
-    secondArgument?: Array<keyof WebGL2WarpedMapOptions>,
+    secondArgument?:
+      | Array<keyof WebGL2WarpedMapOptions>
+      | Array<keyof WarpedMapListOptions<WebGL2WarpedMap>>,
     thirdArgument?:
-      Array<keyof WebGL2WarpedMapOptions> | Partial<AnimationOptions>,
-    fourthArgument?: Partial<AnimationOptions>
-  ): void
-  resetMapsAndListOptions(
-    firstArgument?:
-      | string[]
-      | ((mapId: string) => Array<keyof WebGL2WarpedMapOptions> | undefined),
-    secondArgument?: Array<keyof WebGL2WarpedMapOptions>,
-    thirdArgument?:
-      Array<keyof WebGL2WarpedMapOptions> | Partial<AnimationOptions>,
+      | Array<keyof WarpedMapListOptions<WebGL2WarpedMap>>
+      | Partial<AnimationOptions>,
     fourthArgument?: Partial<AnimationOptions>
   ): void {
     BaseWarpedMapLayer.assertRenderer(this.renderer)
@@ -996,7 +968,7 @@ export abstract class BaseWarpedMapLayer<
    * Send maps to back
    * @param mapIds - IDs of the maps
    */
-  sendMapsToBack(mapIds: string[]) {
+  sendMapsToBack(mapIds: Iterable<string>) {
     BaseWarpedMapLayer.assertRenderer(this.renderer)
 
     this.renderer.warpedMapList.sendMapsToBack(mapIds)
@@ -1052,103 +1024,105 @@ export abstract class BaseWarpedMapLayer<
 
     this.renderer.warpedMapList.addEventListener(
       WarpedMapEventType.IMAGEINFOSADDED,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.warpedMapList.addEventListener(
       WarpedMapEventType.WARPEDMAPADDED,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.warpedMapList.addEventListener(
       WarpedMapEventType.WARPEDMAPREMOVED,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.addEventListener(
       WarpedMapEventType.WARPEDMAPENTERED,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.addEventListener(
       WarpedMapEventType.WARPEDMAPLEFT,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.addEventListener(
       WarpedMapEventType.IMAGELOADED,
-      this.nativeUpdate.bind(this)
+      this.boundUpdate
     )
 
     this.renderer.addEventListener(
       WarpedMapEventType.IMAGEINFOFETCHERROR,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.addEventListener(
       WarpedMapEventType.ERROR,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.tileCache.addEventListener(
       WarpedMapEventType.MAPTILELOADED,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.tileCache.addEventListener(
       WarpedMapEventType.TILEFETCHERROR,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.spritesTileCache.addEventListener(
       WarpedMapEventType.MAPTILESLOADEDFROMSPRITES,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.tileCache.addEventListener(
       WarpedMapEventType.MAPTILEDELETED,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.tileCache.addEventListener(
       WarpedMapEventType.FIRSTMAPTILELOADED,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.tileCache.addEventListener(
       WarpedMapEventType.REQUESTEDTILESLOADING,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.tileCache.addEventListener(
       WarpedMapEventType.ALLREQUESTEDTILESLOADED,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.warpedMapList.addEventListener(
       WarpedMapEventType.CLEARED,
-      this.nativeUpdate.bind(this)
+      this.boundUpdate
     )
 
     this.renderer.warpedMapList.addEventListener(
       WarpedMapEventType.PREPARECHANGE,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.warpedMapList.addEventListener(
       WarpedMapEventType.IMMEDIATECHANGE,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.warpedMapList.addEventListener(
       WarpedMapEventType.ANIMATEDCHANGE,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
-    this.renderer.addEventListener(
+    this.renderer.warpedMapList.addEventListener(
       WarpedMapEventType.CHANGED,
-      this.nativeUpdate.bind(this)
+      this.boundUpdate
     )
+
+    this.renderer.addEventListener(WarpedMapEventType.CHANGED, this.boundUpdate)
   }
 
   removeEventListeners() {
@@ -1158,102 +1132,107 @@ export abstract class BaseWarpedMapLayer<
 
     this.renderer.warpedMapList.removeEventListener(
       WarpedMapEventType.IMAGEINFOSADDED,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.warpedMapList.removeEventListener(
       WarpedMapEventType.WARPEDMAPADDED,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.warpedMapList.removeEventListener(
       WarpedMapEventType.WARPEDMAPREMOVED,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.removeEventListener(
       WarpedMapEventType.WARPEDMAPENTERED,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.removeEventListener(
       WarpedMapEventType.WARPEDMAPLEFT,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.removeEventListener(
       WarpedMapEventType.IMAGELOADED,
-      this.nativeUpdate.bind(this)
+      this.boundUpdate
     )
 
     this.renderer.removeEventListener(
       WarpedMapEventType.IMAGEINFOFETCHERROR,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.removeEventListener(
       WarpedMapEventType.ERROR,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.tileCache.removeEventListener(
       WarpedMapEventType.MAPTILELOADED,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.tileCache.removeEventListener(
       WarpedMapEventType.TILEFETCHERROR,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.spritesTileCache.removeEventListener(
       WarpedMapEventType.MAPTILESLOADEDFROMSPRITES,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.tileCache.removeEventListener(
       WarpedMapEventType.MAPTILEDELETED,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.tileCache.removeEventListener(
       WarpedMapEventType.FIRSTMAPTILELOADED,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.tileCache.removeEventListener(
       WarpedMapEventType.REQUESTEDTILESLOADING,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.tileCache.removeEventListener(
       WarpedMapEventType.ALLREQUESTEDTILESLOADED,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.warpedMapList.removeEventListener(
       WarpedMapEventType.CLEARED,
-      this.nativeUpdate.bind(this)
+      this.boundUpdate
     )
 
     this.renderer.warpedMapList.removeEventListener(
       WarpedMapEventType.PREPARECHANGE,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.warpedMapList.removeEventListener(
       WarpedMapEventType.IMMEDIATECHANGE,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
     )
 
     this.renderer.warpedMapList.removeEventListener(
       WarpedMapEventType.ANIMATEDCHANGE,
-      this.nativePassWarpedMapEvent.bind(this)
+      this.boundPassWarpedMapEvent
+    )
+
+    this.renderer.warpedMapList.removeEventListener(
+      WarpedMapEventType.CHANGED,
+      this.boundUpdate
     )
 
     this.renderer.removeEventListener(
       WarpedMapEventType.CHANGED,
-      this.nativeUpdate.bind(this)
+      this.boundUpdate
     )
   }
 

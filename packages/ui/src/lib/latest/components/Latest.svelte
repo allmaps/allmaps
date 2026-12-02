@@ -14,6 +14,8 @@
     count?: number
     mapsApiBaseUrl?: string
     annotationsApiBaseUrl?: string
+    editorBaseUrl?: string
+    viewerBaseUrl?: string
     organizationSlug?: string
     organizationName?: string
     showHeader?: boolean
@@ -25,6 +27,8 @@
     count = 100,
     mapsApiBaseUrl = 'https://api.allmaps.org',
     annotationsApiBaseUrl = 'https://annotations.allmaps.org',
+    editorBaseUrl = 'https://editor.allmaps.org',
+    viewerBaseUrl = 'https://viewer.allmaps.org',
     organizationSlug,
     organizationName,
     showHeader = false,
@@ -33,6 +37,12 @@
   }: Props = $props()
 
   const uiState = setUiState()
+
+  const linkBaseUrls = $derived({
+    annotationsApiBaseUrl,
+    editorBaseUrl,
+    viewerBaseUrl
+  })
 
   let apiMaps: unknown[] = $state([])
 
@@ -60,11 +70,11 @@
 
 <Collection>
   {#if showHeader}
-    <Header {organizationName} />
+    <Header {organizationName} {editorBaseUrl} />
   {/if}
   {#if uiState.loading}
     <Loading {count} />
   {:else}
-    <Items {apiMaps} {showProperties} {showUrls} />
+    <Items {apiMaps} {linkBaseUrls} {showProperties} {showUrls} />
   {/if}
 </Collection>

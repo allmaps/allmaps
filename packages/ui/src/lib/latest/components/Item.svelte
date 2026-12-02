@@ -9,7 +9,7 @@
   } from '$lib/latest/shared/map.js'
 
   import { geometryToPath } from '$lib/latest/shared/geometry.js'
-  import { getUrls } from '$lib/latest/shared/urls.js'
+  import { getUrls, type LinkBaseUrls } from '$lib/latest/shared/urls.js'
 
   import { getUiState } from '$lib/latest/state/ui.svelte.js'
 
@@ -21,6 +21,7 @@
 
   type Props = {
     apiMap: unknown
+    linkBaseUrls: LinkBaseUrls
     showProperties: boolean
     showUrls: boolean
     strokeColor: string
@@ -29,6 +30,7 @@
 
   let {
     apiMap,
+    linkBaseUrls,
     showProperties,
     showUrls,
     strokeColor,
@@ -43,7 +45,7 @@
   onMount(async () => {
     try {
       map = parseGeoreferencedMap(apiMap)
-      urls = await getUrls(map)
+      urls = await getUrls(map, linkBaseUrls)
       displayMap = await getDisplayMap(map, apiMap)
     } catch (err) {
       if (err instanceof Error) {

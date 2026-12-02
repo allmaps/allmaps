@@ -119,14 +119,19 @@ export function createBetterAuthPlugin<TEnv = Record<string, unknown>>(
             )
           }
         },
-        getLimitRole: async (): Promise<UserRole> => {
-          const session = await getOptionalSession()
+        getLimitRole: async (current = false): Promise<UserRole> => {
+          const session = await (current
+            ? getCurrentSession()
+            : getOptionalSession())
           return getUserLimitRole(session?.user)
         },
         getOrganizationLimitRole: async (
-          organization: OrganizationReference
+          organization: OrganizationReference,
+          current = false
         ): Promise<UserRole> => {
-          const session = await getOptionalSession()
+          const session = await (current
+            ? getCurrentSession()
+            : getOptionalSession())
           const userRole = getUserLimitRole(session?.user)
 
           if (userRole === 'admin' || userRole === 'collaborator') {

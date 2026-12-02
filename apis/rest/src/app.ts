@@ -1,8 +1,11 @@
-import type { ImportQueue } from './imports.js'
+import {
+  ResponseError,
+  paginationHeaders,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { cors } from '@elysiajs/cors'
 import { openapi } from '@elysiajs/openapi'
 
-import { setCacheControl } from '@allmaps/api-shared'
 import {
   createCachePolicy,
   documentMapQueryParameters,
@@ -18,6 +21,7 @@ import {
   createBetterAuthRoutes as createSharedBetterAuthRoutes
 } from './elysia.js'
 
+import type { ImportQueue } from './imports.js'
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { RestEnv } from '@allmaps/env/rest'
 
@@ -62,6 +66,13 @@ const openApiTags = [
   { name: 'Projections' },
   { name: 'Authentication' }
 ]
+
+const browseRoutes = new Set([
+  '/users',
+  '/organizations',
+  '/organizations/:organizationId/images',
+  '/maps'
+])
 
 export function createApp(
   env: RestEnv,
@@ -111,7 +122,25 @@ export function createApp(
         return status(403, { error: 'Untrusted origin' })
       }
     })
-    .use(cors({ origin: () => true, credentials: false }))
+    .use(
+      cors({
+        origin: () => true,
+        credentials: false,
+        exposeHeaders: paginationHeaders
+      })
+    )
+    .onTransform(({ query, request, route }) => {
+      if (
+        request.method === 'GET' &&
+        query.cursor !== undefined &&
+        !browseRoutes.has(route)
+      ) {
+        throw new ResponseError(
+          'Cursor pagination is unavailable for this endpoint',
+          400
+        )
+      }
+    })
     .use(createCachePolicy())
     .onAfterHandle(documentMapQueryParameters)
     .use(

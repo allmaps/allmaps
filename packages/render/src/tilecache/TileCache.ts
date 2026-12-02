@@ -34,6 +34,8 @@ const MAX_FAILED_TILE_URLS = 5000
  * Class that fetches and caches IIIF tiles.
  */
 export class TileCache<D> extends EventTarget {
+  #destroyed = false
+
   cacheableTileFactory: CacheableTileFactory<D>
   fetchFn?: FetchFn
   tileCacheForTilesFromSprites?: TileCache<D>
@@ -185,9 +187,16 @@ export class TileCache<D> extends EventTarget {
    * @param partialTileCacheOptions - Options
    */
   setOptions(partialTileCacheOptions?: Partial<TileCacheOptions<D>>) {
-    this.fetchFn = partialTileCacheOptions?.fetchFn
-    this.tileCacheForTilesFromSprites =
-      partialTileCacheOptions?.tileCacheForSprites
+    if (partialTileCacheOptions && 'fetchFn' in partialTileCacheOptions) {
+      this.fetchFn = partialTileCacheOptions.fetchFn
+    }
+    if (
+      partialTileCacheOptions &&
+      'tileCacheForSprites' in partialTileCacheOptions
+    ) {
+      this.tileCacheForTilesFromSprites =
+        partialTileCacheOptions.tileCacheForSprites
+    }
   }
 
   // TODO: this function needs a new name!
@@ -197,6 +206,10 @@ export class TileCache<D> extends EventTarget {
    * @param fetchableTiles
    */
   requestFetchableTiles(fetchableTiles: FetchableTile[]) {
+    if (this.#destroyed) {
+      return
+    }
+
     const previousKeys = new Set(
       this.fetchableTiles.map((fetchableTile) => fetchableTile.fetchableTileKey)
     )
@@ -279,8 +292,24 @@ export class TileCache<D> extends EventTarget {
     this.tilesByTileUrl = new Map()
     this.mapIdsByTileUrl = new Map()
     this.tileUrlsByMapId = new Map()
+    this.tileRemoveQueue = []
+    // Otherwise re-requesting identical tiles early-returns in requestFetchableTiles
+    this.fetchableTiles = []
     this.#failedTimestampsByTileUrl.clear()
+
+    const wasFetching = this.tilesFetchingCount > 0
     this.tilesFetchingCount = 0
+    // Settle anyone awaiting allRequestedTilesLoaded()
+    if (wasFetching) {
+      this.dispatchEvent(
+        new WarpedMapEvent(WarpedMapEventType.ALLREQUESTEDTILESLOADED)
+      )
+    }
+  }
+
+  destroy() {
+    this.#destroyed = true
+    this.clear()
   }
 
   // Record a failed tile URL (bounded, evicting the oldest entry when full).
@@ -294,10 +323,6 @@ export class TileCache<D> extends EventTarget {
       }
     }
     this.#failedTimestampsByTileUrl.set(tileUrl, Date.now())
-  }
-
-  destroy() {
-    this.clear()
   }
 
   protected requestFetchableTile(fetchableTile: FetchableTile) {
@@ -352,6 +377,10 @@ export class TileCache<D> extends EventTarget {
 
   // Directly add cached tiles created from sprites
   addCachedTile(cachedTile: CachedTile<D>) {
+    if (this.#destroyed) {
+      return
+    }
+
     const mapId = cachedTile.fetchableTile.mapId
     const tileUrl = cachedTile.fetchableTile.tileUrl
 
