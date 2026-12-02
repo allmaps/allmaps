@@ -726,6 +726,32 @@ it('leaves a legacy document with existing edits reachable when discovery finds 
   expect((await migrated.json()).maps).toHaveLength(1)
 })
 
+it('returns empty version history for an existing image or alias and 404 for an unknown image', async () => {
+  const uri = base + '/no-versions'
+  const alias = uri + '/alias'
+  await context.db.insert(schema.images).values({ id: hash(uri), uri })
+  await context.db.insert(schema.imageAliases).values({
+    imageId: hash(alias),
+    canonicalImageId: hash(uri)
+  })
+
+  const versions = (uri: string) =>
+    context.rest.handle(
+      new Request(
+        context.env.PUBLIC_REST_BASE_URL + '/images/' + hash(uri) + '/versions'
+      )
+    )
+
+  for (const imageUri of [uri, alias]) {
+    const response = await versions(imageUri)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual([])
+  }
+
+  const unknown = await versions(uri + '/unknown')
+  expect(unknown.status).toBe(404)
+})
+
 it('reads image details and saved resources in one query for each image ID', async () => {
   const current = base + '/single-read/current'
   const old = base + '/single-read/old'
