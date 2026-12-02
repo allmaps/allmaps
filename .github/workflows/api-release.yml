@@ -2,9 +2,11 @@ name: APIs
 
 on:
   pull_request:
-    paths:
+    paths: &api-paths
       - '.github/workflows/api-release.yml'
       - 'apis/**'
+      # API tests run SvelteKit sync for the Editor and import its API client.
+      - 'apps/editor/**'
       - 'workers/iiif-processing/**'
       # Include shared packages conservatively as API dependencies evolve.
       - 'packages/**'
@@ -30,6 +32,7 @@ on:
       - 'port.js'
   push:
     branches: [develop, main]
+    paths: *api-paths
   workflow_dispatch:
 
 permissions:
@@ -45,12 +48,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
+          package-manager-cache: false
       - uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
         with:
           install: false
@@ -82,13 +86,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
+          package-manager-cache: false
       - uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
         with:
           install: false

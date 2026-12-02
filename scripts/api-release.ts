@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { setTimeout } from 'node:timers/promises'
+import { minimatch } from 'minimatch'
+import { parse } from 'yaml'
 import {
   hyperdriveTarget,
   readWorkerConfiguration,
@@ -190,23 +192,73 @@ export async function preflight(
   }
 
   // Check last, immediately before migration, after waiting for the release lock.
-  const head = await jsonResponse(
-    await request(
-      `https://api.github.com/repos/${repository}/git/ref/heads/${target.branch}`,
-      {
+  async function github(path: string) {
+    return jsonResponse(
+      await request(`https://api.github.com/repos/${repository}/${path}`, {
         headers: {
           Authorization: `Bearer ${githubToken}`,
           Accept: 'application/vnd.github+json'
         },
         signal: AbortSignal.timeout(30_000)
-      }
-    ),
-    'GitHub'
-  )
-  if (head.object?.sha !== target.sha)
-    throw new Error(
-      'This release is stale. Run the workflow for the current branch head.'
+      }),
+      'GitHub'
     )
+  }
+  const head = await github(`git/ref/heads/${target.branch}`)
+  const headSha = head.object?.sha
+  if (headSha === target.sha) return
+  if (typeof headSha !== 'string' || !/^[a-f0-9]{40}$/.test(headSha))
+    throw new Error('GitHub returned an invalid branch head')
+
+  const comparison = await github(
+    `compare/${target.sha}...${headSha}?per_page=1`
+  )
+  // GitHub returns at most 300 files on the first comparison page.
+  if (
+    comparison.status !== 'ahead' ||
+    comparison.merge_base_commit?.sha !== target.sha ||
+    !Array.isArray(comparison.files) ||
+    comparison.files.length >= 300
+  )
+    throw new Error(
+      'This release is stale or the comparison is incomplete. Run the workflow for the current branch head.'
+    )
+
+  const workflow = parse(
+    readFileSync(
+      new URL('../.github/workflows/api-release.yml', import.meta.url),
+      'utf8'
+    )
+  )
+  const paths: string[] = workflow.on.push.paths
+  if (
+    !Array.isArray(paths) ||
+    !paths.length ||
+    !paths.every(
+      (pattern) =>
+        typeof pattern === 'string' &&
+        pattern.length &&
+        !pattern.startsWith('!')
+    )
+  )
+    throw new Error(
+      'Expected a list of included API release paths in the workflow'
+    )
+
+  for (const file of comparison.files) {
+    const filenames =
+      file.status === 'renamed'
+        ? [file.filename, file.previous_filename]
+        : [file.filename]
+    for (const filename of filenames) {
+      if (typeof filename !== 'string' || !filename)
+        throw new Error('GitHub returned an incomplete file comparison')
+      if (paths.some((pattern) => minimatch(filename, pattern, { dot: true })))
+        throw new Error(
+          `This release is stale. API release input changed: ${filename}`
+        )
+    }
+  }
 }
 
 export async function waitForRailway(

@@ -20,6 +20,9 @@ export default defineConfig({
     setupFiles: ['./test/helpers/setup.ts'],
     testTimeout: 30000,
     hookTimeout: 60000,
-    fileParallelism: false
+    pool: 'forks',
+    isolate: true,
+    fileParallelism: true,
+    maxWorkers: 2
   }
 })

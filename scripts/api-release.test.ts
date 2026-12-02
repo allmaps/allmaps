@@ -214,14 +214,6 @@ test('preflight checks credentials, target Workers, Railway token scope and the 
     /Missing RAILWAY_SERVICE_ID/
   )
   await assert.rejects(
-    preflight(environment, async (url, options) =>
-      String(url).includes('api.github.com')
-        ? Response.json({ object: { sha: 'b'.repeat(40) } })
-        : success(url, options)
-    ),
-    /release is stale/
-  )
-  await assert.rejects(
     preflight(
       { ...environment, RAILWAY_ENVIRONMENT_ID: 'wrong-environment' },
       success
@@ -235,6 +227,60 @@ test('preflight checks credentials, target Workers, Railway token scope and the 
         : success(url, options)
     ),
     /must exist before release/
+  )
+})
+
+test('preflight permits unrelated changes after the tested commit and rejects stale or unverifiable releases', async () => {
+  const head = 'b'.repeat(40)
+  const docs = { status: 'modified', filename: 'apps/docs/public/_headers' }
+  const compare = (overrides: Record<string, unknown>) =>
+    preflight(environment, async (url, options) => {
+      if (String(url).endsWith('/git/ref/heads/develop'))
+        return Response.json({ object: { sha: head } })
+      if (String(url).includes('/compare/')) {
+        assert.ok(String(url).endsWith(`/compare/${sha}...${head}?per_page=1`))
+        return Response.json({
+          status: 'ahead',
+          merge_base_commit: { sha },
+          files: [docs],
+          ...overrides
+        })
+      }
+      return success(url, options)
+    })
+
+  await compare({})
+  for (const filename of [
+    'apis/rest/src/app.ts',
+    'packages/db/.config',
+    'package.json',
+    'apps/viewer/package.json',
+    '.github/workflows/api-release.yml'
+  ])
+    await assert.rejects(
+      compare({ files: [docs, { status: 'modified', filename }] }),
+      /release is stale/
+    )
+  await assert.rejects(
+    compare({
+      files: [
+        {
+          ...docs,
+          status: 'renamed',
+          previous_filename: 'apis/live/railway.json'
+        }
+      ]
+    }),
+    /release is stale/
+  )
+  await assert.rejects(compare({ status: 'diverged' }), /release is stale/)
+  await assert.rejects(
+    compare({ files: Array(300).fill(docs) }),
+    /comparison is incomplete/
+  )
+  await assert.rejects(
+    compare({ files: undefined }),
+    /comparison is incomplete/
   )
 })
 
