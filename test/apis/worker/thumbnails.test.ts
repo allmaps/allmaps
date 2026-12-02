@@ -171,7 +171,7 @@ it('checks tile budgets before requesting tiles and uses a coarser level when it
   expect(tile).not.toHaveBeenCalled()
   expect(fetchFn).not.toHaveBeenCalled()
   const sheet = await thumbnailSource(info([16, 32]))
-  const bytes = Buffer.from(await sheet.arrayBuffer())
+  const bytes = Buffer.from(await sheet.blob.arrayBuffer())
   expect(await sharp(bytes).metadata()).toMatchObject({
     width: 512,
     height: 512,

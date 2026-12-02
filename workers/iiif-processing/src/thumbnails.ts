@@ -15,13 +15,26 @@ export async function publishThumbnails(
     columns: { data: true, checksum: true }
   })
   if (!source?.data) return
-  const blob = await thumbnailSource(Image.parse(source.data))
+  const thumbnail = await thumbnailSource(Image.parse(source.data))
   const thumbnails: { size: number; bytes: ArrayBuffer }[] = []
   for (const size of [256, 512, 1024]) {
-    const result = await env.IMAGES.input(blob.stream())
-      .transform({ width: size, height: size, fit: 'scale-down' })
-      .output({ format: 'image/webp', quality: 82 })
-    thumbnails.push({ size, bytes: await result.response().arrayBuffer() })
+    try {
+      const result = await env.IMAGES.input(thumbnail.blob.stream())
+        .transform({ width: size, height: size, fit: 'scale-down' })
+        .output({ format: 'image/webp', quality: 82 })
+      thumbnails.push({ size, bytes: await result.response().arrayBuffer() })
+    } catch (cause) {
+      const detail = cause instanceof Error ? cause.message : String(cause)
+      throw new Error(
+        'Could not generate ' +
+          size +
+          'px thumbnail from ' +
+          thumbnail.source +
+          ': ' +
+          detail,
+        { cause }
+      )
+    }
   }
 
   // Fetch and encode before taking the lock so slow IIIF servers don't block edits.
