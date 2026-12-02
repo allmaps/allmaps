@@ -1,4 +1,4 @@
-import { submit, verifiedImportBody, type ImportQueue } from '../imports.js'
+import { submit, editorImportBody, type ImportQueue } from '../imports.js'
 import { t } from 'elysia'
 
 import { apiExamples } from '@allmaps/api-shared/elysia'
@@ -464,8 +464,8 @@ export function createImagesRoutes(
         submit(db, queue, 'image', body, { expectedId: params.imageId }),
       {
         params: t.Object({ imageId: t.String({ pattern: '^[0-9a-f]{16}$' }) }),
-        body: verifiedImportBody,
-        detail: { hide: true, summary: 'Submit a verified IIIF import' }
+        body: editorImportBody,
+        detail: { hide: true, summary: 'Request an IIIF source refresh' }
       }
     )
     .post(

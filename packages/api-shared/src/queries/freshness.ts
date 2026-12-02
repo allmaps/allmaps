@@ -1,7 +1,7 @@
-import { and, eq, gt, isNotNull, sql } from 'drizzle-orm'
+import { and, eq, isNotNull } from 'drizzle-orm'
 import { schema, type DbOrTx } from '@allmaps/db'
 
-export async function findFreshSource(
+export async function findMatchingSource(
   db: DbOrTx,
   type: 'image' | 'manifest',
   id: string,
@@ -15,8 +15,7 @@ export async function findFreshSource(
       and(
         eq(source.id, id),
         eq(source.checksum, checksum),
-        isNotNull(source.data),
-        gt(source.updatedAt, sql`now() - interval '30 days'`)
+        isNotNull(source.data)
       )
     )
   return saved

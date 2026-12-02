@@ -1,5 +1,5 @@
 import { t } from 'elysia'
-import { findFreshSource } from '@allmaps/api-shared/db'
+import { findMatchingSource } from '@allmaps/api-shared/db'
 import type { Db } from '@allmaps/db'
 import { ResponseError } from '@allmaps/api-shared'
 import {
@@ -10,7 +10,7 @@ import {
 
 import { checksumSchema } from './openapi.js'
 
-export const verifiedImportBody = t.Object({
+export const editorImportBody = t.Object({
   url: t.String({ format: 'uri' }),
   checksum: checksumSchema
 })
@@ -61,7 +61,7 @@ export async function submit(
   if (
     options.expectedId &&
     items[0].checksum &&
-    (await findFreshSource(
+    (await findMatchingSource(
       db,
       resourceType,
       options.expectedId,

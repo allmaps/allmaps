@@ -2,6 +2,7 @@ import { Elysia } from 'elysia'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
+  findMatchingSource,
   listOrganizations,
   queryOrganizationById
 } from '@allmaps/api-shared/db'
@@ -19,7 +20,7 @@ import {
 } from './helpers.js'
 
 vi.mock('@allmaps/api-shared/db', () => ({
-  findFreshSource: vi.fn(),
+  findMatchingSource: vi.fn(),
   createImage: vi.fn(),
   createManifest: vi.fn(),
   queryImage: vi.fn(),
@@ -289,4 +290,37 @@ test('one oversized task rejects the entire submission', async () => {
   )
   expect(response.status).toBe(413)
   expect(sendBatch).not.toHaveBeenCalled()
+})
+
+test('skips a matching Editor source and queues a changed source', async () => {
+  const { app } = setup(null)
+  const put = () =>
+    request(
+      '/manifests/0123456789abcdef',
+      { url: 'https://library.example/manifest', checksum: '1234567890abcdef' },
+      'PUT'
+    )
+  vi.mocked(findMatchingSource).mockResolvedValueOnce({
+    id: '0123456789abcdef',
+    uri: 'https://library.example/manifest'
+  })
+  expect((await app.handle(put())).status).toBe(204)
+  expect(sendBatch).not.toHaveBeenCalled()
+  expect((await app.handle(put())).status).toBe(202)
+  expect(sendBatch).toHaveBeenCalledOnce()
+})
+
+test.each([
+  '/manifests',
+  '/images',
+  '/organizations/organization-id/manifests',
+  '/organizations/organization-id/images'
+])('accepts a large authenticated batch at %s', async (path) => {
+  const { app } = setup('admin')
+  const batch = Array.from({ length: 301 }, (_, index) => ({
+    url: 'https://iiif.example/' + index
+  }))
+  const response = await app.handle(request(path, batch))
+  expect(response.status).toBe(202)
+  expect(sendBatch).toHaveBeenCalledTimes(4)
 })

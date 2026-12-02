@@ -12,13 +12,13 @@ import {
 } from 'drizzle-orm'
 import { alias, unionAll } from 'drizzle-orm/pg-core'
 
-import { generateId, generateChecksum } from '@allmaps/id'
+import { generateId } from '@allmaps/id'
 import {
   generateRandomId,
   generateId as generateImageHash
 } from '@allmaps/id/sync'
 import { fetchJson, fetchUrl, isValidHttpUrl } from '@allmaps/stdlib'
-import { Manifest, Image } from '@allmaps/iiif-parser'
+import { Manifest, Image, generateIiifChecksum } from '@allmaps/iiif-parser'
 
 import { schema } from '@allmaps/db/schema'
 
@@ -915,7 +915,7 @@ export async function storeImage(
   newImageData: unknown,
   options: CreateIiifOptions = {}
 ) {
-  const newImageChecksum = await generateChecksum(newImageData)
+  const newImageChecksum = await generateIiifChecksum('image', newImageData)
   const newParsedImage = Image.parse(newImageData)
   const newImageId = await generateId(newParsedImage.uri)
 
@@ -1235,7 +1235,10 @@ export async function createParsedManifest(
   expectedManifestId?: string,
   options: CreateIiifOptions = {}
 ) {
-  const newManifestChecksum = await generateChecksum(newManifestData)
+  const newManifestChecksum = await generateIiifChecksum(
+    'manifest',
+    newManifestData
+  )
   const newParsedManifest = Manifest.parse(newManifestData)
   const newManifestId = await generateId(newParsedManifest.uri)
 
@@ -1531,22 +1534,32 @@ export async function createManifestFromUrl(
 }
 
 export async function createManifest(
-  db: Db,
+  db: DbOrTx,
   newManifestId: string,
   newManifestUrl: string,
-  expectedChecksum?: string
+  signal?: AbortSignal
 ) {
-  const response = await fetchUrl(newManifestUrl, iiifRequestOptions)
-  const newManifestData: unknown = await response.json()
+  getHttpUrlDomain(newManifestUrl)
+  const response = await fetchIiifResource(newManifestUrl, undefined, signal)
+  const data: unknown = await response.json()
+  const uri = Manifest.parse(data).uri
+  if ((await generateId(uri)) !== newManifestId)
+    throw new ResponseError('Canonical resource ID mismatch', 422)
 
-  if (
-    expectedChecksum &&
-    (await generateChecksum(newManifestData)) !== expectedChecksum
-  )
-    throw new ResponseError('Checksum mismatch', 409)
+  // A submitted proxy URL may declare a different publisher as its authority.
+  if (uri !== newManifestUrl && uri !== response.url) {
+    getHttpUrlDomain(uri)
+    const canonical = await fetchIiifResource(uri, undefined, signal)
+    return createParsedManifest(
+      db,
+      await canonical.json(),
+      canonical.url || uri,
+      newManifestId
+    )
+  }
   return createParsedManifest(
     db,
-    newManifestData,
+    data,
     response.url || newManifestUrl,
     newManifestId
   )

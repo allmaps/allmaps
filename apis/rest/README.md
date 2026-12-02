@@ -270,7 +270,4 @@ A malformed HTTP URL returns `400`. If an individual message exceeds the
 queue size limit, REST returns `413` before queueing any of the submission.
 Queue submission failures return `503`.
 
-Editor submits the URL and checksum of a single image or manifest using `PUT`.
-A matching checksum verified in the last 30 days returns `204`. A changed,
-missing or older resource returns `202` once queued. The worker verifies the
-submitted document in the background.
+Editor submits a URL and the checksum of the image or manifest parsed with the IIIF schema. A matching stored checksum returns `204` regardless of age. A new or changed resource returns `202` after queueing. The worker verifies the canonical identity and imports the current publisher copy even if it changed after submission. Existing raw checksums transition on the next import.

@@ -1,11 +1,12 @@
-import { and, eq, sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { schema, type Db, type DbOrTx } from '@allmaps/db'
 import { generateChecksum, generateId } from '@allmaps/id'
 import { Image, Manifest } from '@allmaps/iiif-parser'
 import { ResponseError } from '@allmaps/api-shared'
 import {
-  findFreshSource,
+  findMatchingSource,
   fetchIiifResource,
+  createManifest,
   createParsedManifest,
   createImageFromUrl
 } from '@allmaps/api-shared/db'
@@ -22,7 +23,7 @@ export async function importResource(db: Db, task: ImportTask) {
   return db.transaction(async (tx) => {
     await lockPublisher(tx, task.url)
     if (task.expectedId && task.checksum && !task.domains) {
-      const current = await findFreshSource(
+      const current = await findMatchingSource(
         tx,
         task.resourceType,
         task.expectedId,
@@ -31,31 +32,28 @@ export async function importResource(db: Db, task: ImportTask) {
       if (current) return current
     }
     const signal = AbortSignal.timeout(30000)
+    if (task.resourceType === 'manifest' && task.expectedId && !task.domains) {
+      const { id, uri } = await createManifest(
+        tx,
+        task.expectedId,
+        task.url,
+        signal
+      )
+      return { id, uri }
+    }
     const response = await fetchIiifResource(task.url, task.domains, signal)
     const data: unknown = await response.json()
-    if (task.checksum && (await generateChecksum(data)) !== task.checksum)
+    if (
+      !task.expectedId &&
+      task.checksum &&
+      (await generateChecksum(data)) !== task.checksum
+    )
       throw new ResponseError('Checksum mismatch', 422)
     const parsed =
       task.resourceType === 'image' ? Image.parse(data) : Manifest.parse(data)
     const id = await generateId(parsed.uri)
     if (task.expectedId && id !== task.expectedId)
       throw new ResponseError('Canonical resource ID mismatch', 422)
-    const source =
-      task.resourceType === 'image' ? schema.images : schema.manifests
-    // Explicit registrations rebuild service associations even for an unchanged source.
-    if (
-      task.expectedId &&
-      task.checksum &&
-      !task.domains &&
-      parsed.uri === task.url.replace(/\/info\.json$/, '')
-    ) {
-      const [unchanged] = await tx
-        .update(source)
-        .set({ updatedAt: new Date() })
-        .where(and(eq(source.id, id), eq(source.checksum, task.checksum)))
-        .returning({ id: source.id, uri: source.uri })
-      if (unchanged) return unchanged
-    }
     const options = {
       signal,
       allowedUrlDomains: task.domains,

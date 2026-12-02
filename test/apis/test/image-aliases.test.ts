@@ -434,13 +434,7 @@ it('resolves alternate services, preserves pixel coordinates and moves the edite
     const revisited = await fetchManifestRecord(api, source)
     expect(revisited.canvases[0].images[0].uri).toBe(canonical)
     expect(requests.map(({ method }) => method)).toEqual(['GET', 'POST', 'GET'])
-    const stored = await context.db.query.manifests.findFirst({
-      where: { id: hash(manifestUri) }
-    })
-    expect(await requests[1].json()).toEqual({
-      url: manifestUri,
-      checksum: stored?.checksum
-    })
+    expect(await requests[1].json()).toEqual({ url: manifestUri })
     const deniedImport = await context.rest.handle(
       new Request(`${api}/manifests`, {
         method: 'POST',
@@ -1017,16 +1011,15 @@ it.each([true, false])(
         'GET ' + endpoint,
         'POST ' + endpoint + '/resolve',
         'GET ' + sourceUrl,
+        ...(!trusted ? ['GET ' + manifest] : []),
         'GET ' + endpoint
       ])
       const [link] = await context.db
         .select({ services: links.imageServiceUris })
         .from(links)
         .where(eq(links.manifestId, hash(manifest)))
-      expect(link.services).toEqual(trusted ? [preferred, older] : [])
-      expect((await resolveEditorImage(api, older)).uri).toBe(
-        trusted ? preferred : older
-      )
+      expect(link.services).toEqual([preferred, older])
+      expect((await resolveEditorImage(api, older)).uri).toBe(preferred)
     } finally {
       fetchSpy.mockRestore()
     }

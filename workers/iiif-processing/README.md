@@ -1,6 +1,6 @@
 # IIIF import Worker
 
-Each queue message starts a Cloudflare Workflow that fetches an image information document or manifest and writes it through Hyperdrive. Supply `checksum` to verify the submitted document and `expectedId` to verify its canonical Allmaps ID. For an organization-scoped import, supply `domains` to restrict the fetched URL, redirects and parsed IIIF identifiers.
+Each queue message starts a Cloudflare Workflow that fetches an image information document or manifest and writes it through Hyperdrive. Editor supplies an expected canonical Allmaps ID and a parsed-resource checksum as a change hint. The worker checks for an existing match under the publisher lock, otherwise it fetches the publisher’s current document and verifies its identity. An explicit import without an expected ID can pin the submitted document with its raw checksum. For an organization-scoped import, supply `domains` to restrict the fetched URL, redirects and parsed IIIF identifiers.
 
 The queue uses the message ID as the Workflow instance ID so redeliveries can acknowledge an existing instance. The dead-letter queue receives messages that exhaust their retries while starting a Workflow. Once the instance starts, its step retries and final import result are visible in Cloudflare Workflows.
 

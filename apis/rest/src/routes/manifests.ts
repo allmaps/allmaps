@@ -1,4 +1,4 @@
-import { submit, verifiedImportBody, type ImportQueue } from '../imports.js'
+import { submit, editorImportBody, type ImportQueue } from '../imports.js'
 import { t } from 'elysia'
 
 import { apiExamples } from '@allmaps/api-shared/elysia'
@@ -299,19 +299,19 @@ export function createManifestsRoutes(
         params: t.Object({
           manifestId: t.String({ pattern: '^[0-9a-f]{16}$' })
         }),
-        body: verifiedImportBody,
-        detail: { hide: true, summary: 'Submit a verified IIIF import' }
+        body: editorImportBody,
+        detail: { hide: true, summary: 'Request an IIIF source refresh' }
       }
     )
     .post(
       '/manifests/:manifestId/resolve',
       async ({ db, params, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return createManifest(db, params.manifestId, body.url, body.checksum)
+        return createManifest(db, params.manifestId, body.url)
       },
       {
         params: t.Object({ manifestId: t.String() }),
-        body: verifiedImportBody,
+        body: t.Object({ url: t.String({ format: 'uri' }) }),
         detail: {
           hide: true,
           summary: 'Create or update a IIIF Manifest from a IIIF URL',

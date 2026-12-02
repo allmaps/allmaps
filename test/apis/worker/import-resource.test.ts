@@ -4,6 +4,7 @@ import {
 } from '@allmaps/api-shared/processing'
 import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { generateIiifChecksum } from '@allmaps/iiif-parser'
 import { eq } from 'drizzle-orm'
 import { schema } from '@allmaps/db'
 import { generateChecksum, generateId } from '../../../packages/id/src/index.ts'
@@ -18,7 +19,7 @@ afterAll(async () => {
   await context?.close()
 })
 
-it('validates the submitted proxy payload and stores the canonical metadata on each import', async ({
+it('stores canonical metadata even when the Editor saw a different proxy payload', async ({
   onTestFinished
 }) => {
   const { db } = context
@@ -49,7 +50,11 @@ it('validates the submitted proxy payload and stores the canonical metadata on e
     expectedId: id
   } as const
   await expect(
-    importResource(db, { ...task, checksum: await generateChecksum(canonical) })
+    importResource(db, {
+      ...task,
+      expectedId: undefined,
+      checksum: await generateChecksum(canonical)
+    })
   ).rejects.toThrow('Checksum mismatch')
   expect(fetchFn).toHaveBeenCalledTimes(1)
   await expect(
@@ -60,11 +65,11 @@ it('validates the submitted proxy payload and stores the canonical metadata on e
     proxy.width = width
     await importResource(db, {
       ...task,
-      checksum: await generateChecksum(proxy)
+      checksum: await generateIiifChecksum('image', proxy)
     })
     expect(await db.query.images.findFirst({ where: { id } })).toMatchObject({
       data: canonical,
-      checksum: await generateChecksum(canonical)
+      checksum: await generateIiifChecksum('image', canonical)
     })
   }
 })
@@ -155,7 +160,7 @@ it('rebuilds unchanged manifest links after the publisher approves a service dom
   expect(await services()).toEqual([{ services: [preferred, alternate] }])
 })
 
-it('queues an Editor import until the matching source has been verified recently', async ({
+it('skips matching Editor sources regardless of age and imports publisher changes', async ({
   onTestFinished
 }) => {
   const sendBatch = vi.fn(async (_messages: { body: ProcessingTask }[]) => {})
@@ -172,7 +177,7 @@ it('queues an Editor import until the matching source has been verified recently
     height: 600
   }
   const url = uri + '/info.json'
-  const checksum = await generateChecksum(data)
+  const checksum = await generateIiifChecksum('image', data)
   const fetchSource = vi
     .spyOn(globalThis, 'fetch')
     .mockImplementation(async () => Response.json(data))
@@ -208,19 +213,57 @@ it('queues an Editor import until the matching source has been verified recently
     .update(schema.images)
     .set({ updatedAt: new Date(0) })
     .where(eq(schema.images.id, id))
-  expect((await submit({ url, checksum })).status).toBe(202)
+  expect((await submit({ url, checksum })).status).toBe(204)
   await importResource(context.db, task)
-  expect(fetchSource).toHaveBeenCalledTimes(2)
+  expect(fetchSource).toHaveBeenCalledTimes(1)
   expect((await submit({ url, checksum })).status).toBe(204)
   data.width = 1200
   expect(
-    (await submit({ url, checksum: await generateChecksum(data) })).status
+    (
+      await submit({
+        url,
+        checksum: await generateIiifChecksum('image', data)
+      })
+    ).status
   ).toBe(202)
+  data.width = 1300 // Publisher changed again after Editor submitted.
   await importResource(
     context.db,
     importTaskSchema.parse(sendBatch.mock.calls.at(-1)![0][0].body)
   )
   expect(
     await context.db.query.images.findFirst({ where: { id } })
-  ).toMatchObject({ width: 1200 })
+  ).toMatchObject({ width: 1300 })
+})
+
+it('ignores generated range IDs and detects changes to alt services and dates', async () => {
+  const data = JSON.parse(
+    await readFile(
+      new URL(
+        '../../../packages/iiif-parser/test/input/manifest.3.sfo-1762679999.json',
+        import.meta.url
+      ),
+      'utf8'
+    )
+  )
+  const checksum = () => generateIiifChecksum('manifest', data)
+  data.structures = [{ id: 'https://library.example/range/1', type: 'Range' }]
+  const original = await checksum()
+  data.structures[0].id = 'https://library.example/range/2'
+  expect(await checksum()).toBe(original)
+  data.navDate = '1905-01-01T00:00:00Z'
+  const dated = await checksum()
+  expect(dated).not.toBe(original)
+  data.navDate = '1906-01-01T00:00:00Z'
+  const corrected = await checksum()
+  expect(corrected).not.toBe(dated)
+  data.items[0].items[0].items[0].body.service = [
+    ...[data.items[0].items[0].items[0].body.service].flat(),
+    {
+      id: 'https://library.example/iiif/alternate',
+      type: 'ImageService2',
+      profile: 'level2'
+    }
+  ]
+  expect(await checksum()).not.toBe(corrected)
 })

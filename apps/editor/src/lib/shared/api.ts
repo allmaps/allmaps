@@ -1,7 +1,7 @@
-import { generateChecksum, generateId } from '@allmaps/id'
+import { generateId } from '@allmaps/id'
 import { fetchJson } from '@allmaps/stdlib'
 
-import type { Manifest } from '@allmaps/iiif-parser'
+import { generateIiifChecksum, type Manifest } from '@allmaps/iiif-parser'
 import type { Source } from '../types/shared.js'
 
 export async function fetchMaps(apiBaseUrl: string, source: Source) {
@@ -17,23 +17,14 @@ export async function submitSource(
   data: unknown
 ) {
   const endpoint = `${apiBaseUrl}/${type}s/${await generateId(uri)}`
-  const response = await putSource(endpoint, url, data)
-  if (!response.ok)
-    throw new Error(`Import submission failed (${response.status})`)
-}
-
-async function putSource(
-  apiUrl: string,
-  url: string,
-  sourceIiif: unknown,
-  resolve = false
-) {
-  const checksum = await generateChecksum(sourceIiif)
-  return fetch(resolve ? apiUrl + '/resolve' : apiUrl, {
-    method: resolve ? 'POST' : 'PUT',
+  const checksum = await generateIiifChecksum(type, data)
+  const response = await fetch(endpoint, {
+    method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url, checksum })
   })
+  if (!response.ok)
+    throw new Error(`Import submission failed (${response.status})`)
 }
 
 type ManifestRecord = {
@@ -83,7 +74,11 @@ export async function fetchManifestRecord(
       return record
   }
   return readManifestRecord(
-    await putSource(apiUrl, sourceUrl, manifest.source, true)
+    await fetch(apiUrl + '/resolve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: sourceUrl })
+    })
   )
 }
 
