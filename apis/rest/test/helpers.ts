@@ -22,7 +22,7 @@ export function createTestAuth(
   return {
     getSession,
     betterAuth: {
-      auth: { api: { getSession } }
+      auth: { api: { getSession }, options: { socialProviders: {} } }
     } as unknown as BetterAuthContext
   }
 }
@@ -46,6 +46,10 @@ export function createMembershipDb(
 }
 
 export const env = {
+  PUBLIC_DOCS_BASE_URL: 'https://docs.example',
+  PUBLIC_HOMEPAGE_BASE_URL: 'https://allmaps.example',
+  BETTER_AUTH_SECRET:
+    'pagination-test-secret-with-at-least-thirty-two-characters',
   PUBLIC_REST_BASE_URL: 'https://api.example',
   PUBLIC_ANNOTATIONS_BASE_URL: 'https://annotations.example',
   PUBLIC_LIVE_BASE_URL: 'https://live.example'

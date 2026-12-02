@@ -37,6 +37,9 @@ export const users = pgTable(
     slug: text('slug')
   },
   (table) => [
+    index('users_created_at_id_idx')
+      .on(table.createdAt, table.id)
+      .where(sql`${table.isAnonymous} = false`),
     uniqueIndex('users_slug_uidx')
       .on(table.slug)
       .where(sql`${table.slug} IS NOT NULL`),
@@ -132,6 +135,8 @@ export const verifications = pgTable(
   (table) => [index('verifications_identifier_idx').on(table.identifier)]
 )
 
+export const MAX_ORGANIZATION_NAME_LENGTH = 255
+
 export const organizations = pgTable(
   'organizations',
   {
@@ -147,6 +152,11 @@ export const organizations = pgTable(
     location: jsonb('location').$type<OrganizationLocation>()
   },
   (table) => [
+    check(
+      'organizations_name_length',
+      sql`char_length(${table.name}) <= ${MAX_ORGANIZATION_NAME_LENGTH}`.inlineParams()
+    ),
+    index('organizations_name_id_idx').on(table.name, table.id),
     uniqueIndex('organizations_slug_uidx').on(table.slug),
     check(
       'organizations_slug_format',

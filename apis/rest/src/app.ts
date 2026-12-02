@@ -1,7 +1,11 @@
+import {
+  ResponseError,
+  paginationHeaders,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { cors } from '@elysiajs/cors'
 import { openapi } from '@elysiajs/openapi'
 
-import { setCacheControl } from '@allmaps/api-shared'
 import {
   createCachePolicy,
   documentMapQueryParameters,
@@ -61,6 +65,13 @@ const openApiTags = [
   { name: 'Authentication' }
 ]
 
+const browseRoutes = new Set([
+  '/users',
+  '/organizations',
+  '/organizations/:organizationId/images',
+  '/maps'
+])
+
 export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
   const apiDocsUrl = new URL('/apis', env.PUBLIC_DOCS_BASE_URL).href
   const termsUrl = new URL(
@@ -105,7 +116,25 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
         return status(403, { error: 'Untrusted origin' })
       }
     })
-    .use(cors({ origin: () => true, credentials: false }))
+    .use(
+      cors({
+        origin: () => true,
+        credentials: false,
+        exposeHeaders: paginationHeaders
+      })
+    )
+    .onTransform(({ query, request, route }) => {
+      if (
+        request.method === 'GET' &&
+        query.cursor !== undefined &&
+        !browseRoutes.has(route)
+      ) {
+        throw new ResponseError(
+          'Cursor pagination is unavailable for this endpoint',
+          400
+        )
+      }
+    })
     .use(createCachePolicy())
     .onAfterHandle(documentMapQueryParameters)
     .use(

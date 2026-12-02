@@ -1,4 +1,5 @@
-import { eq, type SQL } from 'drizzle-orm'
+import { eq, sql, type SQL } from 'drizzle-orm'
+import { schema } from '@allmaps/db/schema'
 import { canonicalImageIdSql } from './image-aliases.js'
 import { mapFilters, imageFilters } from './map-filters.js'
 
@@ -16,6 +17,8 @@ import {
 import { fromDbRow } from '../shared/maps.js'
 
 import type { Polygon } from 'geojson'
+
+import { paginationWhere, cursorTimestamp } from '../shared/pagination.js'
 
 import type { Db } from '@allmaps/db'
 
@@ -56,7 +59,20 @@ export async function queryMaps(
   // Explicit historical versions remain available even when archived.
   const excludeArchived = onlyLatest && responseOptions.excludeArchived
 
-  const rows = await db.query.maps.findMany({
+  const pagination =
+    !responseOptions.singular &&
+    responseOptions.resultScope === 'bounded' &&
+    !params.randomMapId
+      ? params.pagination
+      : undefined
+  const columns = (maps: typeof schema.maps) => [
+    isGeospatialQuery ? maps.scale : maps.updatedAt,
+    maps.id,
+    maps.imageId,
+    maps.checksum,
+    maps.version
+  ]
+  let rows = await db.query.maps.findMany({
     columns: {
       id: true,
       imageId: true,
@@ -70,6 +86,12 @@ export async function queryMaps(
       updatedAt: true
     },
     extras: {
+      ...(pagination && !isGeospatialQuery
+        ? {
+            cursorTimestamp: (maps: typeof schema.maps) =>
+              sql<string>`${maps.updatedAt}::text`.as('cursorTimestamp')
+          }
+        : {}),
       geoMask: (maps, { sql }) =>
         responseOptions.format === 'geojson'
           ? sql<Polygon>`ST_AsGeoJSON(${maps.geoMask})::json`.as('geoMask')
@@ -136,6 +158,14 @@ export async function queryMaps(
       archived: { eq: excludeArchived ? false : undefined },
       ...mapFilters(params),
       AND: [
+        ...(pagination?.cursor
+          ? [
+              {
+                RAW: (maps: typeof schema.maps) =>
+                  paginationWhere(pagination, columns(maps), 'desc')!
+              }
+            ]
+          : []),
         {
           id: {
             eq: params.mapId,
@@ -180,6 +210,7 @@ export async function queryMaps(
       }
     },
     orderBy: (maps, { asc, desc }) => {
+      if (pagination) return columns(maps).map((column) => desc(column))
       if (params.randomMapId) {
         return asc(maps.id)
       } else if (isGeospatialQuery) {
@@ -192,10 +223,20 @@ export async function queryMaps(
       ? 1
       : responseOptions.resultScope === 'complete'
         ? undefined
-        : clampLimit(params.limit, params.userRole)
+        : (pagination?.fetchLimit ?? clampLimit(params.limit, params.userRole))
   })
 
+  if (pagination)
+    rows = await pagination.finish(rows, (row) => [
+      isGeospatialQuery ? row.scale : cursorTimestamp(row),
+      row.id,
+      row.imageId,
+      row.checksum,
+      row.version
+    ])
+
   if (
+    !pagination &&
     rows.length === 0 &&
     (responseOptions.expectRows ||
       (responseOptions.expectIiifResource &&

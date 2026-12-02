@@ -159,7 +159,7 @@ Bounded collection queries default to 50 items. Supply a positive integer for
 `limit` to request a different size. The API caps the result
 according to the caller. REST and Annotations use the same limits.
 
-| Caller | Maximum items per request | Planned maximum pages per traversal |
+| Caller | Maximum items per request | Maximum pages per traversal |
 | --- | ---: | ---: |
 | Public or anonymous session | 50 | 5 |
 | Signed-in user | 100 | 10 |
@@ -170,7 +170,52 @@ according to the caller. REST and Annotations use the same limits.
 Contributor, Supporter, and Innovator qualify for the organization limit.
 Members use their account limit outside that organization. Complete map and
 annotation responses for an individual IIIF resource still include every map.
-The page caps take effect when the APIs support cursor pagination.
+
+## Cursor pagination
+
+Add `cursor=*` to the first GET request when you want to browse more than one
+page. For example, `/maps?modifiedAfter=2026-01-01&limit=20&cursor=*` returns
+the 20 most recently edited matching maps. Follow the URL marked `rel="next"`
+in the HTTP `Link` header. The traversal ends when that header is absent,
+including when the caller reaches their page cap.
+
+| API | Collection | Supported filters for browsing |
+| --- | --- | --- |
+| REST | `/users` (admins) | Account directory in creation order |
+| REST | `/organizations` | Existing directory filters, in organization name order |
+| REST | `/organizations/:organizationId/images` | Requires `georeferenced=false`, in image ID order |
+| REST and Annotations | `/maps` | Recent edits, optionally filtered by `modifiedAfter` |
+| Annotations | `/organizations/:slug` | Recent organization edits, optionally filtered by `modifiedAfter` |
+| Annotations | `/maps` | `intersects=latitude,longitude` with optional `maxArea`, in descending scale order |
+
+An ordinary request uses the existing query and item limit. Explicit cursor
+requests on unsupported endpoints or with unsupported filters return HTTP 400.
+All pages retain the route’s usual response body. Browser clients can read
+the `Link` header through CORS.
+
+Cursors expire 24 hours after the first page. The API signs them with
+`BETTER_AUTH_SECRET` and verifies the endpoint, filters, order and effective
+page size. Rotating that secret invalidates existing cursors. Invalid or
+expired tokens return HTTP 400. Each page applies the caller’s current access
+and returns HTTP 403 if the cursor exceeds their allowance.
+
+Each request reads current data. Maps sort by most recent update time or by
+scale for a point search, with the full map key breaking ties. A map edited
+while browsing can move to an earlier page. Start a new traversal to refresh
+the results or change filters.
+
+The `20261130214553_pagination-ordering` migration adds the indexes for the
+organization and user directories and extends the latest georeferenced maps
+index with the map key. Organization names support up to 255 Unicode characters
+so the full name fits in the index and in pagination links. The migration checks
+existing names before building the indexes. To identify names that need to be
+shortened before rollout, run:
+
+```sql
+SELECT id, slug, char_length(name) AS name_length
+FROM organizations
+WHERE char_length(name) > 255;
+```
 
 ## Organization permissions and IIIF imports
 

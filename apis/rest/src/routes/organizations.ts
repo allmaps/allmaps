@@ -1,3 +1,15 @@
+import {
+  createPagination,
+  readBrowsePage,
+  needsElevatedLimitRole,
+  paginationQueryProperties,
+  paginationDetail,
+  ORGANIZATION_PLANS,
+  getUserLimitRole,
+  isOrganizationManager,
+  normalizeOrganizationsQueryParams,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
 
 import { apiExamples } from '@allmaps/api-shared/elysia'
@@ -26,14 +38,6 @@ import {
   queryCanvases,
   queryManifests
 } from '@allmaps/api-shared/db'
-import {
-  ORGANIZATION_PLANS,
-  getUserLimitRole,
-  isOrganizationManager,
-  needsElevatedLimitRole,
-  normalizeOrganizationsQueryParams,
-  setCacheControl
-} from '@allmaps/api-shared'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
 import {
@@ -172,12 +176,14 @@ async function createIiifFromBody<T>(
 }
 
 async function listOrganizationsForRequest({
+  cursor,
   session,
   db,
   env,
   request,
   set
 }: {
+  cursor?: string
   session: BetterAuthContext['auth']['$Infer']['Session'] | null
   db: Db
   env: RestEnv
@@ -186,11 +192,23 @@ async function listOrganizationsForRequest({
 }) {
   const queryParams = normalizeOrganizationsQueryParams(request)
   const userRole = getUserLimitRole(session?.user)
+  const pagination =
+    cursor === undefined
+      ? undefined
+      : await createPagination(
+          request,
+          set,
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          'organizations:name:v1',
+          'public-medium'
+        )
 
   if (session && isOrganizationManager(session.user.role)) {
     setCacheControl(set, 'private-no-store')
     return listOrganizationsWithUsers(db, env.PUBLIC_REST_BASE_URL, {
       ...queryParams,
+      pagination,
       userRole
     })
   }
@@ -207,17 +225,20 @@ async function listOrganizationsForRequest({
         db,
         env.PUBLIC_REST_BASE_URL,
         organizationIds,
-        { ...queryParams, userRole }
+        { ...queryParams, userRole, pagination }
       )
     }
   }
 
-  const elevated =
-    userRole !== 'public' && needsElevatedLimitRole(queryParams.limit)
-  setCacheControl(set, elevated ? 'private-no-store' : 'public-medium')
+  if (!pagination) {
+    const elevated =
+      userRole !== 'public' && needsElevatedLimitRole(queryParams.limit)
+    setCacheControl(set, elevated ? 'private-no-store' : 'public-medium')
+  }
   return listOrganizations(db, env.PUBLIC_REST_BASE_URL, {
     ...queryParams,
-    userRole
+    userRole,
+    pagination
   })
 }
 
@@ -248,8 +269,9 @@ export function createOrganizationsRoutes(
     .use(createBetterAuthPlugin(betterAuth))
     .get(
       '/organizations',
-      async ({ db, env, request, set, getCurrentSession }) =>
+      async ({ db, env, request, query, set, getCurrentSession }) =>
         listOrganizationsForRequest({
+          cursor: query.cursor,
           session: await getCurrentSession(),
           db,
           env,
@@ -257,8 +279,12 @@ export function createOrganizationsRoutes(
           set
         }),
       {
-        query: organizationsQuerySchema,
+        query: t.Object({
+          ...organizationsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'List organizations',
           description:
             'List organizations in name order. Filter by ID, slug, plan, exact configured domain, or collection visibility. Repeat `plan` to match several plans. For example, `GET /organizations?plan=supporter&plan=innovator&limit=10`.',
@@ -503,17 +529,27 @@ export function createOrganizationsRoutes(
     )
     .get(
       '/organizations/:organizationId/images',
-      async ({ env, db, params, query, set, getOrganizationLimitRole }) => {
-        const userRole = needsElevatedLimitRole(query.limit)
-          ? await getOrganizationLimitRole({
-              id: params.organizationId
-            })
-          : 'public'
-        setCacheControl(
+      async ({
+        request,
+        env,
+        db,
+        params,
+        query,
+        set,
+        getOrganizationLimitRole
+      }) => {
+        const { userRole, pagination } = await readBrowsePage(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          {
+            cursor: query.cursor,
+            limit: query.limit,
+            getRole: (current) =>
+              getOrganizationLimitRole({ id: params.organizationId }, current),
+            order: query.georeferenced === false ? 'images:id:v1' : undefined
+          }
         )
-
         return queryImages(
           env.PUBLIC_REST_BASE_URL,
           db,
@@ -521,18 +557,23 @@ export function createOrganizationsRoutes(
             organizationId: params.organizationId,
             georeferenced: query.georeferenced,
             limit: query.limit,
-            userRole
+            userRole,
+            pagination
           },
           { expectRows: false, singular: false }
         )
       },
       {
         params: organizationParams,
-        query: querySchema,
+        query: t.Object({
+          ...querySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get IIIF Images for a single organization',
           description:
-            'List indexed images associated with the organization’s configured domains. Use `georeferenced=false` to find images without a current map record. For example, `GET /organizations/669272abb8d042cf/images?georeferenced=false&limit=10`.',
+            'List indexed images associated with the organization’s configured domains. Use `georeferenced=false` to find images without a current map record. Cursor browsing requires this filter. For example, `GET /organizations/669272abb8d042cf/images?georeferenced=false&limit=10`.',
           tags: ['Organizations']
         }
       }

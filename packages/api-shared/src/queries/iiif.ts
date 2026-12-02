@@ -35,6 +35,8 @@ import {
   registerImageAliases
 } from './image-aliases.js'
 import type { Db, DbOrTx, DbTransaction } from '@allmaps/db'
+import { paginationWhere } from '../shared/pagination.js'
+import type { Pagination } from '../shared/pagination.js'
 import type { UserRole } from '../shared/limits.js'
 
 const iiifRequestOptions = {
@@ -362,6 +364,7 @@ export async function queryImages(
     imageIds?: string[]
     organizationId?: string
     georeferenced?: boolean
+    pagination?: Pagination
     limit?: number
     randomImageId?: string
     randomImageIdOp?: 'gt' | 'lte'
@@ -372,7 +375,11 @@ export async function queryImages(
     singular: boolean
   } = { expectRows: false, singular: false }
 ) {
-  const rows = await db.query.images.findMany({
+  const pagination =
+    responseOptions.singular || params.randomImageId
+      ? undefined
+      : params.pagination
+  let rows = await db.query.images.findMany({
     columns: {
       id: true,
       uri: true,
@@ -387,10 +394,16 @@ export async function queryImages(
         sql<boolean>`${images.data} IS NOT NULL`.as('fetched')
     },
     where: {
-      RAW: (image) => sql`NOT EXISTS (
-        SELECT 1 FROM ${schema.imageAliases} WHERE ${schema.imageAliases.imageId} = ${image.id}
-        AND ${schema.imageAliases.canonicalImageId} <> ${image.id}
-      )`,
+      RAW: (image) =>
+        and(
+          sql`NOT EXISTS (
+            SELECT 1 FROM ${schema.imageAliases} WHERE ${schema.imageAliases.imageId} = ${image.id}
+            AND ${schema.imageAliases.canonicalImageId} <> ${image.id}
+          )`,
+          pagination
+            ? paginationWhere(pagination, [image.id], 'asc')
+            : undefined
+        )!,
       id: {
         eq: params.imageId,
         in: params.imageIds,
@@ -459,13 +472,16 @@ export async function queryImages(
         }
       }
     },
-    orderBy: params.randomImageId
-      ? (images, { asc }) => asc(images.id)
-      : undefined,
+    orderBy:
+      pagination || params.randomImageId
+        ? (images, { asc }) => asc(images.id)
+        : undefined,
     limit: responseOptions.singular
       ? 1
-      : clampLimit(params.limit, params.userRole)
+      : (pagination?.fetchLimit ?? clampLimit(params.limit, params.userRole))
   })
+
+  if (pagination) rows = await pagination.finish(rows, (row) => [row.id])
 
   if (responseOptions.expectRows && rows.length === 0) {
     const message = params.imageId
@@ -474,13 +490,13 @@ export async function queryImages(
     throw new ResponseError(message, 404)
   }
 
-  const rowsById = new Map(rows.map((row) => [row.id, row]))
-  const orderedRows = params.imageIds
-    ? params.imageIds
-        .map((imageId) => rowsById.get(imageId))
-        .filter((row): row is DbImage => row !== undefined)
-    : rows
-  const apiImages = orderedRows.map((image) => fromDbImage(restBaseUrl, image))
+  if (!pagination && params.imageIds) {
+    const rowsById = new Map(rows.map((row) => [row.id, row]))
+    rows = params.imageIds
+      .map((imageId) => rowsById.get(imageId))
+      .filter((row): row is NonNullable<typeof row> => row !== undefined)
+  }
+  const apiImages = rows.map((image) => fromDbImage(restBaseUrl, image))
   return responseOptions.singular ? apiImages[0] : apiImages
 }
 
