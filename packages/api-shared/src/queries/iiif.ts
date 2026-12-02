@@ -1278,21 +1278,8 @@ export async function createParsedManifest(
 
   const manifestLabel = newParsedManifest.label
 
-  type ResultCanvas = {
-    id: string
-    uri: string
-    imageServicesIndexed: boolean
-    images: [
-      {
-        id: string
-        uri: string
-      }
-    ]
-  }
-
   const publisher = getHttpUrlDomain(manifestUrl)
   let domains: Set<string> | undefined
-  const resultCanvases: ResultCanvas[] = []
   const canvases = newParsedManifest.canvases
   if (canvases.some((canvas) => canvas.image.serviceUris.length > 1)) {
     domains = new Set([publisher])
@@ -1364,27 +1351,30 @@ export async function createParsedManifest(
     const readKnown = () =>
       tx
         .select({
-          from: imageAliases.imageId,
-          id: images.id,
-          uri: images.uri
+          imageId: imageAliases.imageId,
+          canonicalId: imageAliases.canonicalImageId
         })
         .from(imageAliases)
-        .innerJoin(images, eq(images.id, imageAliases.canonicalImageId))
         .where(
           sql`${imageAliases.imageId} IN (SELECT jsonb_array_elements_text(${JSON.stringify(preferredIds)}::jsonb))`
         )
     const before = await readKnown()
-    const locked = new Set([...preferredIds, ...before.map((row) => row.id)])
+    const locked = new Set([
+      ...preferredIds,
+      ...before.map((row) => row.canonicalId)
+    ])
     if (editedId) locked.add(editedId)
     await lockImageIds(tx, [...locked])
     const known = await readKnown()
-    if (known.some(({ id }) => !locked.has(id))) {
+    if (known.some(({ canonicalId }) => !locked.has(canonicalId))) {
       throw new ResponseError(
         'Image alias group changed; retry manifest registration',
         409
       )
     }
-    const byId = new Map(known.map((image) => [image.from, image]))
+    const canonicalIds = new Map(
+      known.map(({ imageId, canonicalId }) => [imageId, canonicalId])
+    )
     await tx
       .insert(schema.manifests)
       .values({
@@ -1424,9 +1414,11 @@ export async function createParsedManifest(
       >()
       for (const [index, canvas] of chunk.entries()) {
         const canvasId = generateImageHash(canvas.uri)
-        const id = preferredIds[offset + index]
-        const image = byId.get(id) ?? { id, uri: canvas.image.uri }
-        if (!byId.has(id)) placeholders.set(id, { id, uri: image.uri })
+        const preferredId = preferredIds[offset + index]
+        const canonicalId = canonicalIds.get(preferredId)
+        const imageId = canonicalId ?? preferredId
+        if (!canonicalId)
+          placeholders.set(imageId, { id: imageId, uri: canvas.image.uri })
         canvasRows.set(canvasId, {
           id: canvasId,
           uri: canvas.uri,
@@ -1434,14 +1426,14 @@ export async function createParsedManifest(
           height: canvas.height,
           label: canvas.label
         })
-        imageLinks.push({ canvasId, imageId: image.id })
+        imageLinks.push({ canvasId, imageId })
         const services = canvas.image.serviceUris.filter(
           (uri) => uri === canvas.image.uri || isValidHttpUrl(uri)
         )
         if (
           edited &&
           editedId &&
-          image.id !== editedId &&
+          imageId !== editedId &&
           services.some((uri) => editedServices.has(generateImageHash(uri)))
         ) {
           placeholders.set(editedId, { id: editedId, uri: edited.uri })
@@ -1456,12 +1448,6 @@ export async function createParsedManifest(
             services.every((uri) => domains.has(getHttpUrlDomain(uri)))
               ? services
               : []
-        })
-        resultCanvases.push({
-          id: canvasId,
-          uri: canvas.uri,
-          imageServicesIndexed: true,
-          images: [{ id: image.id, uri: image.uri }]
         })
       }
       if (placeholders.size)
@@ -1498,11 +1484,7 @@ export async function createParsedManifest(
     }
   })
 
-  return {
-    id: newManifestId,
-    uri: newParsedManifest.uri,
-    canvases: resultCanvases
-  }
+  return { id: newManifestId, uri: newParsedManifest.uri }
 }
 
 export async function createImageFromUrl(

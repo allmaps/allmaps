@@ -819,6 +819,22 @@ function alternateServices(name: string) {
   return { manifest, older, preferred }
 }
 
+function storedCanvasImages(manifestId: string) {
+  const { manifestsToCanvases, canvasesToImages } = schema
+  return context.db
+    .select({
+      canvasId: manifestsToCanvases.canvasId,
+      imageId: canvasesToImages.imageId,
+      services: manifestsToCanvases.imageServiceUris
+    })
+    .from(manifestsToCanvases)
+    .innerJoin(
+      canvasesToImages,
+      eq(canvasesToImages.canvasId, manifestsToCanvases.canvasId)
+    )
+    .where(eq(manifestsToCanvases.manifestId, manifestId))
+}
+
 async function adminCookie() {
   const api = context.env.PUBLIC_REST_BASE_URL
   const login = await context.rest.handle(
@@ -900,12 +916,17 @@ it.for([
 it('migrates an unopened manifest image using its service dimensions', async () => {
   const { manifest, preferred } = alternateServices('unopened')
   const registered = await createManifestFromUrl(context.db, manifest)
+  expect(registered).toEqual({ id: hash(manifest), uri: manifest })
+  const canvasId = hash(manifest + '/canvas')
+  expect(await storedCanvasImages(registered.id)).toMatchObject([
+    { canvasId, imageId: hash(preferred) }
+  ])
   const destination = base + '/migrated-unopened'
   responses.set(destination + '/info.json', info(destination))
   // The canvas already links to both services before the migration.
   await resolveImageServices(context.db, [destination])
   await context.db.insert(schema.canvasesToImages).values({
-    canvasId: registered.canvases[0].id,
+    canvasId,
     imageId: hash(destination)
   })
   expect(
@@ -931,13 +952,13 @@ it('keeps both HTTPS image services in the publisher group and skips an FTP alte
   responses.set(preferred + '/info.json', info(preferred))
 
   const registered = await createManifestFromUrl(context.db, manifest)
-  expect(registered.canvases[0].images[0].uri).toBe(preferred)
-  const { manifestsToCanvases } = schema
-  const links = await context.db
-    .select({ services: manifestsToCanvases.imageServiceUris })
-    .from(manifestsToCanvases)
-    .where(eq(manifestsToCanvases.manifestId, registered.id))
-  expect(links).toEqual([{ services: [preferred, older] }])
+  expect(await storedCanvasImages(registered.id)).toEqual([
+    {
+      canvasId: hash(manifest + '/canvas'),
+      imageId: hash(preferred),
+      services: [preferred, older]
+    }
+  ])
   expect((await resolveImageServices(context.db, [older])).uri).toBe(preferred)
 })
 
@@ -1027,7 +1048,9 @@ it.each(['v2 first', 'v3 first', 'only v2'])(
           : [preferred, older]
     for (const uri of visits) await resolveImageServices(context.db, [uri])
     const result = await createManifestFromUrl(context.db, manifest)
-    expect(result.canvases[0].images[0].uri).toBe(preferred)
+    expect(await storedCanvasImages(result.id)).toMatchObject([
+      { canvasId: hash(manifest + '/canvas'), imageId: hash(preferred) }
+    ])
     expect((await resolveImageServices(context.db, [older])).uri).toBe(
       preferred
     )
@@ -1049,7 +1072,9 @@ it('keeps the edited service until an admin promotes its previously opened alias
     doc.create({}, 'json1', (err) => (err ? reject(err) : resolve()))
   )
   const discovered = await createManifestFromUrl(context.db, manifest)
-  expect(discovered.canvases[0].images[0].uri).toBe(preferred)
+  expect(await storedCanvasImages(discovered.id)).toMatchObject([
+    { canvasId: hash(manifest + '/canvas'), imageId: hash(preferred) }
+  ])
   expect((await resolveImageServices(context.db, [preferred])).uri).toBe(older)
   const getMaps = async () =>
     (

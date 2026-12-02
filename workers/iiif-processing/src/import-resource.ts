@@ -34,14 +34,13 @@ export async function importResource(db: Db, task: ImportTask) {
     }
     const signal = AbortSignal.timeout(30000)
     if (task.resourceType === 'manifest' && task.expectedId && !task.domains) {
-      const { id, uri } = await createManifest(
+      return createManifest(
         tx,
         task.expectedId,
         task.url,
         signal,
         task.editedImage
       )
-      return { id, uri }
     }
     const response = await fetchIiifResource(task.url, task.domains, signal)
     const data: unknown = await response.json()
