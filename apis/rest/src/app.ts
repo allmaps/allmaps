@@ -22,6 +22,7 @@ import {
 } from './elysia.js'
 
 import type { ProcessingQueue } from '@allmaps/api-shared/processing'
+import { createIiifImportRoutes } from './routes/internal/iiif-imports.js'
 import { createThumbnailRoutes } from './routes/thumbnails.js'
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { RestEnv } from '@allmaps/env/rest'
@@ -42,19 +43,6 @@ const allmapsAppOrigin =
 
 const localhostOrigin = /^http:\/\/localhost(?::[0-9]+)?$/
 const readMethods = ['GET', 'HEAD', 'OPTIONS']
-
-function isEditorRegistration(request: Request) {
-  // Editor registers one source as it opens, without using a session.
-  if (request.headers.has('cookie') || request.headers.has('authorization'))
-    return false
-  const path = new URL(request.url).pathname
-  return (
-    (request.method === 'PUT' &&
-      /^\/(images|manifests)\/[0-9a-f]{16}\/?$/.test(path)) ||
-    (request.method === 'POST' &&
-      /^\/(images|manifests)\/[0-9a-f]{16}\/resolve\/?$/.test(path))
-  )
-}
 
 const openApiTags = [
   { name: 'API' },
@@ -114,11 +102,7 @@ export function createApp(
       const browserRequest =
         origin !== null ||
         request.headers.get('sec-fetch-site') === 'cross-site'
-      if (
-        browserRequest &&
-        !readMethods.includes(request.method) &&
-        !isEditorRegistration(request)
-      ) {
+      if (browserRequest && !readMethods.includes(request.method)) {
         setCacheControl(set, 'private-no-store')
         return status(403, { error: 'Untrusted origin' })
       }
@@ -190,6 +174,7 @@ export function createApp(
     .use(createCanvasesRoutes(env, betterAuth))
     .use(createImagesRoutes(env, betterAuth, queue))
     .use(createThumbnailRoutes(queue))
+    .use(createIiifImportRoutes(queue))
     .use(projections)
     .get(
       '/',

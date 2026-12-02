@@ -1,3 +1,4 @@
+export { createSavedEditPublisher } from './saved-edit.ts'
 import express, { type ErrorRequestHandler, type RequestHandler } from 'express'
 import { matchesServiceAuthorization } from '@allmaps/api-shared/service-auth'
 import type { LiveEnv } from '@allmaps/env/live'

@@ -13,6 +13,12 @@ export const importTaskSchema = z.object({
     .string()
     .regex(/^[0-9a-f]{16}$/)
     .optional(),
+  editedImage: z
+    .object({
+      uri: z.url({ protocol: /^https?$/ }),
+      serviceUri: z.url({ protocol: /^https?$/ }).optional()
+    })
+    .optional(),
   domains: z.array(z.string()).optional()
 })
 

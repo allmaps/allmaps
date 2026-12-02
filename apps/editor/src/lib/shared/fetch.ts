@@ -1,4 +1,4 @@
-import { FetchError } from '$lib/shared/errors.js'
+import { FetchError } from './errors.js'
 
 const CHECK_DNS_TIMEOUT = 500
 

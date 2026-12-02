@@ -21,10 +21,7 @@ import { schema, type DbMaps3 } from '@allmaps/db'
 import { eq } from 'drizzle-orm'
 import { parseAnnotation } from '@allmaps/annotation'
 import { Manifest } from '@allmaps/iiif-parser'
-import {
-  fetchManifestRecord,
-  resolveEditorImage
-} from '../../../apps/editor/src/lib/shared/api.ts'
+import { readEditorImage } from '../../../apps/editor/src/lib/shared/api.ts'
 import { fixtureMap } from './fixtures/map.ts'
 
 const hash = (uri: string) =>
@@ -414,27 +411,20 @@ it('resolves alternate services, preserves pixel coordinates and moves the edite
     keepSource: true
   })
   try {
-    const preflight = await handleEditorRequest(
-      new Request(`${api}/manifests/${hash(manifestUri)}/resolve`, {
-        method: 'OPTIONS',
-        headers: {
-          'Access-Control-Request-Method': 'POST',
-          'Access-Control-Request-Headers': 'content-type'
-        }
-      })
+    const selected = await readEditorImage(
+      api,
+      encoded,
+      source.canvases[0].image.serviceUris
     )
-    expect(preflight.status).toBe(204)
-    expect(preflight.headers.get('Access-Control-Allow-Methods')).toContain(
-      'POST'
-    )
-    const initial = await fetchManifestRecord(api, source)
-    expect(initial.canvases[0].images[0].uri).toBe(encoded)
-    const selected = await resolveEditorImage(api, encoded)
     expect(selected).toMatchObject({ uri: canonical, data: info(canonical) })
-    const revisited = await fetchManifestRecord(api, source)
-    expect(revisited.canvases[0].images[0].uri).toBe(canonical)
-    expect(requests.map(({ method }) => method)).toEqual(['GET', 'POST', 'GET'])
-    expect(await requests[1].json()).toEqual({ url: manifestUri })
+    expect(requests).toEqual([])
+    expect(
+      await context.db.query.manifests.findFirst({
+        where: { id: hash(manifestUri) }
+      })
+    ).toBeUndefined()
+    await createManifestFromUrl(context.db, manifestUri)
+    await resolveImageServices(context.db, [encoded])
     const deniedImport = await context.rest.handle(
       new Request(`${api}/manifests`, {
         method: 'POST',
@@ -622,8 +612,7 @@ it('registers 300 canvases without fetching info.json and resolves only the sele
     })
   try {
     const source = Manifest.parse(data, { keepSource: true })
-    const manifest = await fetchManifestRecord(api, source)
-    expect(manifest.canvases).toHaveLength(300)
+    expect(source.canvases).toHaveLength(300)
     expect(publisherUrls).toEqual([])
     await importResource(context.db, {
       type: 'import',
@@ -637,7 +626,7 @@ it('registers 300 canvases without fetching info.json and resolves only the sele
       where: { id: hash(selected) }
     })
     expect(pending).toMatchObject({ data: null, width: null, height: null })
-    expect(await resolveEditorImage(api, selected)).toMatchObject({
+    expect(await readEditorImage(api, selected)).toMatchObject({
       uri: declared,
       data: info(declared)
     })
@@ -645,16 +634,10 @@ it('registers 300 canvases without fetching info.json and resolves only the sele
       selected + '/info.json',
       declared + '/info.json'
     ])
-    await expect(resolveEditorImage(api, service(212))).rejects.toThrow()
-    const calls = publisherUrls.length
-    expect(await resolveEditorImage(api, selected)).toMatchObject({
-      uri: declared
-    })
-    const revisited = await fetchManifestRecord(api, source)
+    await expect(readEditorImage(api, service(212))).rejects.toThrow()
     expect(
-      revisited.canvases.find((c) => c.uri === uri + '/canvas/213')?.images
-    ).toMatchObject([{ uri: declared }])
-    expect(publisherUrls).toHaveLength(calls)
+      await context.db.query.images.findFirst({ where: { id: hash(selected) } })
+    ).toMatchObject({ data: null })
   } finally {
     fetchSpy.mockRestore()
   }
@@ -686,20 +669,6 @@ it('leaves a legacy document with existing edits reachable when discovery finds 
   )
   expect(original.status).toBe(200)
   expect((await original.json()).maps).toHaveLength(1)
-  const edit = await context.rest.handle(
-    new Request(
-      context.env.PUBLIC_REST_BASE_URL +
-        '/images/' +
-        saved.imageId +
-        '/resolve',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: legacy + '/info.json' })
-      }
-    )
-  )
-  expect(await edit.json()).toMatchObject({ uri: legacy, data: info(moved) })
   const history = await queryImageChecksums(
     'https://annotations.example',
     context.db,
@@ -972,59 +941,68 @@ it('keeps both HTTPS image services in the publisher group and skips an FTP alte
   expect((await resolveImageServices(context.db, [older])).uri).toBe(preferred)
 })
 
-it.each([true, false])(
-  'refreshes legacy manifest links once (trusted publisher: %s)',
-  async (trusted) => {
-    const { manifest, preferred, older } = alternateServices(
-      'legacy-links-' + trusted
+it('reads an existing alternate editing document without registering its manifest', async () => {
+  const { manifest, preferred, older } = alternateServices('read-only')
+  await resolveImageServices(context.db, [older])
+  await context.shareDb.saveMaps([
+    { ...fixtureMap, resource: { ...fixtureMap.resource, id: older } }
+  ])
+  await context.shareDb.flushPendingSnapshots()
+  // The editing history still belongs to this service after its last map is removed.
+  await context.db
+    .update(schema.maps)
+    .set({ latest: false })
+    .where(eq(schema.maps.imageId, hash(older)))
+  const api = context.env.PUBLIC_REST_BASE_URL
+  const publisherFetch = globalThis.fetch
+  const fetchSpy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation((url, init) =>
+      String(url).startsWith(api + '/')
+        ? context.rest.handle(new Request(url, init))
+        : publisherFetch(url, init)
     )
-    const sourceUrl = trusted
-      ? manifest
-      : 'https://other.example/legacy-manifest'
-    responses.set(sourceUrl, responses.get(manifest))
-    await createManifestFromUrl(context.db, sourceUrl)
-    const links = schema.manifestsToCanvases
-    await context.db
-      .update(links)
-      .set({ imageServiceUris: null })
-      .where(eq(links.manifestId, hash(manifest)))
-    const api = context.env.PUBLIC_REST_BASE_URL
-    const publisherFetch = globalThis.fetch
-    const requests: string[] = []
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation((url, init) => {
-        requests.push(`${init?.method ?? 'GET'} ${url}`)
-        return String(url).startsWith(api + '/')
-          ? context.rest.handle(new Request(url, init))
-          : publisherFetch(url, init)
+  try {
+    expect(
+      (await readEditorImage(api, preferred, [preferred, older])).uri
+    ).toBe(older)
+    expect(
+      await context.db.query.manifests.findFirst({
+        where: { id: hash(manifest) }
       })
-    try {
-      const source = Manifest.parse(responses.get(manifest), {
-        keepSource: true
+    ).toBeUndefined()
+    expect(
+      await context.db.query.images.findFirst({
+        where: { id: hash(preferred) }
       })
-      await fetchManifestRecord(api, source, sourceUrl)
-      const refreshed = await fetchManifestRecord(api, source, sourceUrl)
-      expect(refreshed.canvases[0].imageServicesIndexed).toBe(true)
-      const endpoint = api + '/manifests/' + hash(manifest)
-      expect(requests).toEqual([
-        'GET ' + endpoint,
-        'POST ' + endpoint + '/resolve',
-        'GET ' + sourceUrl,
-        ...(!trusted ? ['GET ' + manifest] : []),
-        'GET ' + endpoint
-      ])
-      const [link] = await context.db
-        .select({ services: links.imageServiceUris })
-        .from(links)
-        .where(eq(links.manifestId, hash(manifest)))
-      expect(link.services).toEqual([preferred, older])
-      expect((await resolveEditorImage(api, older)).uri).toBe(preferred)
-    } finally {
-      fetchSpy.mockRestore()
-    }
+    ).toBeUndefined()
+    const task = {
+      type: 'import',
+      resourceType: 'manifest',
+      expectedId: hash(manifest),
+      url: manifest
+    } as const
+    await expect(
+      importResource(context.db, {
+        ...task,
+        editedImage: { uri: base + '/unrelated' }
+      })
+    ).rejects.toThrow('missing from this manifest')
+    expect(
+      await context.db.query.manifests.findFirst({
+        where: { id: hash(manifest) }
+      })
+    ).toBeUndefined()
+    await importResource(context.db, { ...task, editedImage: { uri: older } })
+    const links = await context.db
+      .select()
+      .from(schema.canvasesToImages)
+      .where(eq(schema.canvasesToImages.imageId, hash(older)))
+    expect(links.length).toBeGreaterThan(0)
+  } finally {
+    fetchSpy.mockRestore()
   }
-)
+})
 
 it('does not group services on the authority of a third-party manifest', async () => {
   const { manifest, older, preferred } = alternateServices('untrusted')
@@ -1179,18 +1157,12 @@ it.each([false, true])(
       ).rejects.toMatchObject({ status: 409 })
       const endpoint = context.env.PUBLIC_REST_BASE_URL + '/images/' + hash(uri)
       const metadata = await context.rest.handle(
-        new Request(endpoint + '/resolve', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: uri + '/info.json' })
-        })
+        new Request(endpoint + '/info.json')
       )
       expect(metadata.status).toBe(200)
-      expect(await metadata.json()).toMatchObject({
-        id: hash(uri),
-        uri,
-        data: uri === older ? infoV2(uri) : info(uri)
-      })
+      expect(await metadata.json()).toEqual(
+        uri === older ? infoV2(uri) : info(uri)
+      )
       const response = await context.rest.handle(new Request(endpoint))
       expect(response.status).toBe(200)
       expect((await response.json()).maps).toHaveLength(1)

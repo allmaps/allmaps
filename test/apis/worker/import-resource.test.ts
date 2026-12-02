@@ -1,3 +1,5 @@
+import { toDbMap3 } from '@allmaps/api-shared'
+import { fixtureMap } from '../test/fixtures/map.ts'
 import {
   importTaskSchema,
   type ProcessingTask
@@ -184,11 +186,22 @@ it('skips matching Editor sources regardless of age and imports publisher change
   onTestFinished(() => fetchSource.mockRestore())
   const submit = (body: { url: string; checksum?: string }) =>
     context.rest.handle(
-      new Request(context.env.PUBLIC_REST_BASE_URL + '/images/' + id, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      })
+      new Request(
+        context.env.PUBLIC_REST_BASE_URL + '/internal/iiif/imports/' + id,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + context.env.LIVE_IMPORT_SECRET
+          },
+          body: JSON.stringify({
+            uri,
+            imageUri: uri,
+            type: 'image',
+            checksum: body.checksum
+          })
+        }
+      )
     )
   expect((await submit({ url })).status).toBe(422)
   sendBatch.mockRejectedValueOnce(new Error('queue unavailable'))
@@ -266,4 +279,40 @@ it('ignores generated range IDs and detects changes to alt services and dates', 
     }
   ]
   expect(await checksum()).not.toBe(corrected)
+})
+
+it('only queues Editor sources after a saved user operation and skips further edits in that session', async () => {
+  const sendBatch = vi.fn(async (_messages: { body: ProcessingTask }[]) => {})
+  const context = await createTestContext({ processingQueue: { sendBatch } })
+  try {
+    const map = await toDbMap3(fixtureMap)
+    const doc = context.shareDb.connection.get('images', map.resource.id)
+    doc.submitSource = true
+    type Done = (error?: unknown) => void
+    const saved = (submit: (done: Done) => void) =>
+      new Promise<void>((resolve, reject) =>
+        submit((error) => (error ? reject(error) : resolve()))
+      )
+    await saved((done) => doc.subscribe(done))
+    await saved((done) => doc.create({}, 'json1', done))
+    expect(sendBatch).not.toHaveBeenCalled()
+    const source = {
+      image: { uri: fixtureMap.resource.id, checksum: '1234567890abcdef' },
+      manifest: {
+        uri: 'https://publisher.example/atlas',
+        checksum: 'abcdef1234567890'
+      }
+    }
+    await saved((done) => doc.submitOp([map.id, { i: map }], { source }, done))
+    await vi.waitFor(() => expect(sendBatch).toHaveBeenCalledTimes(2))
+    expect(sendBatch.mock.calls.map(([batch]) => batch[0].body)).toMatchObject([
+      { resourceType: 'image', expectedId: map.resource.id },
+      { resourceType: 'manifest', editedImage: { uri: fixtureMap.resource.id } }
+    ])
+    await saved((done) => doc.submitOp([map.id, { r: map }], { source }, done))
+    await context.shareDb.flushPendingSnapshots()
+    expect(sendBatch).toHaveBeenCalledTimes(2)
+  } finally {
+    await context.close()
+  }
 })

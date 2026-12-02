@@ -30,6 +30,7 @@ import {
   EditedImageAliasError,
   canonicalImageIdSql,
   editedImageGroups,
+  hasImageEdits,
   repointImageGroup,
   lockImageIds,
   registerImageAliases
@@ -128,6 +129,7 @@ type DbImage = {
 
 type CreateIiifOptions = {
   signal?: AbortSignal
+  editedImage?: { uri: string; serviceUri?: string }
   verifiedSource?: { url: string; data: unknown }
   allowedUrlDomains?: string[]
   allowedParsedUriDomains?: string[]
@@ -282,6 +284,8 @@ export async function queryImage(restBaseUrl: string, db: Db, imageId: string) {
       createdAt: true
     },
     extras: {
+      hasEdits: (image) =>
+        sql<boolean>`${hasImageEdits(db, image.id)}`.as('has_edits'),
       fetched: (images, { sql }) =>
         sql<boolean>`${images.data} IS NOT NULL`.as('fetched')
     },
@@ -960,19 +964,23 @@ function serviceUri(url: string) {
   return url.replace(/\/info\.json$/, '')
 }
 
-export async function getSavedImageResource(db: Db, uri: string) {
-  const id = canonicalImageIdSql(generateImageHash(uri))
+export async function querySavedImageInfo(db: Db, imageId: string) {
   const record = await db.query.images.findFirst({
-    where: { RAW: (images) => eq(images.id, id) },
+    where: { RAW: (images) => eq(images.id, canonicalImageIdSql(imageId)) },
     columns: { data: true }
   })
-  if (!record?.data) {
+  return record?.data
+}
+
+export async function getSavedImageResource(db: Db, uri: string) {
+  const data = await querySavedImageInfo(db, generateImageHash(uri))
+  if (!data) {
     throw new ResponseError(
-      `No saved info.json for ${uri}. Resolve the image through the REST API first.`,
+      `No saved info.json for ${uri}. Import the image through the REST API first.`,
       409
     )
   }
-  const image = Image.parse(record.data)
+  const image = Image.parse(data)
   return {
     id: image.uri,
     type: `ImageService${image.majorVersion}` as const,
@@ -1301,6 +1309,53 @@ export async function createParsedManifest(
     for (const row of hosts) domains.add(row.domain)
   }
 
+  // Link the actual editing document even when the canvas prefers a different
+  // service. Keep distinct editing histories intact.
+  const edited = options.editedImage
+  const editedId = edited && generateImageHash(edited.uri)
+  const editedServices = new Set<string>()
+  if (edited && editedId) {
+    editedServices.add(editedId)
+    const aliases = await db
+      .select({ id: schema.imageAliases.imageId })
+      .from(schema.imageAliases)
+      .where(eq(schema.imageAliases.canonicalImageId, editedId))
+    for (const alias of aliases) editedServices.add(alias.id)
+    if (
+      !canvases.some((canvas) =>
+        canvas.image.serviceUris.some((uri) =>
+          editedServices.has(generateImageHash(uri))
+        )
+      )
+    ) {
+      // A new proxy may name the edited service only in its info.json.
+      const service = edited.serviceUri
+      if (
+        !service ||
+        !canvases.some((canvas) => canvas.image.serviceUris.includes(service))
+      )
+        throw new ResponseError(
+          'Edited image is missing from this manifest',
+          422
+        )
+      const response = await fetchIiifResource(
+        service.replace(/\/$/, '') + '/info.json',
+        undefined,
+        options.signal
+      )
+      if (
+        !editedServices.has(
+          generateImageHash(Image.parse(await response.json()).uri)
+        )
+      )
+        throw new ResponseError(
+          'Canvas service does not identify the edited image',
+          422
+        )
+      editedServices.add(generateImageHash(service))
+    }
+  }
+
   const preferredIds = canvases.map((canvas) =>
     generateImageHash(canvas.image.uri)
   )
@@ -1320,6 +1375,7 @@ export async function createParsedManifest(
         )
     const before = await readKnown()
     const locked = new Set([...preferredIds, ...before.map((row) => row.id)])
+    if (editedId) locked.add(editedId)
     await lockImageIds(tx, [...locked])
     const known = await readKnown()
     if (known.some(({ id }) => !locked.has(id))) {
@@ -1382,6 +1438,15 @@ export async function createParsedManifest(
         const services = canvas.image.serviceUris.filter(
           (uri) => uri === canvas.image.uri || isValidHttpUrl(uri)
         )
+        if (
+          edited &&
+          editedId &&
+          image.id !== editedId &&
+          services.some((uri) => editedServices.has(generateImageHash(uri)))
+        ) {
+          placeholders.set(editedId, { id: editedId, uri: edited.uri })
+          imageLinks.push({ canvasId, imageId: editedId })
+        }
         manifestLinks.set(canvasId, {
           canvasId,
           manifestId: newManifestId,
@@ -1452,24 +1517,6 @@ export async function createImageFromUrl(
   })
 }
 
-export async function createImage(
-  db: Db,
-  newImageId: string,
-  newImageUrl: string,
-  resolve = false
-) {
-  const uri = serviceUri(newImageUrl)
-  if (newImageId !== (await generateId(uri))) {
-    // Existing Editor clients use the ID declared inside the response.
-    const data = await fetchJson(newImageUrl, iiifRequestOptions)
-    if (newImageId !== (await generateId(Image.parse(data).uri))) {
-      throw new ResponseError("Image downloaded, but IDs don't match", 409)
-    }
-  }
-  if (resolve) return resolveImageWithMetadata(db, newImageId, newImageUrl)
-  return resolveImageServices(db, [uri], { sourceUrl: newImageUrl })
-}
-
 export async function resolveImageWithMetadata(
   db: Db,
   imageId: string,
@@ -1537,11 +1584,13 @@ export async function createManifest(
   db: DbOrTx,
   newManifestId: string,
   newManifestUrl: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  editedImage?: CreateIiifOptions['editedImage']
 ) {
   getHttpUrlDomain(newManifestUrl)
   const response = await fetchIiifResource(newManifestUrl, undefined, signal)
-  const data: unknown = await response.json()
+  let data: unknown = await response.json()
+  let publisherUrl = response.url || newManifestUrl
   const uri = Manifest.parse(data).uri
   if ((await generateId(uri)) !== newManifestId)
     throw new ResponseError('Canonical resource ID mismatch', 422)
@@ -1550,17 +1599,11 @@ export async function createManifest(
   if (uri !== newManifestUrl && uri !== response.url) {
     getHttpUrlDomain(uri)
     const canonical = await fetchIiifResource(uri, undefined, signal)
-    return createParsedManifest(
-      db,
-      await canonical.json(),
-      canonical.url || uri,
-      newManifestId
-    )
+    data = await canonical.json()
+    publisherUrl = canonical.url || uri
   }
-  return createParsedManifest(
-    db,
-    data,
-    response.url || newManifestUrl,
-    newManifestId
-  )
+  return createParsedManifest(db, data, publisherUrl, newManifestId, {
+    editedImage,
+    signal
+  })
 }

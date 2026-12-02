@@ -5,11 +5,11 @@ export {
   queryRandomImagesByOrganizationIds,
   queryCanvases,
   queryManifests,
-  createImage,
   createImageFromUrl,
   createParsedManifest,
   fetchIiifResource,
   resolveImageServices,
+  querySavedImageInfo,
   getSavedImageResource,
   createManifest,
   createManifestFromUrl

@@ -21,6 +21,15 @@ const hooks = registerHooks({
         url: 'data:text/javascript,' + encodeURIComponent(mocks[specifier]),
         shortCircuit: true
       }
+    if (
+      specifier.startsWith('./') &&
+      specifier.endsWith('.js') &&
+      context.parentURL?.includes('/apps/editor/src/')
+    )
+      return {
+        url: new URL(specifier.replace(/\.js$/, '.ts'), context.parentURL).href,
+        shortCircuit: true
+      }
     if (specifier.startsWith('$lib/'))
       return {
         url: new URL(
@@ -65,16 +74,13 @@ test('manifest navigation opens the explicitly selected service even after its s
       'utf8'
     )
   )
-  const [other, canvas] = manifest.items
-  const first = other.items[0].items[0].body.service[0].id
+  const [, canvas] = manifest.items
   const services = canvas.items[0].items[0].body.service
   const older = services[0].id
   const preferred = 'https://library.example/3/map'
   services.push({ id: preferred, type: 'ImageService3', profile: 'level2' })
   const api = 'https://api.example'
   const imageRequests: string[] = []
-  const submission = Promise.withResolvers<Response>()
-  t.after(() => submission.resolve(new Response(null, { status: 202 })))
   const url = new URL('https://editor.example/mask')
   url.searchParams.set('url', manifest.id)
   url.searchParams.set('image', preferred)
@@ -84,25 +90,16 @@ test('manifest navigation opens the explicitly selected service even after its s
     'fetch',
     async (url: string, init?: RequestInit) => {
       if (url === manifest.id) return Response.json(manifest)
-      if (url.startsWith(api + '/manifests/'))
+      if (url === api + '/images/' + (await generateId(manifest.id)))
+        return new Response(null, { status: 404 })
+      assert.equal(init?.method ?? 'GET', 'GET')
+      if (url.startsWith(api))
         return Response.json({
-          canvases: [
-            {
-              uri: other.id,
-              images: [{ uri: first }],
-              imageServicesIndexed: true
-            },
-            {
-              uri: canvas.id,
-              images: [{ uri: preferred }],
-              imageServicesIndexed: true
-            }
-          ]
+          uri: url.endsWith(await generateId(older)) ? older : preferred,
+          hasEdits: true
         })
-      if (!init?.body) return new Response(null, { status: 404 })
-      imageRequests.push(`${init.method} ${url}`)
-      if (init.method === 'PUT') return submission.promise
-      const uri = JSON.parse(String(init.body)).url.replace(/\/info\.json$/, '')
+      imageRequests.push(url)
+      const uri = url.replace(/\/info\.json$/, '')
       const data = {
         id: uri,
         type: 'ImageService3',
@@ -111,7 +108,7 @@ test('manifest navigation opens the explicitly selected service even after its s
         width: 1000,
         height: 1000
       }
-      return Response.json({ uri, data })
+      return Response.json(data)
     }
   )
   let state!: EditorSourceState
@@ -139,15 +136,8 @@ test('manifest navigation opens the explicitly selected service even after its s
     })
     assert.equal(state.activeImageAllmapsId, await generateId(uri))
   }
-  const preferredEndpoint = `${api}/images/${await generateId(preferred)}`
-  const olderEndpoint = `${api}/images/${await generateId(older)}`
-  const expectedRequests = [
-    `POST ${preferredEndpoint}/resolve`,
-    `PUT ${preferredEndpoint}`,
-    `POST ${olderEndpoint}/resolve`,
-    `PUT ${olderEndpoint}`
-  ]
-  await t.waitFor(() => {
-    assert.deepEqual(imageRequests.toSorted(), expectedRequests.toSorted())
-  })
+  assert.deepEqual(imageRequests, [
+    preferred + '/info.json',
+    older.replace(/\/$/, '') + '/info.json'
+  ])
 })

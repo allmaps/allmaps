@@ -3,26 +3,26 @@ import { getView } from '$lib/shared/router.js'
 import { SvelteMap } from 'svelte/reactivity'
 import { setContext, getContext } from 'svelte'
 
-import { Image, IIIF, Manifest as IIIFManifest } from '@allmaps/iiif-parser'
+import {
+  Image,
+  IIIF,
+  Manifest as IIIFManifest,
+  generateIiifChecksumSync
+} from '@allmaps/iiif-parser'
 import { parseAnnotation } from '@allmaps/annotation'
 
 import type { UrlState } from '$lib/state/url.svelte.js'
 import type { ErrorState } from '$lib/state/error.svelte.js'
 
 import type { searchParams } from '$lib/shared/params.js'
-import {
-  fetchManifestRecord,
-  resolveEditorImage,
-  submitSource
-} from '$lib/shared/api.js'
+import { lookupImage, readEditorImage } from '$lib/shared/api.js'
 import { superFetch } from '$lib/shared/fetch.js'
 import { generateId } from '$lib/shared/ids.js'
 import { parseLocalizedLanguageString } from '$lib/shared/iiif.js'
 
 import type {
   Image as IIIFImage,
-  EmbeddedImage as EmbeddedIIIFImage,
-  Canvas as IIIFCanvas
+  EmbeddedImage as EmbeddedIIIFImage
 } from '@allmaps/iiif-parser'
 import type { PartOf, PartOfItem } from '@allmaps/annotation'
 
@@ -40,8 +40,7 @@ const SOURCE_KEY = Symbol('source')
 export class SourceState {
   #apiBaseUrl: string
   #resolvedImages = new SvelteMap<string, IIIFImage>()
-  #manifestServiceUris = new SvelteMap<IIIFCanvas['image'], string>()
-  #manifestImages = new WeakMap<IIIFManifest, Promise<void>>()
+  #sourceChecksums = new WeakMap<object, string>()
   #annotationsApiBaseUrl: string
 
   #urlState: UrlState<typeof searchParams>
@@ -103,8 +102,7 @@ export class SourceState {
   #canvasImages = $derived.by(() => {
     const requested = this.#urlState.params.imageId
     return (this.#parsedManifest?.canvases ?? []).map((canvas) => {
-      const preferred =
-        this.#manifestServiceUris.get(canvas.image) ?? canvas.image.uri
+      const preferred = canvas.image.uri
       const serviceUri =
         requested &&
         (requested === preferred ||
@@ -238,20 +236,15 @@ export class SourceState {
       const onError = (error: Error) => {
         if (active) this.imageError = error
       }
-      if (!this.#manifestServiceUris.has(selected.canvas.image)) {
-        this.#registerManifest(manifest).catch(onError)
-      } else if (selected.image.embedded) {
-        resolveEditorImage(this.#apiBaseUrl, selected.serviceUri)
+      if (selected.image.embedded) {
+        readEditorImage(
+          this.#apiBaseUrl,
+          selected.serviceUri,
+          selected.canvas.image.serviceUris
+        )
           .then((record) => {
             if (!active) return
-            void submitSource(
-              this.#apiBaseUrl,
-              'image',
-              record.uri,
-              record.uri + '/info.json',
-              record.data
-            ).catch(console.error)
-            const parsed = Image.parse(record.data)
+            const parsed = Image.parse(record.data, { keepSource: true })
             parsed.uri = record.uri
             this.#resolvedImages.set(selected.serviceUri, parsed)
             this.#resolvedImages.set(record.uri, parsed)
@@ -281,43 +274,28 @@ export class SourceState {
     })
   }
 
-  async #manifestImageUris(manifest: IIIFManifest, sourceUrl = manifest.uri) {
-    const data = await fetchManifestRecord(
-      this.#apiBaseUrl,
-      manifest,
-      sourceUrl
-    )
-    const uris = new Map(
-      data.canvases.flatMap((canvas) =>
-        canvas.images
-          .slice(0, 1)
-          .map((image) => [canvas.uri, image.uri] as const)
-      )
-    )
-    for (const canvas of manifest.canvases) {
-      const canonical = uris.get(canvas.uri)
-      const preferred = canvas.image.uri
-      if (canonical) canvas.image.uri = canonical
-      this.#manifestServiceUris.set(canvas.image, preferred)
+  // Capture the source for this particular edit, before navigation can change it.
+  get editedSources() {
+    const image = this.activeImage
+    if (!image || image.embedded || !(image instanceof Image)) return
+    const hint = (resource: Image | IIIFManifest) => {
+      let checksum = this.#sourceChecksums.get(resource)
+      if (!checksum) {
+        checksum = generateIiifChecksumSync(resource.type, resource.source)
+        this.#sourceChecksums.set(resource, checksum)
+      }
+      return { uri: resource.uri, checksum }
     }
-  }
-
-  #registerManifest(manifest: IIIFManifest, sourceUrl = manifest.uri) {
-    let registration = this.#manifestImages.get(manifest)
-    if (!registration) {
-      if (manifest.source)
-        void submitSource(
-          this.#apiBaseUrl,
-          'manifest',
-          manifest.uri,
-          sourceUrl,
-          manifest.source
-        ).catch(console.error)
-      registration = this.#manifestImageUris(manifest, sourceUrl)
-      this.#manifestImages.set(manifest, registration)
-      registration.catch(() => this.#manifestImages.delete(manifest))
+    const manifest = this.#parsedManifest
+    return {
+      image: hint(image),
+      manifest: manifest
+        ? {
+            ...hint(manifest),
+            serviceUri: this.#selectedCanvasImage?.serviceUri
+          }
+        : undefined
     }
-    return registration
   }
 
   #getParsedIiifAtPath(path: CollectionPath) {
@@ -354,20 +332,12 @@ export class SourceState {
         parsedIiif
       }
     } else if (parsedIiif.type === 'manifest') {
-      await this.#registerManifest(parsedIiif, url)
       source = {
         ...baseSource,
         type: 'manifest',
         parsedIiif
       }
     } else if (parsedIiif.type === 'image') {
-      void submitSource(
-        this.#apiBaseUrl,
-        'image',
-        parsedIiif.uri,
-        imageUri ? imageUri + '/info.json' : url,
-        sourceIiif
-      ).catch(console.error)
       source = {
         ...baseSource,
         type: 'image',
@@ -412,8 +382,6 @@ export class SourceState {
 
   async #fetch(url: string) {
     this.#resolvedImages.clear()
-    this.#manifestServiceUris.clear()
-    this.#manifestImages = new WeakMap()
     this.#requestedUrl = url
 
     if (this.#abortController) {
@@ -429,20 +397,19 @@ export class SourceState {
     try {
       const isInfoUrl = url.endsWith('/info.json')
       const uri = isInfoUrl ? url.slice(0, -'/info.json'.length) : url
-      const imageApiUrl = `${this.#apiBaseUrl}/images/${generateId(uri)}`
       let imageUri: string | undefined
       let sourceData: unknown
       let isImage = isInfoUrl
       if (!isImage) {
-        const lookup = await fetch(imageApiUrl, { signal: controller.signal })
-        isImage = lookup.ok
-        if (!isImage && lookup.status !== 404)
-          throw new Error(`Image lookup failed (${lookup.status})`)
+        isImage = Boolean(
+          await lookupImage(this.#apiBaseUrl, uri, controller.signal)
+        )
       }
       if (isImage) {
-        const record = await resolveEditorImage(
+        const record = await readEditorImage(
           this.#apiBaseUrl,
           uri,
+          [],
           controller.signal
         )
         imageUri = record.uri

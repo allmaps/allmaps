@@ -27,7 +27,8 @@ export async function importResource(db: Db, task: ImportTask) {
         tx,
         task.resourceType,
         task.expectedId,
-        task.checksum
+        task.checksum,
+        task.editedImage?.uri
       )
       if (current) return current
     }
@@ -37,7 +38,8 @@ export async function importResource(db: Db, task: ImportTask) {
         tx,
         task.expectedId,
         task.url,
-        signal
+        signal,
+        task.editedImage
       )
       return { id, uri }
     }

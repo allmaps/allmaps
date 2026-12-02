@@ -1,3 +1,4 @@
+import { generateId } from '@allmaps/id/sync'
 import { Elysia } from 'elysia'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -8,6 +9,7 @@ import {
 } from '@allmaps/api-shared/db'
 
 import { handleApiError } from '../src/elysia.js'
+import { createIiifImportRoutes } from '../src/routes/internal/iiif-imports.js'
 import { createImagesRoutes } from '../src/routes/images.js'
 import { createManifestsRoutes } from '../src/routes/manifests.js'
 import { createOrganizationsRoutes } from '../src/routes/organizations.js'
@@ -67,9 +69,10 @@ function setup(
   const app = new Elysia()
     .onError(handleApiError)
     .decorate('db', db)
-    .decorate('env', env)
+    .decorate('env', { ...env, LIVE_IMPORT_SECRET: 'test-secret' })
     .use(createImagesRoutes(env, betterAuth, { sendBatch }))
     .use(createManifestsRoutes(env, betterAuth, { sendBatch }))
+    .use(createIiifImportRoutes({ sendBatch }))
     .use(createOrganizationsRoutes(env, betterAuth, { sendBatch }))
   return { app, getSession }
 }
@@ -90,19 +93,21 @@ describe.each([
     }
   }
 
-  test('rejects a malformed source URL before queueing', async () => {
+  test('retired anonymous import and resolve routes cannot queue work', async () => {
     const { app } = setup(null)
-    const response = await app.handle(
-      request(
-        `/${resource}/0000000000000000`,
-        {
-          url: 'http://',
-          checksum: '1234567890abcdef'
-        },
-        'PUT'
+    for (const [path, method] of [
+      ['', 'PUT'],
+      ['/resolve', 'POST']
+    ]) {
+      const response = await app.handle(
+        request(
+          `/${resource}/0000000000000000${path}`,
+          { url: 'https://example.org' },
+          method
+        )
       )
-    )
-    expect(response.status).toBe(400)
+      expect(response.status).toBe(404)
+    }
     expect(sendBatch).not.toHaveBeenCalled()
   })
 
@@ -264,21 +269,24 @@ test('image service and info.json URLs queue the same document', async () => {
   expect(sendBatch).toHaveBeenCalledExactlyOnceWith([message, message])
 })
 
-test('Editor image imports keep the URL of the checksummed document', async () => {
+function savedEdit(uri: string, type = 'manifest') {
+  const imageUri = 'https://library.example/image'
+  const req = request('/internal/iiif/imports/' + generateId(imageUri), {
+    uri,
+    imageUri,
+    type,
+    checksum: '1234567890abcdef'
+  })
+  req.headers.set('Authorization', 'Bearer test-secret')
+  return req
+}
+
+test('the saved edit route requires Live authorization', async () => {
   const { app } = setup(null)
-  const url = 'https://iiif.example/document?id=image'
-  const expectedId = '0000000000000000'
-  const checksum = '1234567890abcdef'
-  const response = await app.handle(
-    request('/images/' + expectedId, { url, checksum }, 'PUT')
-  )
-  expect(response.status).toBe(202)
-  expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
-    {
-      contentType: 'json',
-      body: { type: 'import', resourceType: 'image', expectedId, url, checksum }
-    }
-  ])
+  const req = savedEdit('https://library.example/manifest')
+  req.headers.delete('authorization')
+  expect((await app.handle(req)).status).toBe(401)
+  expect(sendBatch).not.toHaveBeenCalled()
 })
 
 test('one oversized task rejects the entire submission', async () => {
@@ -294,12 +302,7 @@ test('one oversized task rejects the entire submission', async () => {
 
 test('skips a matching Editor source and queues a changed source', async () => {
   const { app } = setup(null)
-  const put = () =>
-    request(
-      '/manifests/0123456789abcdef',
-      { url: 'https://library.example/manifest', checksum: '1234567890abcdef' },
-      'PUT'
-    )
+  const put = () => savedEdit('https://library.example/manifest')
   vi.mocked(findMatchingSource).mockResolvedValueOnce({
     id: '0123456789abcdef',
     uri: 'https://library.example/manifest'

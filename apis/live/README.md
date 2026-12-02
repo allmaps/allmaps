@@ -22,6 +22,13 @@ If the two configured credentials differ, Live returns 401 and the REST caller
 receives 502. Health checks and Editor WebSocket connections work independently
 of this credential.
 
+## Import IIIF sources after a saved edit
+
+Editor reads the publisher document and existing Allmaps image records while browsing.
+When ShareDB acknowledges a saved user edit, Live uses `PUBLIC_REST_BASE_URL` and
+`LIVE_IMPORT_SECRET` to request IIIF imports.
+Source processing runs independently of the edit acknowledgment.
+
 ## Queue image thumbnails
 
 Set `THUMBNAILS_ENABLED=true` on the hosted Live service in Railway.
