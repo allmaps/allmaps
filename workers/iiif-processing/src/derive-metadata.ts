@@ -1,10 +1,10 @@
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { schema, type Db, type DbTransaction } from '@allmaps/db'
 import { generateId } from '@allmaps/id/sync'
-import { Image, Manifest } from '@allmaps/iiif-parser'
+import { Image, Manifest, type Canvas } from '@allmaps/iiif-parser'
 import {
   getMetadataProcessors,
-  type ProcessingResource
+  type MetadataProcessor
 } from '@allmaps/iiif-inspector'
 
 const { derivedMetadata, images, manifests } = schema
@@ -18,97 +18,193 @@ export async function deriveMetadata(
   page: MetadataPage | null,
   limit = 128
 ) {
-  const source = resourceType === 'image' ? images : manifests
+  const isManifest = resourceType === 'manifest'
+  const source = isManifest ? manifests : images
+
   return db.transaction(async (transaction) => {
-    // Keep the source locked through all result writes for this page. A retried
-    // task must never overwrite results derived from a newer source.
+    // Serialize page writes with imports of newer source data.
     const [row] = await transaction
-      .select({ data: source.data, checksum: source.checksum })
+      .select({ checksum: source.checksum })
       .from(source)
       .where(eq(source.id, resourceId))
       .for('update')
-    if (!row?.data || !row.checksum) return null
-    if (page && page.checksum !== row.checksum) return null
+    const checksum = row?.checksum
+    if (!checksum || (page && page.checksum !== checksum)) return null
 
-    const root =
-      resourceType === 'image'
-        ? Image.parse(row.data)
-        : Manifest.parse(row.data)
-    const resources =
-      root instanceof Manifest ? [root, ...root.canvases] : [root]
-    const offset = page?.offset ?? 0
-    const end = offset + limit
-    for (const resource of resources.slice(offset, end)) {
-      await deriveForResource(transaction, resourceId, resource, row.checksum)
+    const owner = isManifest
+      ? and(
+          eq(derivedMetadata.manifestId, resourceId),
+          isNull(derivedMetadata.canvasId)
+        )
+      : eq(derivedMetadata.imageId, resourceId)
+    const rootRows = await transaction
+      .select()
+      .from(derivedMetadata)
+      .where(owner)
+    const pending = pendingProcessors(rootRows, checksum, resourceType)
+    if (!pending.size) return null
+
+    const [document] = await transaction
+      .select({ data: source.data })
+      .from(source)
+      .where(eq(source.id, resourceId))
+    if (!document?.data) return null
+    const root = isManifest
+      ? Manifest.parse(document.data)
+      : Image.parse(document.data)
+
+    const pendingCanvases = [...pending.values()].flatMap(({ canvas }) =>
+      canvas ? [canvas] : []
+    )
+    if (root instanceof Manifest && pendingCanvases.length) {
+      const offset = page?.offset ?? 0
+      const canvases = root.canvases.slice(offset, offset + limit)
+      for (const processor of pendingCanvases) {
+        await saveCanvasValues(
+          transaction,
+          resourceId,
+          checksum,
+          canvases,
+          processor
+        )
+      }
+      const next = offset + canvases.length
+      if (next < root.canvases.length) return { offset: next, checksum }
+      // A canvas that lost its value produced no upsert. Remove its old evidence.
+      for (const processor of pendingCanvases) {
+        await transaction
+          .delete(derivedMetadata)
+          .where(
+            and(
+              eq(derivedMetadata.manifestId, resourceId),
+              isNotNull(derivedMetadata.canvasId),
+              eq(derivedMetadata.kind, processor.kind),
+              isNotNull(derivedMetadata.value),
+              or(
+                ne(derivedMetadata.sourceChecksum, checksum),
+                lt(derivedMetadata.processorVersion, processor.version)
+              )
+            )
+          )
+      }
     }
-    return end < resources.length
-      ? { offset: end, checksum: row.checksum }
-      : null
+
+    // Only the last page certifies that every canvas was inspected for this kind.
+    for (const [kind, { root: processor, canvas, stored }] of pending) {
+      const current = stored?.sourceChecksum === checksum ? stored : undefined
+      const result = processor?.derive(root)
+      const values = {
+        sourceChecksum: checksum,
+        processorVersion: processor?.version ?? current?.processorVersion ?? 0,
+        canvasProcessorVersion:
+          canvas?.version ?? current?.canvasProcessorVersion ?? null,
+        value: result ? result.value : (current?.value ?? null),
+        details: result ? (result.details ?? null) : (current?.details ?? null),
+        computedAt: new Date()
+      }
+      if (stored) {
+        await transaction
+          .update(derivedMetadata)
+          .set(values)
+          .where(and(owner, eq(derivedMetadata.kind, kind)))
+      } else {
+        const identifiers = isManifest
+          ? { manifestId: resourceId }
+          : { imageId: resourceId }
+        await transaction
+          .insert(derivedMetadata)
+          .values({ ...identifiers, kind, ...values })
+      }
+    }
+    return null
   })
 }
 
-function metadataOwner(resource: ProcessingResource, sourceId: string) {
-  if (resource.type === 'image') {
-    return {
-      ids: { imageId: sourceId },
-      matches: eq(derivedMetadata.imageId, sourceId)
-    }
-  }
-
-  const inManifest = eq(derivedMetadata.manifestId, sourceId)
-  if (resource.type === 'canvas') {
-    const canvasId = generateId(resource.uri)
-    return {
-      ids: { manifestId: sourceId, canvasId },
-      matches: and(inManifest, eq(derivedMetadata.canvasId, canvasId))
-    }
-  }
-
-  return {
-    ids: { manifestId: sourceId },
-    matches: and(inManifest, isNull(derivedMetadata.canvasId))
-  }
+type StoredMetadata = typeof derivedMetadata.$inferSelect
+type PendingProcessors = {
+  stored?: StoredMetadata
+  root?: MetadataProcessor
+  canvas?: MetadataProcessor
 }
 
-async function deriveForResource(
-  transaction: DbTransaction,
-  resourceId: string,
-  resource: ProcessingResource,
-  sourceChecksum: string
+function pendingProcessors(
+  rows: StoredMetadata[],
+  checksum: string,
+  resourceType: 'manifest' | 'image'
 ) {
-  const owner = metadataOwner(resource, resourceId)
-  for (const processor of getMetadataProcessors(resource.type)) {
-    const sameResult = and(
-      owner.matches,
-      eq(derivedMetadata.kind, processor.kind)
-    )
-    const [previous] = await transaction
-      .select({
-        checksum: derivedMetadata.sourceChecksum,
-        version: derivedMetadata.processorVersion
+  const rootProcessors = getMetadataProcessors(resourceType)
+  const canvasProcessors =
+    resourceType === 'manifest' ? getMetadataProcessors('canvas') : []
+  const pending = new Map<string, PendingProcessors>()
+  for (const [level, processors] of [
+    ['root', rootProcessors],
+    ['canvas', canvasProcessors]
+  ] as const) {
+    for (const processor of processors) {
+      const stored = rows.find((row) => row.kind === processor.kind)
+      const version =
+        level === 'root'
+          ? stored?.processorVersion
+          : stored?.canvasProcessorVersion
+      if (
+        stored?.sourceChecksum === checksum &&
+        version != null &&
+        version >= processor.version
+      )
+        continue
+      pending.set(processor.kind, {
+        ...pending.get(processor.kind),
+        stored,
+        [level]: processor
       })
-      .from(derivedMetadata)
-      .where(sameResult)
-    if (
-      previous?.checksum === sourceChecksum &&
-      previous.version >= processor.version
-    )
-      continue
-
-    const { value, details } = processor.derive(resource)
-    const result = {
-      value,
-      details: details ?? null,
-      sourceChecksum,
-      processorVersion: processor.version,
-      computedAt: new Date()
-    }
-    if (previous) {
-      await transaction.update(derivedMetadata).set(result).where(sameResult)
-    } else {
-      await transaction
-        .insert(derivedMetadata)
-        .values({ ...owner.ids, kind: processor.kind, ...result })
     }
   }
+  return pending
+}
+
+async function saveCanvasValues(
+  transaction: DbTransaction,
+  manifestId: string,
+  sourceChecksum: string,
+  canvases: Canvas[],
+  processor: MetadataProcessor
+) {
+  const records = new Map<string, typeof derivedMetadata.$inferInsert>()
+  for (const canvas of canvases) {
+    const { value, details } = processor.derive(canvas)
+    if (value === null) continue
+    const canvasId = generateId(canvas.uri)
+    records.set(canvasId, {
+      manifestId,
+      canvasId,
+      kind: processor.kind,
+      value,
+      details: details ?? null,
+      processorVersion: processor.version,
+      sourceChecksum
+    })
+  }
+  if (!records.size) return
+  await transaction
+    .insert(derivedMetadata)
+    .values([...records.values()])
+    .onConflictDoUpdate({
+      target: [
+        derivedMetadata.manifestId,
+        derivedMetadata.canvasId,
+        derivedMetadata.kind
+      ],
+      targetWhere: isNotNull(derivedMetadata.canvasId),
+      set: {
+        value: sql`excluded.value`,
+        details: sql`excluded.details`,
+        sourceChecksum,
+        processorVersion: processor.version,
+        computedAt: new Date()
+      },
+      setWhere: or(
+        ne(derivedMetadata.sourceChecksum, sourceChecksum),
+        lt(derivedMetadata.processorVersion, processor.version)
+      )
+    })
 }

@@ -71,7 +71,7 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
       const processPage = (page: MetadataPage | null) =>
         this.databaseStep(
           step,
-          `Derive metadata from ${page?.offset ?? 0}`,
+          `Inspect metadata, canvas offset ${page?.offset ?? 0}`,
           (db) => deriveMetadata(db, resourceType, source.id, page)
         )
       let nextPage = await processPage(null)
