@@ -24,10 +24,12 @@ of this credential.
 
 ## Queue image thumbnails
 
-Set `THUMBNAILS_ENABLED=true` on the production Live service in Railway.
-Provide `CLOUDFLARE_ACCOUNT_ID`, the production `iiif-processing` queue ID
-in `IIIF_QUEUE_ID`, and a Cloudflare token with queue write access in
-`IIIF_QUEUE_TOKEN`. Development and local services default to disabled.
+Set `THUMBNAILS_ENABLED=true` on each hosted Live service in Railway once
+its queue credentials are configured. Provide `CLOUDFLARE_ACCOUNT_ID`,
+the environment's queue ID in `IIIF_QUEUE_ID`, and a Cloudflare token with
+queue write access in `IIIF_QUEUE_TOKEN`. Development uses
+`iiif-processing-dev` and production uses `iiif-processing`. The local
+Live service defaults to disabled.
 
 After saving a georeferenced map, Live queues the canonical image if its
 thumbnails are missing. A queue error is logged and a later edit or IIIF

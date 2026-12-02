@@ -7,6 +7,7 @@
     "enabled": true
   },
   "name": "iiif-processing",
+  "vars": { "THUMBNAILS_ENABLED": "true" },
   "queues": {
     "producers": [{ "binding": "IIIF_QUEUE", "queue": "iiif-processing" }],
     "consumers": [
@@ -39,6 +40,11 @@
   "env": {
     "dev": {
       "name": "iiif-processing-develop",
+      "vars": { "THUMBNAILS_ENABLED": "true" },
+      "r2_buckets": [
+        { "binding": "THUMBNAILS", "bucket_name": "allmaps-thumbnails-dev" }
+      ],
+      "images": { "binding": "IMAGES" },
       "queues": {
         "producers": [
           {

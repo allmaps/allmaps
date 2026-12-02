@@ -23,25 +23,32 @@ version, including null results.
 
 ## Image thumbnails
 
-In production, a verified import checks each linked image with a current,
+In development and production, a verified import checks each linked image with a current,
 georeferenced map. The Live API also queues an image when it saves edits to
 a georeferenced map. Each thumbnail message contains one canonical image ID.
 
 The workflow fetches one IIIF representation, using a bounded tile grid when
 the source only supports tiles. Cloudflare Images encodes three WebPs with
 maximum long edges of 256, 512 and 1024 pixels. Each keeps the aspect ratio
-and available resolution of the source. R2 serves the files at
-`https://thumbnails.allmaps.org/{imageId}/{size}.webp`.
+and available resolution of the source. Append `/{imageId}/{size}.webp` to
+the hostname for the environment.
+
+| Environment | Public hostname              | R2 bucket                | Queue                 |
+| ----------- | ---------------------------- | ------------------------ | --------------------- |
+| Development | `dev.thumbnails.allmaps.org` | `allmaps-thumbnails-dev` | `iiif-processing-dev` |
+| Production  | `thumbnails.allmaps.org`     | `allmaps-thumbnails`     | `iiif-processing`     |
 
 The workflow sets `iiif.images.thumbnail_updated_at` after all three writes
 succeed. Retrying an interrupted upload overwrites the same keys. Importing
 changed image metadata clears the timestamp and makes the image eligible again.
 
-The production Worker requires the `IMAGES` binding, the `THUMBNAILS` binding
-for the `allmaps-thumbnails` R2 bucket, and the `IIIF_QUEUE` producer for the
-`iiif-processing` queue. Apply the database migration before deploying. Enable
-thumbnail messages on the production [Live API](../../apis/live/README.md#queue-image-thumbnails).
-Local and development workflows skip thumbnail work.
+Each hosted Worker uses the `IMAGES` binding, the `THUMBNAILS` R2 binding and
+its own `IIIF_QUEUE` producer. Apply the database migration before deploying
+and enable the [Live API queue producer](../../apis/live/README.md#queue-image-thumbnails).
+
+To test on development, import or edit a single georeferenced image. Only
+images linked to that event become eligible for processing. The local
+Wrangler dev command disables thumbnails.
 
 ## Local development
 

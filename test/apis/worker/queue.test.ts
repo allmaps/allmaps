@@ -89,11 +89,11 @@ it('preserves order when batching by message count or UTF-8 bytes', () => {
   }
 })
 
-it('skips thumbnail workflow steps without the production image bindings', async () => {
+it('skips thumbnail workflow steps when disabled locally', async () => {
   const step = { do: vi.fn() }
   const task = { type: 'thumbnail', imageId: '0123456789abcdef' } as const
   await IiifProcessing.prototype.run.call(
-    { env: {} },
+    { env: { THUMBNAILS_ENABLED: 'false' } },
     { payload: task } as Parameters<IiifProcessing['run']>[0],
     step as unknown as Parameters<IiifProcessing['run']>[1]
   )

@@ -51,11 +51,11 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
     if (!parsed.success)
       throw new NonRetryableError('Invalid IIIF processing message')
     const task = parsed.data
-    const { IMAGES, THUMBNAILS } = this.env
+    const thumbnailsEnabled = this.env.THUMBNAILS_ENABLED === 'true'
     if (task.type === 'thumbnail') {
-      if (!IMAGES || !THUMBNAILS) return
+      if (!thumbnailsEnabled) return
       await this.databaseStep(step, 'Publish thumbnails', (db) =>
-        publishThumbnails(db, { IMAGES, THUMBNAILS }, task.imageId)
+        publishThumbnails(db, this.env, task.imageId)
       )
       return
     }
@@ -76,7 +76,7 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
       let nextPage = await processPage(null)
       while (nextPage) nextPage = await processPage(nextPage)
     }
-    if (IMAGES && THUMBNAILS) {
+    if (thumbnailsEnabled) {
       const enqueuePage = (after: string) =>
         this.databaseStep(
           step,

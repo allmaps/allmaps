@@ -62,7 +62,8 @@ dry-run URL substitutions and invoke the same single-image migration per result.
 An image's `thumbnailUpdatedAt` timestamp indicates that all three WebP
 thumbnails are ready. When present, use the canonical image ID to request
 `https://thumbnails.allmaps.org/{imageId}/{size}.webp`. Choose `256`, `512`
-or `1024` for the maximum long edge in pixels. A null timestamp means the
+or `1024` for the maximum long edge in pixels. For a development API response,
+use `dev.thumbnails.allmaps.org` with the same path. A null timestamp means the
 current image has no published set yet.
 
 ## Develop OAuth callback proxy
