@@ -21,12 +21,12 @@ export const handle: Handle = async ({ event, resolve }) => {
   if (isProfileRoute || isOrganizationRoute || isUserIndexRoute) {
     const session = await event.locals.getConsoleSession()
 
-    if (isProfileRoute && !session?.user?.id) {
+    if ((isProfileRoute || isOrganizationRoute) && !session?.user?.id) {
       redirect(302, '/')
     }
 
     if (
-      (isListRoute || isOrganizationRoute || isUserIndexRoute) &&
+      (isListRoute || routeId === '/organizations/new' || isUserIndexRoute) &&
       session?.user?.role !== 'admin'
     ) {
       error(403, 'Administrator access required')

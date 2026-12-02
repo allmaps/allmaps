@@ -5,9 +5,10 @@ import type { Db } from '@allmaps/db'
 import type { RestEnv } from '@allmaps/env/rest'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
-import { adminDetail } from '../openapi.js'
+import { iiifImportDetail } from '../openapi.js'
 import {
   queryManifests,
+  queryManifestCoverage,
   createManifest,
   createManifestFromUrl,
   queryMaps
@@ -134,6 +135,50 @@ export function createManifestsRoutes(
       }
     )
     .get(
+      '/manifests/:manifestId/georeferenced',
+      async ({ db, params, set }) => {
+        setCacheControl(set, 'public-short')
+        return queryManifestCoverage(db, params.manifestId)
+      },
+      {
+        params: t.Object({ manifestId: t.String() }),
+        response: t.Object({
+          georeferencingUpdatedAt: t.Nullable(
+            t.String({
+              format: 'date-time',
+              description: 'Latest update to a currently published map'
+            })
+          ),
+          mapCount: t.Integer({
+            minimum: 0,
+            description:
+              'Distinct current unarchived maps on indexed manifest images, including unfinished maps'
+          }),
+          georeferencedMapCount: t.Integer({
+            minimum: 0,
+            description:
+              'Distinct current unarchived maps on indexed manifest images published in the Annotations API'
+          }),
+          canvasCount: t.Nullable(
+            t.Integer({
+              minimum: 0,
+              description:
+                'Indexed canvases linked to the manifest. Null for an absent manifest.'
+            })
+          ),
+          georeferencedCanvasCount: t.Integer({
+            minimum: 0,
+            description: 'Indexed canvases with at least one published map'
+          })
+        }),
+        detail: {
+          summary:
+            'Get published georeferencing coverage for the indexed IIIF Manifest',
+          tags: ['Manifests']
+        }
+      }
+    )
+    .get(
       '/manifests/:manifestId/maps',
       ({ request, env, db, params, set }) => {
         const queryParams = normalizeMapsQueryParams(request)
@@ -198,12 +243,12 @@ export function createManifestsRoutes(
         return createManifestsFromBody(db, body)
       },
       {
-        admin: true,
+        importIiif: true,
         body: createManifestBodySchema,
         detail: {
           summary: 'Create a IIIF Manifest from a IIIF URL',
           tags: ['Manifests'],
-          ...adminDetail
+          ...iiifImportDetail
         }
       }
     )

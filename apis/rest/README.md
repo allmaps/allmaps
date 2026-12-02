@@ -2,3 +2,180 @@
 
 See [Hyperdrive setup](../HYPERDRIVE.md) for database connections and local
 development, and [cache policies](../CACHE-POLICIES.md) for the endpoint audit.
+
+## IIIF image aliases
+
+`GET /images/:imageId` returns the image record for a canonical ID. For a known
+alias it returns a short-lived `302` to that record. New image IDs hash the exact
+service URI declared in the preferred service's `info.json`. Dimensions come
+from the same response. Registering a manifest stores its canvas links without
+requesting image metadata. When Editor opens an image for editing, it sends
+`PUT /images/:imageId` with `{"url":"…/info.json","resolve":true}` to obtain
+the current document URI and full metadata. Verified metadata is reused.
+Services listed together on a painting body can share
+an image when the manifest publisher controls their domains. Discovery uses
+the preferred service when neither service has edits. If one group has edits,
+it stays canonical. If both groups have edits, discovery returns `409` and
+both documents remain accessible. Existing images can be read before they
+have alias rows.
+
+Each manifest–canvas link stores the publisher’s trusted group in
+`image_service_uris`. An empty array means registration found no trusted
+group. A null value identifies a link created before service indexing.
+The manifest detail response reports `imageServicesIndexed` per canvas.
+Editor refreshes a previously registered manifest when it first encounters
+an unindexed canvas with multiple services.
+
+An administrator can move an image when its IIIF service URI changes. For
+example, if `https://maps.example.org/iiif/2/sheet-7` moves to
+`https://maps.example.org/iiif/3/atlas-sheet-007`, send the current Allmaps
+image ID in the path and the destination’s `info.json` URL in the body.
+
+```http
+PATCH /images/7a06f5f02697de35
+Content-Type: application/json
+
+{"infoJsonUrl":"https://maps.example.org/iiif/3/atlas-sheet-007/info.json"}
+```
+
+Allmaps derives the new canonical image ID from the service URI declared in
+that document. In this example the response is
+`{"id":"66074fe40d552035","uri":"https://maps.example.org/iiif/3/atlas-sheet-007"}`.
+
+The operation compares the destination’s pixel dimensions with the source’s saved `info.json`.
+If the source metadata is missing, Allmaps resolves it before comparing. A size
+mismatch returns `409`. A successful move preserves the current maps and Canvas
+links and repoints the alias group. An existing alias can be promoted, including one
+opened in Editor with an empty initial document. A destination with edits or
+map history returns `409`. If recent edits are still being persisted, retry after
+they appear in the REST API. Clients editing the old document must reopen the
+image after the move. Version URLs keep their original document IDs. Saved
+images in lists follow the move, and pinned map versions keep their original
+image and checksum.
+
+The schema migration creates an empty alias table. Reconciliation of historical
+documents is a separate operation. A future institution-scoped bulk route can
+dry-run URL substitutions and invoke the same single-image migration per result.
+
+## Develop OAuth callback proxy
+
+The existing develop OAuth applications and registered callbacks remain in use.
+Better Auth's OAuth Proxy transports the provider result through the fixed
+`https://dev.api.allmaps.org/auth/callback/{provider}` callback. A trusted preview
+creates its own user/session in its own database. No new provider app, email
+service or shared administrator password is introduced.
+
+### Activation and production
+
+The plugin is absent unless `OAUTH_PROXY_ENABLED=true`. Activation requires:
+
+- `OAUTH_PROXY_URL=https://dev.api.allmaps.org` exactly.
+- A dedicated random `OAUTH_PROXY_SECRET` of at least 32 characters, distinct
+  from each deployment's `BETTER_AUTH_SECRET`. All participating trusted
+  environments share this proxy secret; their main signing secrets stay separate.
+- A comma-separated `OAUTH_PROXY_ALLOWED_ORIGINS`, initially
+  `https://pr-*.preview.api.allmaps.org,https://pr-*.preview.console.allmaps.org`.
+- HTTPS Allmaps auth URLs, with a non-production cookie prefix for previews.
+
+Production URLs and the `allmaps` production cookie prefix are rejected if
+activation is attempted. Only the scoped `pr-*.preview.api.allmaps.org` and
+`pr-*.preview.console.allmaps.org` wildcard origins are allowed; broader
+wildcards and external origins are rejected.
+Normal develop login redirects use the `https://dev.*.allmaps.org` pattern
+and the develop homepage origin, without enumerating individual services.
+The scoped preview patterns do not include production apps.
+The top-level production Wrangler configuration has no activation variables.
+Merging code alone does not turn the feature on in production.
+
+The develop-only Wrangler vars enable the feature. The develop Cloudflare build
+must run `node ../../scripts/prepare-develop-oauth.ts && pnpm run deploy:dev`
+from `/apis/rest`, with the dedicated proxy secret stored as a secret build
+variable. The helper provisions only the `rest-develop` runtime secret through
+Wrangler stdin before deploying code. Ordinary production builds do not invoke
+this helper. Never log or commit the proxy secret.
+
+Better Auth is pinned to 1.7.7, with its Zod dependency aligned to avoid duplicate
+schema types in generated public declarations. Coordinator and previews must use
+the same Better Auth version. Restart sign-in attempts started before rollout.
+The existing account-linking policy is unchanged and OAuth state remains in
+the database.
+
+### Preview provisioning
+
+The `console-statistics-preview` Neon branch is a copy of develop. The dedicated
+`console-preview` and `rest-preview` Workers are separate from existing Workers.
+The intended hostnames are `pr-<identifier>.preview.console.allmaps.org` and
+`pr-<identifier>.preview.api.allmaps.org`. The REST preview must use the dedicated preview
+Hyperdrive/database, its own main secret and cookie prefix, and the shared proxy
+secret. Provider client IDs are public and may be configured on the preview.
+GitHub only needs its client secret on the fixed callback server; explicitly
+enabled proxy previews may configure just the GitHub client ID. Google requires
+both its client ID and client secret on the preview as well, because Better Auth
+checks both before generating the authorization URL. An ID-only Google
+configuration is accepted in proxy previews but leaves Google login disabled.
+
+Preview origins and the shared proxy secret are for trusted first-party branch
+code. Do not inject them into arbitrary contributor or fork previews: a holder
+of the proxy secret has authentication authority across participating deployments.
+A preview URL is publicly reachable, while private statistics remain protected by
+normal sign-in and role/membership checks.
+
+### Validation
+
+`test/apis/test/oauth-proxy.test.ts` exercises the production guard and the full
+provider/develop/preview redirect flow with separate PGlite databases. Provider
+network calls are mocked; state handling, encrypted transport and session writes
+are real. Ordinary Google login, session and account-linking tests also run.
+No deployed browser login has been verified before the develop PR is merged and
+the preview code is deployed.
+
+## Browser access
+
+REST returns credentialed CORS headers for its own origin and HTTPS origins
+with exactly one subdomain under `allmaps.org`. For example, Viewer and Latest
+can use the signed-in user's session. The response echoes the exact origin.
+The apex domain, nested subdomains, and nonstandard ports are outside the
+wildcard. A localhost REST instance also trusts HTTP localhost origins for
+local Console development.
+
+Public reads are available cross-origin without credentials. Editor can
+register a single image or manifest using its existing credential-free `PUT`
+routes. Other browser writes require a trusted origin. Direct CLI and
+server-side requests without a browser origin continue to use normal route
+authentication and permissions.
+
+## Collaborator accounts
+
+Administrators can assign the Collaborator role through the Console user profile
+or `POST /auth/admin/set-role`. REST includes `collaborator` as the account's role
+in user and session responses. Collaborators currently have the same access as
+regular users.
+
+## Organization permissions and IIIF imports
+
+Organization memberships use `owner` and `member`. The role migration keeps
+existing owners, converts legacy organization admins to owners, and normalizes
+other membership roles. Global account roles are unaffected.
+
+| Action                                                    | Organization member | Organization owner                              | Collaborator | Allmaps admin |
+| --------------------------------------------------------- | ------------------- | ----------------------------------------------- | ------------ | ------------- |
+| View organization members                                 | Own organization    | Own organization                                | Any          | Any           |
+| Edit name, logo, homepage, or location                    | No                  | Own organization                                | Any          | Any           |
+| Add and remove regular members                            | No                  | Own organization                                | Any          | Any           |
+| Manage owners, domain rules, slugs, or collection display | No                  | No                                              | Any          | Any           |
+| Create or delete an organization, or change its plan      | No                  | No                                              | No           | Any           |
+| Import IIIF images and manifests                          | No                  | Own organization with eligible plan and domains | Any          | Any           |
+
+An organization must keep its last owner. Use the REST organization routes for
+settings and membership changes. Better Auth's organization write routes and
+account deletion are disabled so they cannot bypass these rules.
+
+`POST /images` and `POST /manifests` require an admin or collaborator.
+Organization owners may use `POST /organizations/:organizationId/images` and
+`POST /organizations/:organizationId/manifests` on their own Contributor,
+Supporter, or Innovator organization. Source URLs, redirect targets, and IIIF
+resource IDs must match configured organization domains. A scoped import can
+refresh an existing IIIF resource.
+
+Editor uses the existing single-resource `PUT` routes when opening a source.
+Those routes retain their existing behavior.

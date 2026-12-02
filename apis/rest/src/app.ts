@@ -30,6 +30,24 @@ import { projections } from './routes/projections.js'
 
 import packageJson from '../package.json' with { type: 'json' }
 
+const allmapsAppOrigin =
+  /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.allmaps\.org$/
+
+const localhostOrigin = /^http:\/\/localhost(?::[0-9]+)?$/
+const readMethods = ['GET', 'HEAD', 'OPTIONS']
+
+function isEditorRegistration(request: Request) {
+  // Editor registers one source as it opens, without using a session.
+  return (
+    request.method === 'PUT' &&
+    !request.headers.has('cookie') &&
+    !request.headers.has('authorization') &&
+    /^\/(images|manifests)\/[0-9a-f]{16}\/?$/.test(
+      new URL(request.url).pathname
+    )
+  )
+}
+
 const openApiTags = [
   { name: 'API' },
   { name: 'Maps' },
@@ -50,18 +68,41 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
   ).href
 
   const betterAuthPlugin = createBetterAuthPlugin(betterAuth)
+  const restUrl = new URL(env.PUBLIC_REST_BASE_URL)
+  const isLocal = restUrl.hostname === 'localhost'
+
   return createElysia({
     name: 'app'
   })
     .use(betterAuthPlugin)
-    .derive(({ request }) => ({
-      getOptionalSession: () =>
-        betterAuth.auth.api.getSession({ headers: request.headers })
-    }))
     .decorate('error', error)
     .decorate('redirect', redirect)
     .onError(handleApiError)
-    .use(cors({ origin: () => true }))
+    .onRequest(({ request, set, status }) => {
+      const origin = request.headers.get('origin')
+      if (
+        origin &&
+        (origin === restUrl.origin ||
+          allmapsAppOrigin.test(origin) ||
+          (isLocal && localhostOrigin.test(origin)))
+      ) {
+        set.headers['access-control-allow-credentials'] = 'true'
+        return
+      }
+
+      const browserRequest =
+        origin !== null ||
+        request.headers.get('sec-fetch-site') === 'cross-site'
+      if (
+        browserRequest &&
+        !readMethods.includes(request.method) &&
+        !isEditorRegistration(request)
+      ) {
+        setCacheControl(set, 'private-no-store')
+        return status(403, { error: 'Untrusted origin' })
+      }
+    })
+    .use(cors({ origin: () => true, credentials: false }))
     .use(createCachePolicy())
     .use(
       openapi({
@@ -77,6 +118,12 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
           },
           components: {
             securitySchemes: {
+              bearerAuth: {
+                type: 'http',
+                scheme: 'bearer',
+                description:
+                  'Allmaps CLI session token. Route permissions are unchanged.'
+              },
               sessionCookie: {
                 type: 'apiKey',
                 in: 'cookie',

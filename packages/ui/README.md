@@ -2,9 +2,37 @@
 
 UI components and functions for Allmaps.
 
+## Component styleguide
+
+The [Allmaps UI styleguide](https://ui.allmaps.org) documents AllmapsLogo,
+Button, Dialog, DropdownMenu, Kbd, LoginDialog, and LoginMenu. Each component
+has an interactive example and usage notes.
+
+Run `pnpm --filter @allmaps/ui dev` from the repository root to open the
+Astro Starlight development server on port 5505. Component pages live in
+`src/content/docs/components` and their Svelte playgrounds in `src/starlight/components`.
+Run `pnpm --filter @allmaps/ui check` to check the Astro and Svelte sources.
+
+### Production deployment
+
+From the repository root, install the workspace and build the dependencies,
+then build the static site and deploy it to the Cloudflare Worker named `ui`.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec turbo run build --filter '@allmaps/ui^...'
+pnpm --filter @allmaps/ui run build:styleguide
+pnpm --filter @allmaps/ui run deploy:production
+```
+
+Wrangler serves `packages/ui/build/` at `ui.allmaps.org`. For Cloudflare
+Workers Builds, use the repository root and the two build commands above,
+followed by the deploy command. Use Node 24+ and the repository’s pinned pnpm version.
+The library build writes the publishable Svelte package to `dist/`.
+
 ## New shared controls
 
-The shadcn-svelte-based Select is available alongside the existing Allmaps Select:
+The UI SDK-backed Select is available alongside the existing Allmaps Select:
 
 ```svelte
 <script>
@@ -31,47 +59,28 @@ The shadcn-svelte-based Select is available alongside the existing Allmaps Selec
 ```
 
 The original `import { Select } from '@allmaps/ui'` is unchanged. The new entry
-point follows shadcn-svelte's composable API, uses Bits UI for behavior and
+point follows shadcn-svelte's composable API, uses UI SDK for behavior and
 Phosphor icons, and imports its own CSS. It does not require an app to scan the
-package for Tailwind classes. See [the source and license](src/lib/components/ui/select/README.md).
+package for Tailwind classes. See [the Select README](src/lib/components/ui/select/README.md).
 
-### One Allmaps theme
+### Shared Tailwind theme
 
-`src/lib/css/ui.css` is the single source for the new controls' colors, fonts,
-control heights, radius, focus ring and shadows. It defines semantic
-`--allmaps-ui-*` variables and supports both `.dark` and Starlight's
-`data-theme="dark"` on the document root. The Select entry point imports it
-automatically. Other consumers can import `@allmaps/ui/css/ui.css` explicitly.
-Font families use Geograph and DM Mono; import `@allmaps/ui/css/fonts.css` if the
-app does not already load those fonts.
-
-Override tokens on the document root, after importing the theme, so controls and
-menus portaled to the document body share the same values:
+Import the Allmaps preset in the app’s Tailwind stylesheet:
 
 ```css
-:root {
-  --allmaps-ui-primary: #ff56ba;
-  --allmaps-ui-ring: var(--allmaps-ui-primary);
-  --allmaps-ui-radius: 0.375rem;
-  --allmaps-ui-font-sans: 'Geograph', system-ui, sans-serif;
-}
+@import '@allmaps/tailwind';
 ```
 
-Add future shadcn-based components under `src/lib/components/ui/`, use the
-shared `.allmaps-ui` typography class and theme tokens, and export each through
-its own entry point. To use Tailwind 4's semantic shadcn utilities, import the
-theme into the app's Tailwind stylesheet as well:
+The preset includes Tailwind, the Allmaps palette, and light and dark UI colors.
+Apps that load Tailwind’s layers individually can import
+`@allmaps/tailwind/theme.css` alongside those layers. Include the UI output in
+the app’s Tailwind sources so it generates the utilities used by the components.
+Load `@allmaps/ui/css/fonts.css` if the app needs the Geograph and DM Mono fonts.
 
-```css
-@import 'tailwindcss';
-@import '@allmaps/ui/css/ui.css';
-```
-
-Names such as `bg-popover`, `text-foreground`, `border-input`, `ring-ring` and
-`rounded-md` then use the same Allmaps variables. Component CSS lives in the
-`components` layer, allowing utility classes and app overrides to customize it.
-Keep theme values out of individual components. There is no global reset or
-change to the existing components' styles.
+Override `--allmaps-ui-*` properties on the document root to customize controls
+and menus portaled to the body. Button and Toggle use `rounded-md` by default
+and `rounded-full` for the `full` option. The optional `rounded-ui` utility
+follows `--allmaps-ui-radius`.
 
 ## Screenshot
 
@@ -163,11 +172,19 @@ Provide layout-specific sizes for older browsers and eager loading. An explicit
 `src` disables generated candidates; pass `srcset` alongside it for bundled or
 externally managed variants. `sizes` is only emitted when there is a `srcset`.
 
-Optional capture props are `version` (default 1), `viewport` (1440 × 900 at 2×
-density), `waitForSelector`, `waitForRender` (observe Allmaps tile loading and
-wait for stable pixels), and `delay` (milliseconds, default 1000). Slugs use
-lowercase words separated by hyphens. Increment `version` to publish a new image
-URL without replacing images used by older pages.
+Use `displayWidth` for the expected desktop display width in CSS pixels. The
+capture viewport is about 1.67 times as wide, so captured UI appears at about
+60% of its original size when displayed at that width. With the default
+`displayWidth` of 640 and `aspectRatio` of 16:10, the viewport is 1067 × 667
+CSS pixels. The default pixel density is 2×. Use `viewport` to override the
+width, height, or density for a specific capture. The `sizes` prop still
+controls responsive image selection in the browser.
+
+Other capture props are `version` (default 1), `waitForSelector`,
+`waitForRender` (observe Allmaps tile loading and wait for stable pixels), and
+`delay` (milliseconds, default 1000). Slugs use lowercase words separated by
+hyphens. Increment `version` to publish a new image URL without replacing
+images used by older pages.
 
 The component works without a collector and never captures or uploads images
 from a visitor's browser. With the optional Vite plugin, instances register
@@ -192,72 +209,15 @@ loader or imported alongside the image. The screenshot tool provides
 [preparation and highlight documentation](../../tools/screenshots/README.md#preparing-a-page-and-capturing-highlight-targets)
 for the complete workflow and examples.
 
-## Interactive map examples
+## Shared map example helpers
 
-Use `MapExample` from `@allmaps/ui/examples` to switch between MapLibre, Leaflet
-and OpenLayers. It defaults to MapLibre; pass `library="Leaflet"` or
-`library="OpenLayers"` to select another initial library. The annotation URL,
-opacity, transformation and initial-view settings are preserved when switching,
-and the source code and install command update for the selected library.
-Switching disposes the old map and creates a new one. Each library, Allmaps
-plugin and stylesheet loads only when selected and the map is near the viewport;
-loaded modules are reused when switching back.
+`@allmaps/ui/examples/source` provides `exampleCode`, `exampleSource`, and
+`exampleLibraries` for the docs and homepage. The registry loads each mapping
+library, Allmaps plugin, and stylesheet on demand. It also exports the shared
+settings, code, and runtime types.
 
-Use an interactive map and its JavaScript example together:
-
-```svelte
-<script>
-  import { MapLibreExample } from '@allmaps/ui/examples/maplibre'
-</script>
-
-<MapLibreExample
-  annotationUrl="https://annotations.allmaps.org/maps/1bfb1eb4198e7240@c83337fa4b8051c9"
-  opacity={1}
-  transformation="annotation"
-  height={400}
-/>
-```
-
-The read-only, highlighted source code reflects the map controls. Opacity and
-transformation apply immediately. Choose a map from the examples dropdown to
-load it immediately, or submit an annotation URL with Load or Enter.
-Changing the transformation preserves the current view. Reset view fits the map
-to its extent again.
-The default transformation, `annotation`, preserves each map's transformation.
-You can override it with `polynomial1`, `helmert` or `thinPlateSpline`, or choose
-From annotation to restore it. Default opacity and transformation setters are
-omitted from the copied code.
-Copy code gives you a short, standalone example using the selected settings.
-The map container markup and install command appear in separate highlighted HTML
-and Bash blocks below the JavaScript. Each block has its own Copy code button.
-
-Initial view offers three approaches, with **Fit after loading** as the default:
-
-- **Fit after loading** adds the annotation, then fits the map to its extent.
-- **Known bounds** uses fixed coordinates to position the map before loading the
-  annotation. The example fills in these coordinates for the selected map. You
-  can also supply a `bounds` prop as `[west, south, east, north]`.
-- **WarpedMapList** loads the annotation into a list first, calculates its extent,
-  and shares the list with the layer. The install command adds `@allmaps/render`.
-
-Use `viewMode="fit"`, `viewMode="bounds"` or `viewMode="list"` to choose the
-initial option. Switching it recreates the map and updates the source code.
-IIIF HTTP and network failures appear with a retry option, and stalled image
-requests time out.
-
-The dropdown includes Saigon, Amsterdam, Vienna, and Britain and Ireland. Pass an
-`examples` array of `{ label, annotationUrl }` objects to use your own list, or
-`examples={[]}` to hide the dropdown.
-
-Separate entry points also export `LeafletExample` from
-`@allmaps/ui/examples/leaflet` and `OpenLayersExample` from
-`@allmaps/ui/examples/openlayers`. Each component dynamically imports its own
-mapping library when the map approaches the viewport. The components and copied
-examples use a bundler such as Vite for CSS imports and the MapLibre worker.
-
-In Astro MDX, import the component and add `client:visible`. The same components
-work directly in Svelte apps. They use the site's Starlight theme variables when
-available and otherwise have their own defaults.
+The documentation example components and their usage notes live in
+[`apps/docs`](../../apps/docs/README.md#interactive-map-examples).
 
 ## Latest maps
 
@@ -278,20 +238,22 @@ Import the latest georeferenced maps component through its dedicated entry point
 | `showProperties` | `true`  | Show control point count, mask point count, and area. |
 | `showUrls`       | `true`  | Show links to the editor, viewer, and annotation.     |
 
+Use `organizationSlug` to request a partner's collection from the annotations
+API, and `organizationName` to include its name in the heading. The consuming
+app validates partner eligibility. `mapsApiBaseUrl` and `annotationsApiBaseUrl`
+override the REST and annotations API base URLs respectively.
+
 The component fetches maps from `https://api.allmaps.org/maps` in the browser.
 It owns its loading state and per-map error presentation. Consuming apps provide
 routing and global styles. Use the Allmaps Tailwind theme and scan all UI output,
 including the nested Latest components:
 
 ```ts
-import { theme } from '@allmaps/tailwind'
-
 export default {
   content: [
     './src/**/*.{html,js,svelte,ts}',
     './node_modules/@allmaps/ui/dist/**/*.{html,js,svelte,ts}'
-  ],
-  theme
+  ]
 }
 ```
 

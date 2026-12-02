@@ -1,1 +1,13 @@
-@import 'tailwindcss';
+@import '../../../apps/docs/src/css/tailwind.css';
+
+/* Resolve gray utilities from the Allmaps palette in the Tailwind config. */
+@theme {
+  --color-gray-*: initial;
+}
+
+@source './starlight/components';
+
+/* Match the Starlight theme when it differs from the OS preference. */
+[data-ui-preview] {
+  color-scheme: inherit;
+}

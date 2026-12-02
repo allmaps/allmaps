@@ -18,6 +18,7 @@ export type OrganizationLocation = {
 
 export type OrganizationsQueryParams = {
   limit: number
+  domain: string
   organizationIds: string[]
   organizationSlugs: string[]
   plans: OrganizationPlan[]
@@ -74,6 +75,7 @@ export type ResponseFormat = 'map' | 'annotation' | 'geojson'
 export type ResponseOptions = {
   excludeArchived?: boolean
   format: ResponseFormat
+  expectIiifResource?: boolean
   expectRows: boolean
   singular: boolean
   resultScope: 'bounded' | 'complete'

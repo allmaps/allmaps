@@ -1,0 +1,28 @@
+---
+title: Kbd
+description: Display a keyboard key or combination of keys.
+sections: [Playground, Usage]
+---
+
+import UsageCode from '../../../starlight/components/UsageCode.astro'
+import ComponentPage from '../../../starlight/components/ComponentPage.astro'
+import KbdPlayground, {
+  formatUsage
+} from '../../../starlight/components/KbdPlayground.svelte'
+
+<ComponentPage>
+<div slot="playground">
+
+<KbdPlayground client:load />
+
+</div>
+<div slot="usage">
+
+Use `Kbd.Root` for a single key. For a combination like Shift + Enter, wrap the keycaps in `Kbd.Group`.
+
+<UsageCode live code={formatUsage()} />
+
+The existing `import { Kbd } from '@allmaps/ui'` also renders a single key.
+
+</div>
+</ComponentPage>

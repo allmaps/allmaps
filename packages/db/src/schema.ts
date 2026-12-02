@@ -2,6 +2,7 @@ import { ops, snapshots } from './schema/sharedb.js'
 import {
   users,
   sessions,
+  deviceCodes,
   accounts,
   verifications,
   organizations,
@@ -17,6 +18,7 @@ import {
 import { listItems, lists, listsRelationsPart } from './schema/lists.js'
 import {
   images,
+  imageAliases,
   canvases,
   manifests,
   canvasesToImages,
@@ -29,6 +31,7 @@ export const schema = {
   snapshots,
   users,
   sessions,
+  deviceCodes,
   accounts,
   verifications,
   organizations,
@@ -39,6 +42,7 @@ export const schema = {
   listItems,
   lists,
   images,
+  imageAliases,
   canvases,
   manifests,
   canvasesToImages,

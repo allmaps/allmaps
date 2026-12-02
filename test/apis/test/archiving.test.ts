@@ -174,16 +174,56 @@ describe('admin archiving', () => {
         const geojson = await (await request(api, '/maps.geojson')).json()
         expect(geojson.features).toHaveLength(catalog.maps.length - 1)
       }
-      for (const path of [
-        `/maps/${map.id}`,
-        `/maps/${map.id}.geojson`,
+      const imagePaths = [
         `/images/${map.imageId}`,
-        `/images/${map.imageId}.geojson`,
+        `/images/${map.imageId}.geojson`
+      ]
+      const missingPaths = [`/maps/${map.id}`, `/maps/${map.id}.geojson`]
+      const emptyPaths = [
         `/canvases/${image.canvasId}`,
         `/manifests/${catalog.manifests[0].id}`
-      ]) {
-        expect((await request('annotations', path)).status).toBe(404)
+      ]
+      if (resource === 'images') missingPaths.push(...imagePaths)
+      else emptyPaths.push(...imagePaths)
+
+      for (const query of ['', '?limit=1']) {
+        for (const path of missingPaths) {
+          expect(
+            (await request('annotations', path + query)).status,
+            path
+          ).toBe(404)
+        }
+        for (const path of emptyPaths) {
+          const response = await request('annotations', path + query)
+          expect(response.status, path).toBe(200)
+          const collection = await response.json()
+          expect(
+            path.endsWith('.geojson') ? collection.features : collection.items
+          ).toEqual([])
+        }
       }
+      const manifestStatus = await request(
+        'rest',
+        '/manifests/' + catalog.manifests[0].id + '/georeferenced'
+      )
+      const imageStatus = await request(
+        'rest',
+        '/images/' + image.id + '/georeferenced'
+      )
+      expect(await manifestStatus.json()).toEqual({
+        mapCount: 0,
+        georeferencedMapCount: 0,
+        georeferencingUpdatedAt: null,
+        canvasCount: 1,
+        georeferencedCanvasCount: 0
+      })
+      expect(await imageStatus.json()).toEqual({
+        georeferenced: false,
+        mapCount: 0,
+        georeferencedMapCount: 0,
+        georeferencingUpdatedAt: null
+      })
+
       const organization = await request(
         'annotations',
         `/organizations/${catalog.organizations[0].slug}`
@@ -228,15 +268,21 @@ describe('admin archiving', () => {
     const before = await context.db.select().from(schema.listItems)
     await archive('maps', map.id)
     await archive('images', catalog.maps[1].imageId)
-    for (const suffix of ['', '/georeference-annotations']) {
-      const response = await request(
-        'annotations',
-        `/@${owner.slug}/lists/${list.id}${suffix}`,
-        { headers: adminHeaders }
-      )
-      expect(response.status).toBe(200)
-      expect((await response.json()).items).toEqual([])
-    }
+    const path = `/@${owner.slug}/lists/${list.id}`
+    const collection = await (
+      await request('annotations', path, { headers: adminHeaders })
+    ).json()
+    expect(collection.total).toBe(4)
+    expect(collection.first.items).toHaveLength(4)
+    for (const bookmark of collection.first.items)
+      expect(bookmark.georeferencedMapCount).toBe(0)
+    expect(
+      (
+        await request('annotations', path + '/georeference-annotations', {
+          headers: adminHeaders
+        })
+      ).status
+    ).toBe(204)
     expect(await context.db.select().from(schema.listItems)).toEqual(before)
   })
 
@@ -383,7 +429,10 @@ describe('admin archiving', () => {
     ).toBe(false)
     for (const path of ['/maps/{mapId}', '/images/{imageId}']) {
       const operation = specification.paths[path].delete
-      expect(operation.security).toEqual([{ sessionCookie: [] }])
+      expect(operation.security).toEqual([
+        { sessionCookie: [] },
+        { bearerAuth: [] }
+      ])
       expect(operation.description).toContain('without deleting')
       expect(operation.description).toContain('unarchives')
     }

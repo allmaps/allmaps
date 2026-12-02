@@ -1,5 +1,5 @@
 {
-  "extends": "./.svelte-kit/tsconfig.json",
+  "extends": "astro/tsconfigs/strict",
   "compilerOptions": {
     "composite": true,
     "allowJs": true,
@@ -10,18 +10,29 @@
     "rewriteRelativeImportExtensions": true,
     "skipLibCheck": true,
     "sourceMap": true,
-    "strict": true
+    "strict": true,
+    "types": ["svelte", "vite/client"],
+    "paths": {
+      "$lib": ["./src/lib"],
+      "$lib/*": ["./src/lib/*"]
+    }
   },
   "references": [
     { "path": "../annotation" },
     { "path": "../bearing" },
     { "path": "../iiif-parser" },
     { "path": "../id" },
-    { "path": "../io" },
     { "path": "../project" },
     { "path": "../render" },
     { "path": "../stdlib" },
     { "path": "../transform" },
     { "path": "../types" }
-  ]
+  ],
+  "include": [
+    "src/lib/**/*",
+    "src/starlight/components/**/*",
+    "test/**/*",
+    "svelte.config.js"
+  ],
+  "exclude": ["dist", "build", "node_modules"]
 }

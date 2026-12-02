@@ -5,10 +5,12 @@ import type { Db } from '@allmaps/db'
 import type { RestEnv } from '@allmaps/env/rest'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
-import { adminDetail } from '../openapi.js'
+import { adminDetail, iiifImportDetail } from '../openapi.js'
 import {
+  migrateImage,
   archiveImage,
   queryImage,
+  queryImageGeoreferencing,
   queryImages,
   queryRandomImagesByOrganizationIds,
   createImage,
@@ -203,9 +205,21 @@ export function createImagesRoutes(
     )
     .get(
       '/images/:imageId',
-      ({ env, db, params, set }) => {
+      async ({ env, db, params, set, redirect }) => {
+        const result = await queryImage(
+          env.PUBLIC_REST_BASE_URL,
+          db,
+          params.imageId
+        )
+        if ('redirectId' in result) {
+          setCacheControl(set, 'public-short')
+          return redirect(
+            `${env.PUBLIC_REST_BASE_URL}/images/${result.redirectId}`,
+            302
+          )
+        }
         setCacheControl(set, 'public-medium')
-        return queryImage(env.PUBLIC_REST_BASE_URL, db, params.imageId)
+        return result
       },
       {
         params: t.Object({ imageId: t.String() }),
@@ -226,6 +240,38 @@ export function createImagesRoutes(
         params: t.Object({ imageId: t.String() }),
         detail: {
           summary: 'Get all versions for a single IIIF Image',
+          tags: ['Images']
+        }
+      }
+    )
+    .get(
+      '/images/:imageId/georeferenced',
+      async ({ db, params, set }) => {
+        setCacheControl(set, 'public-short')
+        return queryImageGeoreferencing(db, params.imageId)
+      },
+      {
+        params: t.Object({ imageId: t.String() }),
+        response: t.Object({
+          georeferenced: t.Boolean(),
+          georeferencingUpdatedAt: t.Nullable(
+            t.String({
+              format: 'date-time',
+              description: 'Latest update to a currently published map'
+            })
+          ),
+          mapCount: t.Integer({
+            minimum: 0,
+            description: 'Current unarchived maps, including unfinished maps'
+          }),
+          georeferencedMapCount: t.Integer({
+            minimum: 0,
+            description:
+              'Current unarchived maps published in the Annotations API'
+          })
+        }),
+        detail: {
+          summary: 'Check for published georeferencing for a IIIF Image',
           tags: ['Images']
         }
       }
@@ -295,12 +341,58 @@ export function createImagesRoutes(
         return createImagesFromBody(db, body)
       },
       {
-        admin: true,
+        importIiif: true,
         body: createImageBodySchema,
         detail: {
           summary: 'Create a single IIIF Image from a IIIF URL',
           tags: ['Images'],
-          ...adminDetail
+          ...iiifImportDetail
+        }
+      }
+    )
+    .patch(
+      '/images/:imageId',
+      ({ db, params, body, set }) => {
+        setCacheControl(set, 'private-no-store')
+        return migrateImage(db, params.imageId, body.infoJsonUrl)
+      },
+      {
+        admin: true,
+        params: t.Object({
+          imageId: t.String({
+            description: 'Current Allmaps image ID.',
+            examples: ['7a06f5f02697de35']
+          })
+        }),
+        body: t.Object({
+          infoJsonUrl: t.String({
+            format: 'uri',
+            description: 'Full URL of the new IIIF image service’s info.json.',
+            examples: [
+              'https://maps.example.org/iiif/3/atlas-sheet-007/info.json'
+            ]
+          })
+        }),
+        response: t.Object({
+          id: t.String({
+            description: 'Canonical Allmaps image ID after the move.',
+            examples: ['66074fe40d552035']
+          }),
+          uri: t.String({
+            description:
+              'IIIF image service URI declared in the new info.json.',
+            examples: ['https://maps.example.org/iiif/3/atlas-sheet-007']
+          })
+        }),
+        detail: {
+          ...adminDetail,
+          summary: 'Move an Allmaps image to a new IIIF image service',
+          description: [
+            'Use this when the same image is published at a new IIIF service URI. The host, path, or IIIF identifier can change. Supply the current Allmaps image ID in the path and the destination’s `info.json` URL in `infoJsonUrl`.',
+            'Allmaps derives the new canonical image ID from the service URI declared in that document. The move preserves current maps and canvas links. A GET request for the old image ID redirects to the new one.',
+            'The images must have the same pixel width and height. A dimension mismatch or existing map history at the destination returns `409 Conflict`.'
+          ].join('\n\n'),
+          tags: ['Images']
         }
       }
     )
@@ -308,11 +400,11 @@ export function createImagesRoutes(
       '/images/:imageId',
       ({ db, params, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return createImage(db, params.imageId, body.url)
+        return createImage(db, params.imageId, body.url, body.resolve)
       },
       {
         params: t.Object({ imageId: t.String() }),
-        body: t.Object({ url: t.String() }),
+        body: t.Object({ url: t.String(), resolve: t.Optional(t.Boolean()) }),
         detail: {
           hide: true,
           summary: 'Create or update a single IIIF Image from a IIIF URL',

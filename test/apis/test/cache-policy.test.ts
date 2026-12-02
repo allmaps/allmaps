@@ -27,6 +27,7 @@ const publicRoutes = {
     '/maps/:mapId/versions': medium,
     '/images': short,
     '/images/:imageId': medium,
+    '/images/:imageId/georeferenced': short,
     '/images/:imageId/versions': medium,
     '/images/:imageId/maps': medium,
     '/images/:imageId/maps.geojson': medium,
@@ -36,6 +37,7 @@ const publicRoutes = {
     '/canvases/:canvasId/maps.geojson': medium,
     '/manifests': short,
     '/manifests/:manifestId': medium,
+    '/manifests/:manifestId/georeferenced': short,
     '/manifests/:manifestId/maps': medium,
     '/manifests/:manifestId/maps.geojson': medium,
     '/organizations': medium,
@@ -69,6 +71,7 @@ const privateRoutes = {
     '/users',
     '/users/:userId',
     '/organizations/:organizationId/users',
+    '/organizations/:organizationId/permissions',
     '/login/:provider',
     '/logout'
   ],
@@ -369,9 +372,18 @@ describe('cache policies for every REST and annotations endpoint', () => {
       )
       try {
         const publicRead = await request(api, '/maps?limit=201')
+        const origin = 'https://latest.allmaps.org'
         const signedInRead = await request(api, '/maps?limit=201', {
-          headers: { Cookie: cookie }
+          headers: { Cookie: cookie, ...(api === 'rest' && { Origin: origin }) }
         })
+        if (api === 'rest') {
+          expect(signedInRead.headers.get('Access-Control-Allow-Origin')).toBe(
+            origin
+          )
+          expect(
+            signedInRead.headers.get('Access-Control-Allow-Credentials')
+          ).toBe('true')
+        }
         expect(publicRead.status).toBe(200)
         expect(signedInRead.status).toBe(200)
         const publicData = await publicRead.json()

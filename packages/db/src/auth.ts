@@ -4,8 +4,28 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import type { BetterAuthEnv } from '@allmaps/env'
 import { generateRandomId } from '@allmaps/id/sync'
 
-import { anonymous, openAPI, admin, organization } from 'better-auth/plugins'
+import {
+  anonymous,
+  openAPI,
+  admin,
+  organization,
+  oAuthProxy
+} from 'better-auth/plugins'
+import {
+  adminAc,
+  defaultAc,
+  defaultRoles,
+  userAc
+} from 'better-auth/plugins/admin/access'
+import {
+  adminAc as organizationOwnerAc,
+  memberAc
+} from 'better-auth/plugins/organization/access'
+import { getOAuthProxyConfiguration } from './oauth-proxy.js'
 
+export { getOAuthProxyConfiguration } from './oauth-proxy.js'
+
+import { createCliAuthOptions } from './cli-auth.js'
 import type { Db } from './db.js'
 import * as authSchema from './schema/auth.js'
 import { lists as listsSchema } from './schema/lists.js'
@@ -14,20 +34,42 @@ type AuthSettings = Omit<BetterAuthEnv, 'DATABASE_URL'>
 
 export function createAuth(env: AuthSettings, db: Db) {
   const baseURL = env.BETTER_AUTH_URL
+  const proxy = getOAuthProxyConfiguration(env)
+  const previewProxy = proxy && proxy.currentURL !== proxy.productionURL
+  const trustedOrigins = proxy?.trustedOrigins ?? [
+    'https://*.allmaps.org',
+    'http://localhost:*'
+  ]
 
   const hostname = new URL(baseURL).hostname
   const useAllmapsCookieDomain = hostname.endsWith('.allmaps.org')
+
+  const cliAuth = createCliAuthOptions(env.BETTER_AUTH_DEVICE_VERIFICATION_URL)
 
   const auth = betterAuth({
     baseURL,
     secret: env.BETTER_AUTH_SECRET,
     basePath: '/auth',
+    // Organization writes use the REST API's shared authorization and validation.
+    disabledPaths: [
+      '/organization/create',
+      '/organization/update',
+      '/organization/delete',
+      '/organization/update-member-role',
+      '/organization/remove-member',
+      '/organization/leave',
+      '/organization/invite-member',
+      '/organization/cancel-invitation',
+      '/organization/accept-invitation',
+      '/organization/reject-invitation'
+    ],
     database: drizzleAdapter(db, {
       provider: 'pg',
       schema: authSchema,
       usePlural: true
     }),
     account: {
+      storeStateStrategy: 'database',
       accountLinking: {
         enabled: true,
         disableImplicitLinking: false,
@@ -53,7 +95,7 @@ export function createAuth(env: AuthSettings, db: Db) {
       crossSubDomainCookies: useAllmapsCookieDomain
         ? { enabled: true, domain: 'allmaps.org' }
         : { enabled: false },
-      trustedOrigins: ['https://*.allmaps.org', 'http://localhost:*'],
+      trustedOrigins,
       database: {
         generateId: (options) => {
           if (
@@ -71,7 +113,7 @@ export function createAuth(env: AuthSettings, db: Db) {
       }
     },
     socialProviders: {
-      ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+      ...(env.GITHUB_CLIENT_ID && (env.GITHUB_CLIENT_SECRET || previewProxy)
         ? {
             github: {
               clientId: env.GITHUB_CLIENT_ID,
@@ -95,14 +137,30 @@ export function createAuth(env: AuthSettings, db: Db) {
           }
         : {})
     },
-    trustedOrigins: ['https://*.allmaps.org', 'http://localhost:*'],
+    trustedOrigins,
     // experimental: { joins: true },
     plugins: [
       anonymous(),
       openAPI(),
-      admin(),
+      admin({
+        roles: {
+          ...defaultRoles,
+          collaborator: userAc,
+          // Account deletion could cascade through the last organization owner.
+          admin: defaultAc.newRole({
+            ...adminAc.statements,
+            user: adminAc.statements.user.filter(
+              (action) => action !== 'delete'
+            )
+          })
+        },
+        adminRoles: ['admin']
+      }),
       organization({
         allowUserToCreateOrganization: false,
+        disableOrganizationDeletion: true,
+        creatorRole: 'owner',
+        roles: { owner: organizationOwnerAc, member: memberAc },
         schema: {
           organization: {
             additionalFields: {
@@ -114,7 +172,7 @@ export function createAuth(env: AuthSettings, db: Db) {
               plan: {
                 type: 'string',
                 required: false,
-                input: true
+                input: false
               },
               displayCollections: {
                 type: 'boolean',
@@ -129,15 +187,27 @@ export function createAuth(env: AuthSettings, db: Db) {
             }
           }
         }
-      })
-    ],
+      }),
+      ...(proxy
+        ? [
+            oAuthProxy({
+              productionURL: proxy.productionURL,
+              currentURL: proxy.currentURL,
+              secret: proxy.secret
+            })
+          ]
+        : []),
+      ...cliAuth.plugins
+    ] as const,
     session: {
+      ...cliAuth.session,
       cookieCache: {
         enabled: true,
         maxAge: 5 * 60 // Cache for 5 minutes
       }
     },
     databaseHooks: {
+      ...cliAuth.databaseHooks,
       user: {
         create: {
           after: async (user) => {
