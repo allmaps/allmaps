@@ -148,10 +148,13 @@ async function writeMaps(db: Db, env: RestEnv, body: unknown, mapId?: string) {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${env.LIVE_IMPORT_SECRET}`
     },
-    redirect: 'error',
+    redirect: 'manual',
     body: JSON.stringify(mapOrMaps)
   })
 
+  if (response.status >= 300 && response.status < 400) {
+    return error(502, 'Live import returned a redirect')
+  }
   if (response.status === 401 || response.status === 403) {
     return error(502, 'Live import authentication failed')
   }
