@@ -7,7 +7,7 @@ import {
   containedByDescription
 } from '@allmaps/api-shared/elysia'
 
-const sessionSecurity: Record<string, string[]>[] = [
+export const sessionSecurity: Record<string, string[]>[] = [
   { sessionCookie: [] },
   { bearerAuth: [] }
 ]
@@ -25,8 +25,15 @@ export const authenticatedDetail = {
   'x-badges': [{ name: 'Authenticated', color: '#df0' }]
 }
 
+export const importResponses = {
+  202: { description: 'Accepted for background import.' },
+  503: { description: 'The import queue is unavailable.' }
+}
+
 export const iiifImportDetail = {
-  description: 'Admins and collaborators only.',
+  responses: importResponses,
+  description:
+    'Admins and collaborators only. Returns HTTP 202 after the queue accepts the resources.',
   security: sessionSecurity,
   'x-badges': [{ name: 'IIIF import', color: '#df0' }]
 }
@@ -89,15 +96,18 @@ export const organizationManifestImportExample = {
   url: 'https://maps.example.org/iiif/atlas-1/manifest'
 }
 
+export const checksumSchema = t.String({ pattern: '^[0-9a-f]{16}$' })
+
 export function iiifImportBodySchema(
   example: { url: string },
   second: { url: string },
   description: string
 ) {
   const item = t.Object({
-    url: t.String({ description, examples: [example.url] })
+    url: t.String({ format: 'uri', description, examples: [example.url] }),
+    checksum: t.Optional(checksumSchema)
   })
-  return t.Union([item, t.Array(item)], {
+  return t.Union([item, t.Array(item, { minItems: 1 })], {
     examples: [example, [example, second]]
   })
 }

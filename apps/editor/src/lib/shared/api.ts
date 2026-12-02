@@ -9,26 +9,28 @@ export async function fetchMaps(apiBaseUrl: string, source: Source) {
   return await fetchJson(url)
 }
 
-export async function checkSource(apiBaseUrl: string, source: Source) {
-  const url = `${apiBaseUrl}/${source.type}s/${source.allmapsId}`
-  return await fetchJson(url)
+export async function submitSource(
+  apiBaseUrl: string,
+  type: 'image' | 'manifest',
+  uri: string,
+  url: string,
+  data: unknown
+) {
+  const endpoint = `${apiBaseUrl}/${type}s/${await generateId(uri)}`
+  const response = await putSource(endpoint, url, data)
+  if (!response.ok)
+    throw new Error(`Import submission failed (${response.status})`)
 }
 
-export async function createSource(apiBaseUrl: string, source: Source) {
-  if (source.type === 'collection') {
-    console.warn("Don't create collection sources via API.")
-    return
-  }
-
-  const apiUrl = `${apiBaseUrl}/${source.type}s/${source.allmapsId}`
-  const response = await putSource(apiUrl, source.url, source.sourceIiif)
-  return await response.json()
-}
-
-async function putSource(apiUrl: string, url: string, sourceIiif: unknown) {
+async function putSource(
+  apiUrl: string,
+  url: string,
+  sourceIiif: unknown,
+  resolve = false
+) {
   const checksum = await generateChecksum(sourceIiif)
-  return fetch(apiUrl, {
-    method: 'PUT',
+  return fetch(resolve ? apiUrl + '/resolve' : apiUrl, {
+    method: resolve ? 'POST' : 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url, checksum })
   })
@@ -61,6 +63,14 @@ export async function fetchManifestRecord(
     apiUrl,
     multiServiceCanvases.length ? { cache: 'no-store' } : undefined
   )
+  // A new single-service manifest already identifies each image in its canvas.
+  if (response.status === 404 && !multiServiceCanvases.length)
+    return {
+      canvases: manifest.canvases.map((canvas) => ({
+        uri: canvas.uri,
+        images: [{ uri: canvas.image.uri }]
+      }))
+    }
   if (response.status !== 404) {
     const record = await readManifestRecord(response)
     if (!multiServiceCanvases.length) return record
@@ -72,7 +82,9 @@ export async function fetchManifestRecord(
     if (multiServiceCanvases.every((canvas) => indexed.has(canvas.uri)))
       return record
   }
-  return readManifestRecord(await putSource(apiUrl, sourceUrl, manifest.source))
+  return readManifestRecord(
+    await putSource(apiUrl, sourceUrl, manifest.source, true)
+  )
 }
 
 export async function resolveEditorImage(
@@ -82,10 +94,10 @@ export async function resolveEditorImage(
 ) {
   const url = `${uri}/info.json`
   const endpoint = `${apiBaseUrl}/images/${await generateId(uri)}`
-  const response = await fetch(endpoint, {
-    method: 'PUT',
+  const response = await fetch(endpoint + '/resolve', {
+    method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url, resolve: true }),
+    body: JSON.stringify({ url }),
     signal
   })
   if (!response.ok) {

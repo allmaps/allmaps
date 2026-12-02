@@ -1,3 +1,4 @@
+import { submit, type ImportQueue } from '../imports.js'
 import { t } from 'elysia'
 
 import { apiExamples } from '@allmaps/api-shared/elysia'
@@ -20,8 +21,6 @@ import {
   createOrganization,
   updateOrganization,
   deleteOrganization,
-  createImageFromUrl,
-  createManifestFromUrl,
   queryImages,
   queryCanvases,
   queryManifests
@@ -38,6 +37,8 @@ import {
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
 import {
   adminDetail,
+  importResponses,
+  sessionSecurity,
   organizationOwnerDetail,
   iiifImportBodySchema,
   organizationImageImportExample,
@@ -135,10 +136,9 @@ const querySchema = t.Object({
   limit: resourceLimitSchema
 })
 
-type CreateIiifBody = { url: string } | { url: string }[]
-
-const organizationMutationDetail = {
-  security: [{ sessionCookie: [] }],
+const organizationImportDetail = {
+  responses: importResponses,
+  security: sessionSecurity,
   'x-badges': [
     { name: 'Admin, collaborator, or qualifying owner', color: '#df0' }
   ]
@@ -159,17 +159,6 @@ const organizationsQuerySchema = t.Object({
   ),
   slug: t.Optional(t.Array(t.String()))
 })
-
-async function createIiifFromBody<T>(
-  body: CreateIiifBody,
-  create: (url: string) => Promise<T>
-) {
-  if (Array.isArray(body)) {
-    return Promise.all(body.map(({ url }) => create(url)))
-  }
-
-  return create(body.url)
-}
 
 async function listOrganizationsForRequest({
   session,
@@ -240,7 +229,8 @@ function organizationsToGeojson(
 
 export function createOrganizationsRoutes(
   env: RestEnv,
-  betterAuth: BetterAuthContext
+  betterAuth: BetterAuthContext,
+  queue?: ImportQueue
 ) {
   return createElysia({
     name: 'organizations-routes'
@@ -437,16 +427,9 @@ export function createOrganizationsRoutes(
           return status(403, { error: 'Forbidden' })
         }
 
-        return createIiifFromBody(body, (url) =>
-          createManifestFromUrl(db, url, {
-            allowedUrlDomains: restrictDomains
-              ? organization.domains
-              : undefined,
-            allowedParsedUriDomains: restrictDomains
-              ? organization.domains
-              : undefined
-          })
-        )
+        return submit(db, queue, 'manifest', body, {
+          domains: restrictDomains ? organization.domains : undefined
+        })
       },
       {
         auth: true,
@@ -457,10 +440,10 @@ export function createOrganizationsRoutes(
           'IIIF Presentation Manifest URL.'
         ),
         detail: {
-          ...organizationMutationDetail,
+          ...organizationImportDetail,
           summary: 'Import IIIF manifests for an organization',
           description:
-            'Import one or more IIIF Presentation Manifests using an organization’s import permissions. Send one object with a `url` property or an array of them. Allmaps admins and collaborators can import directly. Owners need a Contributor, Supporter, or Innovator plan, and both the submitted URL and the declared manifest URI must match configured domains.',
+            'Import one or more IIIF Presentation Manifests using an organization’s import permissions. A single object or array returns HTTP 202 after the queue accepts it. Allmaps admins and collaborators can import directly. Owners need a Contributor, Supporter, or Innovator plan, and both the submitted URL and the declared manifest URI must match configured domains.',
           tags: ['Organizations']
         }
       }
@@ -569,16 +552,9 @@ export function createOrganizationsRoutes(
           return status(403, { error: 'Forbidden' })
         }
 
-        return createIiifFromBody(body, (url) =>
-          createImageFromUrl(db, url, {
-            allowedUrlDomains: restrictDomains
-              ? organization.domains
-              : undefined,
-            allowedParsedUriDomains: restrictDomains
-              ? organization.domains
-              : undefined
-          })
-        )
+        return submit(db, queue, 'image', body, {
+          domains: restrictDomains ? organization.domains : undefined
+        })
       },
       {
         auth: true,
@@ -589,10 +565,10 @@ export function createOrganizationsRoutes(
           'IIIF Image Service base URL or its info.json URL.'
         ),
         detail: {
-          ...organizationMutationDetail,
+          ...organizationImportDetail,
           summary: 'Import IIIF Image Services for an organization',
           description:
-            'Import one or more IIIF Image Services using an organization’s import permissions. Send one object with a `url` property or an array of them. Allmaps admins and collaborators can import directly. Owners need a Contributor, Supporter, or Innovator plan, and both the submitted URL and the declared service URI must match configured domains.',
+            'Import one or more IIIF Image Services using an organization’s import permissions. A single object or array returns HTTP 202 after the queue accepts it. Allmaps admins and collaborators can import directly. Owners need a Contributor, Supporter, or Innovator plan, and both the submitted URL and the declared service URI must match configured domains.',
           tags: ['Organizations']
         }
       }

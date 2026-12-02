@@ -18,14 +18,19 @@ import { initializePglite, checkMigrations } from './migrations.ts'
 import { seedDemoData, getSeedSummary } from '@allmaps/tools-seed'
 import { loginSeedUser } from './local-auth.ts'
 
+import {
+  httpProcessingQueue,
+  type ImportQueue
+} from '@allmaps/api-shared/processing'
+
 type ApiEnvironment = ReturnType<typeof parseRestEnv>
 
-function createApps(db: Db, env: ApiEnvironment) {
+function createApps(db: Db, env: ApiEnvironment, queue?: ImportQueue) {
   const betterAuth = createAuth(env, db)
   const rest = createElysia<ApiEnvironment>({ adapter: nodeAdapter() })
     .decorate('env', env)
     .decorate('db', db)
-    .use(createRestApp(env, betterAuth))
+    .use(createRestApp(env, betterAuth, queue))
   const annotations = createElysia<ApiEnvironment>({ adapter: nodeAdapter() })
     .decorate('env', env)
     .decorate('db', db)
@@ -44,6 +49,7 @@ async function closeShareDb(shareDb: AllmapsShareDB) {
 export async function createPgliteContext(options: {
   dataDir?: string
   seed?: 'demo'
+  processingQueue?: ImportQueue
   socketPort?: number
   fixturePort?: number
   environment: Record<string, string | undefined>
@@ -91,7 +97,11 @@ export async function createPgliteContext(options: {
     const seedClient = connection?.pool ?? client
 
     const env = parseRestEnv(options.environment)
-    const { betterAuth, rest, annotations } = createApps(db, env)
+    const { betterAuth, rest, annotations } = createApps(
+      db,
+      env,
+      options.processingQueue
+    )
     const shareDb = new AllmapsShareDB({ db })
     resources.defer(() => closeShareDb(shareDb))
 
@@ -156,7 +166,7 @@ export async function createPostgresContext(
     await checkMigrations({
       query: async (query, values) => (await pool.query(query, values)).rows
     })
-    const apps = createApps(db, env)
+    const apps = createApps(db, env, httpProcessingQueue(environment))
     shareDb = new AllmapsShareDB({ db })
     const sharedDatabase = shareDb
     return {

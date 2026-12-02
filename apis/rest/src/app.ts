@@ -1,3 +1,4 @@
+import type { ImportQueue } from './imports.js'
 import { cors } from '@elysiajs/cors'
 import { openapi } from '@elysiajs/openapi'
 
@@ -39,13 +40,14 @@ const readMethods = ['GET', 'HEAD', 'OPTIONS']
 
 function isEditorRegistration(request: Request) {
   // Editor registers one source as it opens, without using a session.
+  if (request.headers.has('cookie') || request.headers.has('authorization'))
+    return false
+  const path = new URL(request.url).pathname
   return (
-    request.method === 'PUT' &&
-    !request.headers.has('cookie') &&
-    !request.headers.has('authorization') &&
-    /^\/(images|manifests)\/[0-9a-f]{16}\/?$/.test(
-      new URL(request.url).pathname
-    )
+    (request.method === 'PUT' &&
+      /^\/(images|manifests)\/[0-9a-f]{16}\/?$/.test(path)) ||
+    (request.method === 'POST' &&
+      /^\/(images|manifests)\/[0-9a-f]{16}\/resolve\/?$/.test(path))
   )
 }
 
@@ -61,7 +63,11 @@ const openApiTags = [
   { name: 'Authentication' }
 ]
 
-export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
+export function createApp(
+  env: RestEnv,
+  betterAuth: BetterAuthContext,
+  queue?: ImportQueue
+) {
   const apiDocsUrl = new URL('/apis', env.PUBLIC_DOCS_BASE_URL).href
   const termsUrl = new URL(
     '/terms#hosted-allmaps-services',
@@ -149,10 +155,10 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
     .use(createAuthRoutes(env, betterAuth))
     .use(createMapsRoutes(betterAuth))
     .use(createListsRoutes(betterAuth))
-    .use(createOrganizationsRoutes(env, betterAuth))
-    .use(createManifestsRoutes(env, betterAuth))
+    .use(createOrganizationsRoutes(env, betterAuth, queue))
+    .use(createManifestsRoutes(env, betterAuth, queue))
     .use(createCanvasesRoutes(env, betterAuth))
-    .use(createImagesRoutes(env, betterAuth))
+    .use(createImagesRoutes(env, betterAuth, queue))
     .use(projections)
     .get(
       '/',

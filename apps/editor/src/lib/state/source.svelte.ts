@@ -10,7 +10,11 @@ import type { UrlState } from '$lib/state/url.svelte.js'
 import type { ErrorState } from '$lib/state/error.svelte.js'
 
 import type { searchParams } from '$lib/shared/params.js'
-import { fetchManifestRecord, resolveEditorImage } from '$lib/shared/api.js'
+import {
+  fetchManifestRecord,
+  resolveEditorImage,
+  submitSource
+} from '$lib/shared/api.js'
 import { superFetch } from '$lib/shared/fetch.js'
 import { generateId } from '$lib/shared/ids.js'
 import { parseLocalizedLanguageString } from '$lib/shared/iiif.js'
@@ -240,6 +244,13 @@ export class SourceState {
         resolveEditorImage(this.#apiBaseUrl, selected.serviceUri)
           .then((record) => {
             if (!active) return
+            void submitSource(
+              this.#apiBaseUrl,
+              'image',
+              record.uri,
+              record.uri + '/info.json',
+              record.data
+            ).catch(console.error)
             const parsed = Image.parse(record.data)
             parsed.uri = record.uri
             this.#resolvedImages.set(selected.serviceUri, parsed)
@@ -294,6 +305,14 @@ export class SourceState {
   #registerManifest(manifest: IIIFManifest, sourceUrl = manifest.uri) {
     let registration = this.#manifestImages.get(manifest)
     if (!registration) {
+      if (manifest.source)
+        void submitSource(
+          this.#apiBaseUrl,
+          'manifest',
+          manifest.uri,
+          sourceUrl,
+          manifest.source
+        ).catch(console.error)
       registration = this.#manifestImageUris(manifest, sourceUrl)
       this.#manifestImages.set(manifest, registration)
       registration.catch(() => this.#manifestImages.delete(manifest))
@@ -342,6 +361,13 @@ export class SourceState {
         parsedIiif
       }
     } else if (parsedIiif.type === 'image') {
+      void submitSource(
+        this.#apiBaseUrl,
+        'image',
+        parsedIiif.uri,
+        imageUri ? imageUri + '/info.json' : url,
+        sourceIiif
+      ).catch(console.error)
       source = {
         ...baseSource,
         type: 'image',

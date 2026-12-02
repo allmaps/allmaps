@@ -1509,11 +1509,17 @@ export async function createManifestFromUrl(
 export async function createManifest(
   db: Db,
   newManifestId: string,
-  newManifestUrl: string
+  newManifestUrl: string,
+  expectedChecksum?: string
 ) {
   const response = await fetchUrl(newManifestUrl, iiifRequestOptions)
   const newManifestData: unknown = await response.json()
 
+  if (
+    expectedChecksum &&
+    (await generateChecksum(newManifestData)) !== expectedChecksum
+  )
+    throw new ResponseError('Checksum mismatch', 409)
   return createParsedManifest(
     db,
     newManifestData,
