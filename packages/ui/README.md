@@ -241,7 +241,9 @@ Import the latest georeferenced maps component through its dedicated entry point
 Use `organizationSlug` to request a partner's collection from the annotations
 API, and `organizationName` to include its name in the heading. The consuming
 app validates partner eligibility. `mapsApiBaseUrl` and `annotationsApiBaseUrl`
-override the REST and annotations API base URLs respectively.
+override the REST and annotations API base URLs respectively. The annotation
+links also use `annotationsApiBaseUrl`. Set `editorBaseUrl` and `viewerBaseUrl`
+to override the Editor and Viewer links.
 
 The component fetches maps from `https://api.allmaps.org/maps` in the browser.
 It owns its loading state and per-map error presentation. Consuming apps provide

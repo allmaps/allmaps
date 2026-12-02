@@ -3,13 +3,16 @@
 
   import { getUiState } from '$lib/latest/state/ui.svelte.js'
 
+  import type { LinkBaseUrls } from '$lib/latest/shared/urls.js'
+
   type Props = {
     apiMaps: unknown[]
+    linkBaseUrls: LinkBaseUrls
     showProperties: boolean
     showUrls: boolean
   }
 
-  let { apiMaps, showProperties, showUrls }: Props = $props()
+  let { apiMaps, linkBaseUrls, showProperties, showUrls }: Props = $props()
 
   const uiState = getUiState()
 
@@ -40,6 +43,7 @@
 {#each apiMaps as apiMap, index (index)}
   <Item
     {apiMap}
+    {linkBaseUrls}
     {showProperties}
     {showUrls}
     strokeColor={strokeColors[index % strokeColors.length]}
