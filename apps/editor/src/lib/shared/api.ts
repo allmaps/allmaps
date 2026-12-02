@@ -38,6 +38,15 @@ export async function readEditorImage(
     candidates.map((uri) => lookupImage(apiBaseUrl, uri, signal))
   )
   const selected = records.find((record) => record?.hasEdits) ?? records[0]
+  return readImageInfo(apiBaseUrl, requested, selected, signal)
+}
+
+export async function readImageInfo(
+  apiBaseUrl: string,
+  requested: string,
+  selected: ImageRecord | undefined,
+  signal?: AbortSignal
+) {
   const uri = selected?.uri ?? requested
   async function read(uri: string) {
     try {

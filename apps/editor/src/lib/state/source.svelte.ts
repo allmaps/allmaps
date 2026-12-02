@@ -1,7 +1,7 @@
 import { page } from '$app/state'
 import { getView } from '$lib/shared/router.js'
 import { SvelteMap } from 'svelte/reactivity'
-import { setContext, getContext } from 'svelte'
+import { setContext, getContext, getAbortSignal } from 'svelte'
 
 import {
   Image,
@@ -15,7 +15,7 @@ import type { UrlState } from '$lib/state/url.svelte.js'
 import type { ErrorState } from '$lib/state/error.svelte.js'
 
 import type { searchParams } from '$lib/shared/params.js'
-import { lookupImage, readEditorImage } from '$lib/shared/api.js'
+import { lookupImage, readEditorImage, readImageInfo } from '$lib/shared/api.js'
 import { superFetch } from '$lib/shared/fetch.js'
 import { generateId } from '$lib/shared/ids.js'
 import { parseLocalizedLanguageString } from '$lib/shared/iiif.js'
@@ -228,32 +228,27 @@ export class SourceState {
         !view ||
         view === 'images' ||
         !manifest ||
-        !selected ||
+        !selected?.image.embedded ||
         this.#fetching
       )
         return
-      let active = true
-      const onError = (error: Error) => {
-        if (active) this.imageError = error
-      }
-      if (selected.image.embedded) {
-        readEditorImage(
-          this.#apiBaseUrl,
-          selected.serviceUri,
-          selected.canvas.image.serviceUris
-        )
-          .then((record) => {
-            if (!active) return
-            const parsed = Image.parse(record.data, { keepSource: true })
-            parsed.uri = record.uri
-            this.#resolvedImages.set(selected.serviceUri, parsed)
-            this.#resolvedImages.set(record.uri, parsed)
-          })
-          .catch(onError)
-      }
-      return () => {
-        active = false
-      }
+      const signal = getAbortSignal()
+      readEditorImage(
+        this.#apiBaseUrl,
+        selected.serviceUri,
+        selected.canvas.image.serviceUris,
+        signal
+      )
+        .then((record) => {
+          if (signal.aborted) return
+          const parsed = Image.parse(record.data, { keepSource: true })
+          parsed.uri = record.uri
+          this.#resolvedImages.set(selected.serviceUri, parsed)
+          this.#resolvedImages.set(record.uri, parsed)
+        })
+        .catch((error) => {
+          if (!signal.aborted) this.imageError = error
+        })
     })
 
     $effect(() => {
@@ -399,17 +394,12 @@ export class SourceState {
       const uri = isInfoUrl ? url.slice(0, -'/info.json'.length) : url
       let imageUri: string | undefined
       let sourceData: unknown
-      let isImage = isInfoUrl
-      if (!isImage) {
-        isImage = Boolean(
-          await lookupImage(this.#apiBaseUrl, uri, controller.signal)
-        )
-      }
-      if (isImage) {
-        const record = await readEditorImage(
+      const image = await lookupImage(this.#apiBaseUrl, uri, controller.signal)
+      if (isInfoUrl || image) {
+        const record = await readImageInfo(
           this.#apiBaseUrl,
           uri,
-          [],
+          image,
           controller.signal
         )
         imageUri = record.uri
