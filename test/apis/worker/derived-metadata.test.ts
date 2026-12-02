@@ -43,9 +43,11 @@ it('derives and refreshes manifest and canvas years from the verified source', a
   const { id } = await importResource(db, task)
   const table = schema.derivedMetadata
   const rows = () => db.select().from(table).where(eq(table.manifestId, id))
-  const firstPage = await deriveMetadata(db, 'manifest', id, null, 2)
+  const firstPage = await deriveMetadata(db, 'manifest', id, null, { limit: 2 })
   expect(firstPage?.offset).toBe(2)
-  expect(await deriveMetadata(db, 'manifest', id, firstPage, 2)).toBeNull()
+  expect(
+    await deriveMetadata(db, 'manifest', id, firstPage, { limit: 2 })
+  ).toBeNull()
   const records = await rows()
   expect(records).toHaveLength(3)
   expect(records).toEqual(

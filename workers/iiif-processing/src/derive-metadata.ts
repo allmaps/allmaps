@@ -16,7 +16,7 @@ export async function deriveMetadata(
   resourceType: 'manifest' | 'image',
   resourceId: string,
   page: MetadataPage | null,
-  limit = 128
+  { kind, limit = 128 }: { kind?: string; limit?: number } = {}
 ) {
   const source = resourceType === 'image' ? images : manifests
   return db.transaction(async (transaction) => {
@@ -39,7 +39,13 @@ export async function deriveMetadata(
     const offset = page?.offset ?? 0
     const end = offset + limit
     for (const resource of resources.slice(offset, end)) {
-      await deriveForResource(transaction, resourceId, resource, row.checksum)
+      await deriveForResource(
+        transaction,
+        resourceId,
+        resource,
+        row.checksum,
+        kind
+      )
     }
     return end < resources.length
       ? { offset: end, checksum: row.checksum }
@@ -74,10 +80,12 @@ async function deriveForResource(
   transaction: DbTransaction,
   resourceId: string,
   resource: ProcessingResource,
-  sourceChecksum: string
+  sourceChecksum: string,
+  kind?: string
 ) {
   const owner = metadataOwner(resource, resourceId)
   for (const processor of getMetadataProcessors(resource.type)) {
+    if (kind && processor.kind !== kind) continue
     const sameResult = and(
       owner.matches,
       eq(derivedMetadata.kind, processor.kind)

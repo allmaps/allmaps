@@ -25,7 +25,12 @@ export const thumbnailTaskSchema = z.object({
 export type ThumbnailTask = z.infer<typeof thumbnailTaskSchema>
 export const processingTaskSchema = z.discriminatedUnion('type', [
   importTaskSchema,
-  thumbnailTaskSchema
+  thumbnailTaskSchema,
+  z.object({
+    type: z.literal('metadata'),
+    manifestId: z.string().regex(/^[0-9a-f]{16}$/),
+    kind: z.literal('year')
+  })
 ])
 export type ProcessingTask = z.infer<typeof processingTaskSchema>
 
