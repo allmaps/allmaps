@@ -5,7 +5,7 @@ import { Image, Manifest } from '@allmaps/iiif-parser'
 import { ResponseError } from '@allmaps/api-shared'
 import {
   findMatchingSource,
-  fetchIiifResource,
+  fetchIiifDocument,
   createManifest,
   createParsedManifest,
   createImageFromUrl
@@ -42,8 +42,12 @@ export async function importResource(db: Db, task: ImportTask) {
         task.editedImage
       )
     }
-    const response = await fetchIiifResource(task.url, task.domains, signal)
-    const data: unknown = await response.json()
+    const { data, url } = await fetchIiifDocument(
+      task.url,
+      task.resourceType,
+      task.domains,
+      signal
+    )
     if (
       !task.expectedId &&
       task.checksum &&
@@ -62,13 +66,7 @@ export async function importResource(db: Db, task: ImportTask) {
     }
     const result =
       task.resourceType === 'manifest'
-        ? await createParsedManifest(
-            tx,
-            data,
-            response.url || task.url,
-            task.expectedId,
-            options
-          )
+        ? await createParsedManifest(tx, data, url, task.expectedId, options)
         : await createImageFromUrl(tx, task.url, {
             ...options,
             verifiedSource: { url: task.url, data }

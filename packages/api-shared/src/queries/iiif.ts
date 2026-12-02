@@ -17,7 +17,12 @@ import {
   generateRandomId,
   generateId as generateImageHash
 } from '@allmaps/id/sync'
-import { fetchJson, fetchUrl, isValidHttpUrl } from '@allmaps/stdlib'
+import {
+  fetchJson,
+  fetchUrl,
+  isValidHttpUrl,
+  ResourceFetchError
+} from '@allmaps/stdlib'
 import { Manifest, Image, generateIiifChecksum } from '@allmaps/iiif-parser'
 
 import { schema } from '@allmaps/db/schema'
@@ -161,6 +166,24 @@ function assertAllowedDomain(
   }
 }
 
+// Publisher URLs can include signed query strings. Keep credentials out of errors.
+function diagnosticUrl(value: string) {
+  const url = new URL(value)
+  return url.origin + url.pathname + (url.search ? '?…' : '')
+}
+
+export function describeIiifResponse(
+  requested: string,
+  response: Response,
+  final = response.url || requested
+) {
+  return `requested ${diagnosticUrl(requested)}, final ${diagnosticUrl(final)}, HTTP ${response.status}, content-type ${response.headers.get('content-type') || '(missing)'}`
+}
+
+export function looksLikeHtml(prefix: string) {
+  return /^\s*(?:<!doctype\s+html\b|<html\b|<head\b|<body\b)/i.test(prefix)
+}
+
 // Scoped imports must validate redirects before making another request.
 export async function fetchIiifResource(
   url: string,
@@ -168,21 +191,39 @@ export async function fetchIiifResource(
   signal?: AbortSignal
 ) {
   const requestOptions = { ...iiifRequestOptions, signal }
-  if (!allowedDomains) return fetchUrl(url, requestOptions)
+  const requested = url
 
   const maxRedirects = 5
   for (let redirects = 0; redirects <= maxRedirects; redirects++) {
-    assertAllowedDomain(getHttpUrlDomain(url), allowedDomains)
+    if (allowedDomains)
+      assertAllowedDomain(getHttpUrlDomain(url), allowedDomains)
     let response: Response
     try {
-      response = await fetch(url, { ...requestOptions, redirect: 'manual' })
+      response = await fetch(url, {
+        ...requestOptions,
+        redirect: allowedDomains ? 'manual' : 'follow'
+      })
     } catch (error) {
       // Preserve the usual IIIF network error handling.
-      return fetchUrl(url, requestOptions, () => Promise.reject(error))
+      return fetchUrl(diagnosticUrl(url), requestOptions, () =>
+        Promise.reject(error)
+      )
     }
     const location = response.headers.get('Location')
-    if (!location || ![301, 302, 303, 307, 308].includes(response.status)) {
-      return fetchUrl(url, requestOptions, async () => response)
+    if (
+      !allowedDomains ||
+      !location ||
+      ![301, 302, 303, 307, 308].includes(response.status)
+    ) {
+      if (response.ok) return response
+      await response.body?.cancel()
+      throw new ResourceFetchError('http', requested, {
+        status: response.status,
+        statusText: response.statusText,
+        message:
+          'IIIF publisher request failed: ' +
+          describeIiifResponse(requested, response, response.url || url)
+      })
     }
     await response.body?.cancel()
     try {
@@ -192,6 +233,27 @@ export async function fetchIiifResource(
     }
   }
   throw new ResponseError('Too many IIIF redirects', 502)
+}
+
+export async function fetchIiifDocument(
+  url: string,
+  kind: 'manifest' | 'image',
+  allowedDomains?: string[],
+  signal?: AbortSignal
+) {
+  const response = await fetchIiifResource(url, allowedDomains, signal)
+  const text = await response.text()
+  try {
+    const data: unknown = JSON.parse(text)
+    return { data, url: response.url || url }
+  } catch {
+    const expected =
+      kind === 'manifest' ? 'a IIIF manifest' : 'IIIF image information'
+    const received = looksLikeHtml(text) ? 'HTML' : 'invalid JSON'
+    throw new Error(
+      `Expected ${expected}, received ${received}: ${describeIiifResponse(url, response)}`
+    )
+  }
 }
 
 function fromDbManifest(restBaseUrl: string, dbManifest: DbManifest) {
@@ -1077,9 +1139,14 @@ export async function resolveImageServices(
       const data: unknown =
         options.verifiedSource?.url === requestedUrl
           ? options.verifiedSource.data
-          : await (
-              await fetchIiifResource(requestedUrl, domains, options.signal)
-            ).json()
+          : (
+              await fetchIiifDocument(
+                requestedUrl,
+                'image',
+                domains,
+                options.signal
+              )
+            ).data
       const parsed = Image.parse(data)
       if (options.allowedParsedUriDomains) {
         assertAllowedDomain(
@@ -1135,12 +1202,13 @@ export async function resolveImageServices(
         getHttpUrlDomain(canonicalUri),
         options.allowedParsedUriDomains
       )
-      const response = await fetchIiifResource(
+      const response = await fetchIiifDocument(
         `${canonicalUri.replace(/\/$/, '')}/info.json`,
+        'image',
         options.allowedParsedUriDomains ?? options.allowedUrlDomains,
         options.signal
       )
-      data = await response.json()
+      data = response.data
     }
     if (Image.parse(data).uri !== canonicalUri)
       throw new ResponseError('Inconsistent canonical image ID', 409)
@@ -1326,15 +1394,14 @@ export async function createParsedManifest(
           'Edited image is missing from this manifest',
           422
         )
-      const response = await fetchIiifResource(
+      const response = await fetchIiifDocument(
         service.replace(/\/$/, '') + '/info.json',
+        'image',
         undefined,
         options.signal
       )
       if (
-        !editedServices.has(
-          generateImageHash(Image.parse(await response.json()).uri)
-        )
+        !editedServices.has(generateImageHash(Image.parse(response.data).uri))
       )
         throw new ResponseError(
           'Canvas service does not identify the edited image',
@@ -1547,17 +1614,17 @@ export async function createManifestFromUrl(
     getHttpUrlDomain(newManifestUrl),
     options.allowedUrlDomains
   )
-  const response = await fetchIiifResource(
+  const response = await fetchIiifDocument(
     newManifestUrl,
+    'manifest',
     options.allowedUrlDomains,
     options.signal
   )
-  const newManifestData: unknown = await response.json()
 
   return createParsedManifest(
     db,
-    newManifestData,
-    response.url || newManifestUrl,
+    response.data,
+    response.url,
     undefined,
     options
   )
@@ -1571,8 +1638,13 @@ export async function createManifest(
   editedImage?: CreateIiifOptions['editedImage']
 ) {
   getHttpUrlDomain(newManifestUrl)
-  const response = await fetchIiifResource(newManifestUrl, undefined, signal)
-  let data: unknown = await response.json()
+  const response = await fetchIiifDocument(
+    newManifestUrl,
+    'manifest',
+    undefined,
+    signal
+  )
+  let data = response.data
   let publisherUrl = response.url || newManifestUrl
   const uri = Manifest.parse(data).uri
   if ((await generateId(uri)) !== newManifestId)
@@ -1581,8 +1653,13 @@ export async function createManifest(
   // A submitted proxy URL may declare a different publisher as its authority.
   if (uri !== newManifestUrl && uri !== response.url) {
     getHttpUrlDomain(uri)
-    const canonical = await fetchIiifResource(uri, undefined, signal)
-    data = await canonical.json()
+    const canonical = await fetchIiifDocument(
+      uri,
+      'manifest',
+      undefined,
+      signal
+    )
+    data = canonical.data
     publisherUrl = canonical.url || uri
   }
   return createParsedManifest(db, data, publisherUrl, newManifestId, {

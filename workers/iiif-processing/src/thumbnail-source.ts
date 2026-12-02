@@ -2,7 +2,11 @@ import jpeg from 'jpeg-js'
 import png from 'upng-js'
 import { Image } from '@allmaps/iiif-parser'
 import { ResponseError } from '@allmaps/api-shared'
-import { fetchIiifResource } from '@allmaps/api-shared/db'
+import {
+  describeIiifResponse,
+  fetchIiifResource,
+  looksLikeHtml
+} from '@allmaps/api-shared/db'
 
 const maxSourcePixels = 16_000_000
 // Bound the decoded RGBA canvas and PNG encoder working memory.
@@ -12,7 +16,6 @@ const maxSourceBytes = 20 * 1024 * 1024
 
 export async function thumbnailSource(info: Image) {
   const signal = AbortSignal.timeout(30_000)
-  const fetchSource = (url: string) => fetchIiifResource(url, undefined, signal)
   const edge = Math.min(1024, Math.max(info.width, info.height))
   if (info.supportsAnyRegionAndSize) {
     const request = info.getImageRequest(
@@ -20,7 +23,7 @@ export async function thumbnailSource(info: Image) {
       'contain'
     )
     if (!Array.isArray(request))
-      return boundedBlob(await fetchSource(info.getImageUrl(request)))
+      return fetchImage(info.getImageUrl(request), signal)
   }
 
   // Level 0 publishers may advertise a fixed set of sizes. Prefer the closest
@@ -39,9 +42,7 @@ export async function thumbnailSource(info: Image) {
         Math.abs(Math.log(Math.max(b.width, b.height) / edge))
     )[0]
   if (advertised)
-    return boundedBlob(
-      await fetchSource(info.getImageUrl({ size: advertised }))
-    )
+    return fetchImage(info.getImageUrl({ size: advertised }), signal)
 
   return stitchTiles(info, edge, signal)
 }
@@ -72,16 +73,19 @@ async function stitchTiles(info: Image, edge: number, signal: AbortSignal) {
     for (let column = 0; column < level.columns; column++) {
       const tile = info.getTileImageRequest(level, column, row)
       const url = info.getImageUrl(tile, { preferredFormats: ['jpg'] })
-      const blob = await boundedBlob(
-        await fetchIiifResource(url, undefined, signal),
-        remainingBytes
-      )
+      const { blob, source } = await fetchImage(url, signal, remainingBytes)
       remainingBytes -= blob.size
-      const decoded = jpeg.decode(new Uint8Array(await blob.arrayBuffer()), {
-        useTArray: true,
-        maxResolutionInMP: maxCanvasPixels / 1_000_000,
-        maxMemoryUsageInMB: 40
-      })
+      const tileBytes = new Uint8Array(await blob.arrayBuffer())
+      let decoded
+      try {
+        decoded = jpeg.decode(tileBytes, {
+          useTArray: true,
+          maxResolutionInMP: maxCanvasPixels / 1_000_000,
+          maxMemoryUsageInMB: 40
+        })
+      } catch (cause) {
+        throw new Error('Could not decode IIIF tile: ' + source, { cause })
+      }
       if (
         decoded.width !== tile.size?.width ||
         decoded.height !== tile.size.height
@@ -99,14 +103,23 @@ async function stitchTiles(info: Image, edge: number, signal: AbortSignal) {
       }
     }
   }
-  return new Blob([png.encode([pixels.buffer], width, height, 0)], {
-    type: 'image/png'
-  })
+  return {
+    blob: new Blob([png.encode([pixels.buffer], width, height, 0)], {
+      type: 'image/png'
+    }),
+    source: 'assembled IIIF tiles'
+  }
 }
 
-async function boundedBlob(response: Response, maxBytes = maxSourceBytes) {
+async function fetchImage(
+  url: string,
+  signal: AbortSignal,
+  maxBytes = maxSourceBytes
+) {
+  const response = await fetchIiifResource(url, undefined, signal)
+  const source = describeIiifResponse(url, response)
   const reader = response.body?.getReader()
-  if (!reader) throw new Error('Empty upstream image')
+  if (!reader) throw new Error('Empty upstream image: ' + source)
   const chunks: Uint8Array<ArrayBuffer>[] = []
   let length = 0
   while (true) {
@@ -115,9 +128,16 @@ async function boundedBlob(response: Response, maxBytes = maxSourceBytes) {
     length += value.byteLength
     if (length > maxBytes) {
       await reader.cancel()
-      throw new ResponseError('Upstream thumbnail exceeds 20 MiB', 422)
+      throw new ResponseError(
+        'Upstream thumbnail exceeds 20 MiB: ' + source,
+        422
+      )
     }
     chunks.push(new Uint8Array(value))
   }
-  return new Blob(chunks)
+  const blob = new Blob(chunks)
+  if (looksLikeHtml(await blob.slice(0, 512).text())) {
+    throw new Error('Expected an image, received HTML: ' + source)
+  }
+  return { blob, source }
 }
