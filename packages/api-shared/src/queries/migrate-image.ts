@@ -1,6 +1,10 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { schema, type Db, type DbMaps3 } from '@allmaps/db'
-import { DbMapsSchema } from '@allmaps/db/maps'
+import {
+  DbImageDocumentSchema,
+  getImageDocumentMaps,
+  getImageDocumentContainsMaps
+} from '@allmaps/db/maps'
 import { generateChecksum, generateId } from '@allmaps/id'
 import { Image } from '@allmaps/iiif-parser'
 import { fetchJson } from '@allmaps/stdlib'
@@ -87,7 +91,9 @@ export async function migrateImage(db: Db, requestedId: string, url: string) {
       .select()
       .from(maps)
       .where(and(eq(maps.imageId, oldId), eq(maps.latest, true)))
-    const snapshot = DbMapsSchema.parse(source?.data ?? {})
+    const document = DbImageDocumentSchema.parse(source?.data ?? {})
+    const snapshot = getImageDocumentMaps(document)
+    const containsMaps = getImageDocumentContainsMaps(document)
     if (
       Object.keys(snapshot).length !== current.length ||
       current.some(
@@ -107,6 +113,7 @@ export async function migrateImage(db: Db, requestedId: string, url: string) {
         const map = dbMapToDbMap3(value)
         copied[map.id] = { ...map, resource: { ...map.resource, ...image } }
       }
+      const copiedDocument = containsMaps === false ? document : copied
       const version = (destination?.version ?? 0) + 1
       const metadata = { ts: Date.now() }
       let operation
@@ -114,19 +121,19 @@ export async function migrateImage(db: Db, requestedId: string, url: string) {
         // Preserve the create op of a previously opened, empty Editor document.
         operation = {
           v: destination.version,
-          op: [{ r: {}, i: copied }],
+          op: [{ r: {}, i: copiedDocument }],
           m: metadata
         }
         await tx
           .update(snapshots)
-          .set({ data: copied, version, updatedAt: sql`NOW()` })
+          .set({ data: copiedDocument, version, updatedAt: sql`NOW()` })
           .where(
             and(eq(snapshots.collection, 'images'), eq(snapshots.docId, nextId))
           )
       } else {
         operation = {
           v: 0,
-          create: { type: source.docType, data: copied },
+          create: { type: source.docType, data: copiedDocument },
           m: metadata
         }
         await tx.insert(snapshots).values({
@@ -134,7 +141,7 @@ export async function migrateImage(db: Db, requestedId: string, url: string) {
           docId: nextId,
           docType: source.docType,
           version,
-          data: copied
+          data: copiedDocument
         })
       }
       await tx.execute(sql`INSERT INTO ops (collection, doc_id, version, operation)
@@ -172,7 +179,7 @@ export async function migrateImage(db: Db, requestedId: string, url: string) {
     await registerImageAliases(tx, [suppliedId], nextId)
     await tx
       .update(images)
-      .set({ archived: old.archived })
+      .set({ archived: old.archived, containsMaps })
       .where(eq(images.id, nextId))
     return { id: nextId, uri: parsed.uri }
   })
