@@ -76,7 +76,7 @@ test('forwards only the service credential and blocks redirects for both import 
         'Content-Type': 'application/json',
         Authorization: `Bearer ${importSecret}`
       },
-      redirect: 'error',
+      redirect: 'manual',
       body: expect.any(String)
     })
     expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body))).toEqual(
@@ -147,3 +147,16 @@ test.each([
     )
   }
 )
+
+test('rejects a Live redirect for both import routes', async () => {
+  const fetch = vi.fn(async () => Response.redirect('https://other.example'))
+  vi.stubGlobal('fetch', fetch)
+  const { app } = createImportApp('admin')
+
+  for (const [path, method] of importRoutes) {
+    const response = await app.handle(request(path, fixtureMap, method))
+    expect(response.status).toBe(502)
+    expect(response.headers.has('location')).toBe(false)
+  }
+  expect(fetch).toHaveBeenCalledTimes(importRoutes.length)
+})
