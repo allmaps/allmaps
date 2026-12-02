@@ -86,6 +86,8 @@ export async function requestJson(
       continue
     }
 
+    if (init.method === 'POST' && response.status === 202 && !text)
+      return undefined
     try {
       return JSON.parse(text)
     } catch {

@@ -1,3 +1,4 @@
+import type { ImportQueue } from '@allmaps/api-shared/processing'
 import { schema } from '@allmaps/db'
 import { createHash } from 'node:crypto'
 import { mkdtemp } from 'node:fs/promises'
@@ -23,12 +24,17 @@ export async function temporaryDirectory(prefix: string) {
 }
 
 export async function createTestContext(
-  options: { dataDir?: string; seed?: 'map' | 'demo' } = {}
+  options: {
+    dataDir?: string
+    seed?: 'map' | 'demo'
+    processingQueue?: ImportQueue
+  } = {}
 ) {
   testDirectory()
   if (options.dataDir) assertTemporaryPath(options.dataDir)
   const context = await createPgliteContext({
     dataDir: options.dataDir,
+    processingQueue: options.processingQueue,
     environment: apiEnvironment(
       createTestEnvironment(),
       'pglite',

@@ -72,7 +72,9 @@ test('manifest navigation opens the explicitly selected service even after its s
   const preferred = 'https://library.example/3/map'
   services.push({ id: preferred, type: 'ImageService3', profile: 'level2' })
   const api = 'https://api.example'
-  const requests: string[] = []
+  const imageRequests: string[] = []
+  const submission = Promise.withResolvers<Response>()
+  t.after(() => submission.resolve(new Response(null, { status: 202 })))
   const url = new URL('https://editor.example/mask')
   url.searchParams.set('url', manifest.id)
   url.searchParams.set('image', preferred)
@@ -98,8 +100,9 @@ test('manifest navigation opens the explicitly selected service even after its s
           ]
         })
       if (!init?.body) return new Response(null, { status: 404 })
+      imageRequests.push(`${init.method} ${url}`)
+      if (init.method === 'PUT') return submission.promise
       const uri = JSON.parse(String(init.body)).url.replace(/\/info\.json$/, '')
-      requests.push(uri)
       const data = {
         id: uri,
         type: 'ImageService3',
@@ -136,5 +139,15 @@ test('manifest navigation opens the explicitly selected service even after its s
     })
     assert.equal(state.activeImageAllmapsId, await generateId(uri))
   }
-  assert.deepEqual(requests, [preferred, older])
+  const preferredEndpoint = `${api}/images/${await generateId(preferred)}`
+  const olderEndpoint = `${api}/images/${await generateId(older)}`
+  const expectedRequests = [
+    `POST ${preferredEndpoint}/resolve`,
+    `PUT ${preferredEndpoint}`,
+    `POST ${olderEndpoint}/resolve`,
+    `PUT ${olderEndpoint}`
+  ]
+  await t.waitFor(() => {
+    assert.deepEqual(imageRequests.toSorted(), expectedRequests.toSorted())
+  })
 })

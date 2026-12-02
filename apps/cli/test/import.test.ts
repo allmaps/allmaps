@@ -101,6 +101,16 @@ test('imports one manifest per request and resumes by skipping successes', async
   expect(fetchFn).toHaveBeenCalledTimes(5)
 })
 
+test('checkpoints an accepted queue submission and skips it on resume', async () => {
+  const options = await setup()
+  const fetchFn = apiFetch(() => new Response(null, { status: 202 }))
+  const run = () => importIiifResource({ ...options, fetchFn, limit: 1 })
+  expect(await run()).toMatchObject({ successful: 1, failed: 0 })
+  const state = JSON.parse(await readFile(options.statePath, 'utf8'))
+  expect(state.results[urls[0]]).toEqual({ status: 'queued' })
+  expect(await run()).toMatchObject({ successful: 0, skipped: 1 })
+})
+
 test('a global checkpoint cannot skip an organization import', async () => {
   const options = await setup()
   await writeFile(

@@ -1,5 +1,8 @@
 import { expect, it, vi } from 'vitest'
-import type { ImportTask } from '@allmaps/api-shared/processing'
+import {
+  batchImportTasks,
+  type ImportTask
+} from '@allmaps/api-shared/processing'
 import worker from '../../../workers/iiif-processing/src/worker.ts'
 
 vi.mock('cloudflare:workers', () => ({ WorkflowEntrypoint: class {} }))
@@ -64,4 +67,22 @@ it('validates a local import batch before sending it to the queue', async () => 
   expect(sendBatch).not.toHaveBeenCalled()
   expect((await post(messages)).status).toBe(204)
   expect(sendBatch).toHaveBeenCalledExactlyOnceWith(messages)
+})
+
+it('preserves order when batching by message count or UTF-8 bytes', () => {
+  const task = (path: string): ImportTask => ({
+    type: 'import',
+    resourceType: 'manifest',
+    url: 'https://publisher.example/' + path
+  })
+  const small = Array.from({ length: 101 }, (_, index) => task(String(index)))
+  const large = ['a', 'b', 'c'].map((id) => task(id + '界'.repeat(30_000)))
+  for (const [tasks, lengths] of [
+    [small, [100, 1]],
+    [large, [2, 1]]
+  ] as const) {
+    const batches = batchImportTasks(tasks)
+    expect(batches.map((batch) => batch.length)).toEqual(lengths)
+    expect(batches.flat().map((message) => message.body)).toEqual(tasks)
+  }
 })

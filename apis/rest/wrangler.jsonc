@@ -1,6 +1,9 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "rest",
+  "queues": {
+    "producers": [{ "binding": "IIIF_QUEUE", "queue": "iiif-processing" }]
+  },
   "main": "./src/worker.ts",
   "compatibility_date": "2025-06-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -10,6 +13,11 @@
   "env": {
     "dev": {
       "name": "rest-develop",
+      "queues": {
+        "producers": [
+          { "binding": "IIIF_QUEUE", "queue": "iiif-processing-dev" }
+        ]
+      },
       "vars": {
         "OAUTH_PROXY_ENABLED": "true",
         "OAUTH_PROXY_URL": "https://dev.api.allmaps.org",

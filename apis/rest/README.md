@@ -10,7 +10,7 @@ alias it returns a short-lived `302` to that record. New image IDs hash the exac
 service URI declared in the preferred service's `info.json`. Dimensions come
 from the same response. Registering a manifest stores its canvas links without
 requesting image metadata. When Editor opens an image for editing, it sends
-`PUT /images/:imageId` with `{"url":"…/info.json","resolve":true}` to obtain
+`POST /images/:imageId/resolve` with `{"url":"…/info.json"}` to obtain
 the current document URI and full metadata. Verified metadata is reused.
 Services listed together on a painting body can share
 an image when the manifest publisher controls their domains. Discovery uses
@@ -141,8 +141,8 @@ are outside these rules. A localhost REST instance also trusts HTTP localhost
 origins for local Console development.
 
 Public reads are available cross-origin without credentials. Editor can
-register a single image or manifest using its existing credential-free `PUT`
-routes. Other browser writes require a trusted origin. Direct CLI and
+resolve a single image or manifest with a credential-free `POST /:type/:id/resolve`
+and submit it with `PUT /:type/:id`, where `:type` is `images` or `manifests`. Other browser writes require a trusted origin. Direct CLI and
 server-side requests without a browser origin continue to use normal route
 authentication and permissions.
 
@@ -248,5 +248,13 @@ Allmaps admin. REST checks the current session, then forwards the import to Live
 using the shared `LIVE_IMPORT_SECRET`. Configure both services before deployment.
 See the [Live API setup instructions](../live/README.md#configure-http-imports).
 
-Editor uses the existing single-resource `PUT` routes when opening a source.
-Those routes retain their existing behavior.
+Image import POSTs accept a service base URL or its `info.json` URL.
+Import POSTs return an empty `202` after the queue accepts the resources.
+A malformed HTTP URL returns `400`. If an individual message exceeds the
+queue size limit, REST returns `413` before queueing any of the submission.
+Queue submission failures return `503`.
+
+Editor submits the URL and checksum of a single image or manifest using `PUT`.
+A matching checksum verified in the last 30 days returns `204`. A changed,
+missing or older resource returns `202` once queued. The worker verifies the
+submitted document in the background.

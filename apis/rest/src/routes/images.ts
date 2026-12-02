@@ -1,9 +1,9 @@
+import { submit, verifiedImportBody, type ImportQueue } from '../imports.js'
 import { t } from 'elysia'
 
 import { apiExamples } from '@allmaps/api-shared/elysia'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
-import type { Db } from '@allmaps/db'
 import type { RestEnv } from '@allmaps/env/rest'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
@@ -23,7 +23,6 @@ import {
   queryImages,
   queryRandomImagesByOrganizationIds,
   createImage,
-  createImageFromUrl,
   queryMaps,
   queryImageChecksums
 } from '@allmaps/api-shared/db'
@@ -87,19 +86,10 @@ const randomImagesQuerySchema = t.Object({
   )
 })
 
-type CreateImageBody = { url: string } | { url: string }[]
-
-async function createImagesFromBody(db: Db, body: CreateImageBody) {
-  if (Array.isArray(body)) {
-    return Promise.all(body.map(({ url }) => createImageFromUrl(db, url)))
-  }
-
-  return createImageFromUrl(db, body.url)
-}
-
 export function createImagesRoutes(
   env: RestEnv,
-  betterAuth: BetterAuthContext
+  betterAuth: BetterAuthContext,
+  queue?: ImportQueue
 ) {
   return createElysia({ name: 'images' })
     .use(createBetterAuthPlugin(betterAuth))
@@ -408,7 +398,7 @@ export function createImagesRoutes(
       '/images',
       ({ db, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return createImagesFromBody(db, body)
+        return submit(db, queue, 'image', body)
       },
       {
         importIiif: true,
@@ -417,7 +407,7 @@ export function createImagesRoutes(
           ...iiifImportDetail,
           summary: 'Import IIIF Image Services',
           description:
-            'Import one or more IIIF Image Services. For each `url`, supply the service base URL or its `info.json` URL. A single object returns one image result. An array returns an array. Allmaps admins and collaborators only.',
+            'Import one or more IIIF Image Services. For each `url`, supply the service base URL or its `info.json` URL. A single object or array returns HTTP 202 after the queue accepts it. Allmaps admins and collaborators only.',
           tags: ['Images']
         }
       }
@@ -470,13 +460,23 @@ export function createImagesRoutes(
     )
     .put(
       '/images/:imageId',
+      ({ db, params, body }) =>
+        submit(db, queue, 'image', body, { expectedId: params.imageId }),
+      {
+        params: t.Object({ imageId: t.String({ pattern: '^[0-9a-f]{16}$' }) }),
+        body: verifiedImportBody,
+        detail: { hide: true, summary: 'Submit a verified IIIF import' }
+      }
+    )
+    .post(
+      '/images/:imageId/resolve',
       ({ db, params, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return createImage(db, params.imageId, body.url, body.resolve)
+        return createImage(db, params.imageId, body.url, true)
       },
       {
         params: t.Object({ imageId: t.String() }),
-        body: t.Object({ url: t.String(), resolve: t.Optional(t.Boolean()) }),
+        body: t.Object({ url: t.String() }),
         detail: {
           hide: true,
           summary: 'Create or update a single IIIF Image from a IIIF URL',

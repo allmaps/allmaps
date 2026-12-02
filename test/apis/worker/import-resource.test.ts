@@ -1,3 +1,4 @@
+import type { ImportTask } from '@allmaps/api-shared/processing'
 import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
@@ -149,4 +150,70 @@ it('rebuilds unchanged manifest links after the publisher approves a service dom
     domains: ['registration.example', 'scans.registration.example']
   })
   expect(await services()).toEqual([{ services: [preferred, alternate] }])
+})
+
+it('queues an Editor import until the matching source has been verified recently', async ({
+  onTestFinished
+}) => {
+  const sendBatch = vi.fn(async (_messages: { body: ImportTask }[]) => {})
+  const context = await createTestContext({ processingQueue: { sendBatch } })
+  onTestFinished(() => context.close())
+  const uri = 'https://publisher.example/queued-image'
+  const id = await generateId(uri)
+  const data = {
+    id: uri,
+    type: 'ImageService3',
+    profile: 'level2',
+    protocol: 'http://iiif.io/api/image',
+    width: 800,
+    height: 600
+  }
+  const url = uri + '/info.json'
+  const checksum = await generateChecksum(data)
+  const fetchSource = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => Response.json(data))
+  onTestFinished(() => fetchSource.mockRestore())
+  const submit = (body: { url: string; checksum?: string }) =>
+    context.rest.handle(
+      new Request(context.env.PUBLIC_REST_BASE_URL + '/images/' + id, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      })
+    )
+  expect((await submit({ url })).status).toBe(422)
+  sendBatch.mockRejectedValueOnce(new Error('queue unavailable'))
+  expect((await submit({ url, checksum })).status).toBe(503)
+  expect((await submit({ url, checksum })).status).toBe(202)
+  expect(fetchSource).not.toHaveBeenCalled()
+  const [message] = sendBatch.mock.calls[1][0]
+  expect(message.body).toEqual({
+    type: 'import',
+    resourceType: 'image',
+    expectedId: id,
+    url,
+    checksum
+  })
+  await importResource(context.db, message.body)
+  await importResource(context.db, message.body)
+  expect(fetchSource).toHaveBeenCalledTimes(1)
+  expect((await submit({ url, checksum })).status).toBe(204)
+  expect(sendBatch).toHaveBeenCalledTimes(2)
+  await context.db
+    .update(schema.images)
+    .set({ updatedAt: new Date(0) })
+    .where(eq(schema.images.id, id))
+  expect((await submit({ url, checksum })).status).toBe(202)
+  await importResource(context.db, message.body)
+  expect(fetchSource).toHaveBeenCalledTimes(2)
+  expect((await submit({ url, checksum })).status).toBe(204)
+  data.width = 1200
+  expect(
+    (await submit({ url, checksum: await generateChecksum(data) })).status
+  ).toBe(202)
+  await importResource(context.db, sendBatch.mock.calls.at(-1)![0][0].body)
+  expect(
+    await context.db.query.images.findFirst({ where: { id } })
+  ).toMatchObject({ width: 1200 })
 })

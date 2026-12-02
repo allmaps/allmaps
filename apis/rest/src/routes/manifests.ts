@@ -1,9 +1,9 @@
+import { submit, verifiedImportBody, type ImportQueue } from '../imports.js'
 import { t } from 'elysia'
 
 import { apiExamples } from '@allmaps/api-shared/elysia'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
-import type { Db } from '@allmaps/db'
 import type { RestEnv } from '@allmaps/env/rest'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
@@ -17,7 +17,6 @@ import {
   queryManifests,
   queryManifestCoverage,
   createManifest,
-  createManifestFromUrl,
   queryMaps
 } from '@allmaps/api-shared/db'
 import {
@@ -35,19 +34,10 @@ const manifestParams = t.Object({
   })
 })
 
-type CreateManifestBody = { url: string } | { url: string }[]
-
-async function createManifestsFromBody(db: Db, body: CreateManifestBody) {
-  if (Array.isArray(body)) {
-    return Promise.all(body.map(({ url }) => createManifestFromUrl(db, url)))
-  }
-
-  return createManifestFromUrl(db, body.url)
-}
-
 export function createManifestsRoutes(
   env: RestEnv,
-  betterAuth: BetterAuthContext
+  betterAuth: BetterAuthContext,
+  queue?: ImportQueue
 ) {
   return createElysia({ name: 'manifests' })
     .use(createBetterAuthPlugin(betterAuth))
@@ -287,7 +277,7 @@ export function createManifestsRoutes(
       '/manifests',
       ({ db, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return createManifestsFromBody(db, body)
+        return submit(db, queue, 'manifest', body)
       },
       {
         importIiif: true,
@@ -296,21 +286,32 @@ export function createManifestsRoutes(
           ...iiifImportDetail,
           summary: 'Import IIIF manifests',
           description:
-            'Import one or more IIIF Presentation Manifests by URL. Allmaps indexes the canvases and their image links. Send one object with a `url` property or an array of them. Allmaps admins and collaborators only.',
+            'Import one or more IIIF Presentation Manifests by URL. Returns HTTP 202 after the queue accepts the submission. The Worker indexes the canvases and their image links. Send one object with a `url` property or an array of them. Allmaps admins and collaborators only.',
           tags: ['Manifests']
         }
       }
     )
     .put(
       '/manifests/:manifestId',
+      ({ db, params, body }) =>
+        submit(db, queue, 'manifest', body, { expectedId: params.manifestId }),
+      {
+        params: t.Object({
+          manifestId: t.String({ pattern: '^[0-9a-f]{16}$' })
+        }),
+        body: verifiedImportBody,
+        detail: { hide: true, summary: 'Submit a verified IIIF import' }
+      }
+    )
+    .post(
+      '/manifests/:manifestId/resolve',
       async ({ db, params, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        // TODO: add checkseum and check checksum matches manifest at URL before creating/updating
-        return createManifest(db, params.manifestId, body.url)
+        return createManifest(db, params.manifestId, body.url, body.checksum)
       },
       {
         params: t.Object({ manifestId: t.String() }),
-        body: t.Object({ url: t.String(), checksum: t.String() }),
+        body: verifiedImportBody,
         detail: {
           hide: true,
           summary: 'Create or update a IIIF Manifest from a IIIF URL',

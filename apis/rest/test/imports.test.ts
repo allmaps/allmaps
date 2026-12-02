@@ -2,12 +2,11 @@ import { Elysia } from 'elysia'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
-  createImageFromUrl,
-  createManifestFromUrl,
-  queryOrganizationById,
-  listOrganizations
+  listOrganizations,
+  queryOrganizationById
 } from '@allmaps/api-shared/db'
 
+import { handleApiError } from '../src/elysia.js'
 import { createImagesRoutes } from '../src/routes/images.js'
 import { createManifestsRoutes } from '../src/routes/manifests.js'
 import { createOrganizationsRoutes } from '../src/routes/organizations.js'
@@ -20,11 +19,7 @@ import {
 } from './helpers.js'
 
 vi.mock('@allmaps/api-shared/db', () => ({
-  createImageFromUrl: vi.fn(async (_db, url) => ({ id: 'image-id', uri: url })),
-  createManifestFromUrl: vi.fn(async (_db, url) => ({
-    id: 'manifest-id',
-    uri: url
-  })),
+  findFreshSource: vi.fn(),
   createImage: vi.fn(),
   createManifest: vi.fn(),
   queryImage: vi.fn(),
@@ -53,6 +48,8 @@ vi.mock('@allmaps/api-shared/db', () => ({
   deleteOrganization: vi.fn()
 }))
 
+const sendBatch = vi.fn(async () => {})
+
 beforeEach(() => vi.clearAllMocks())
 
 function setup(
@@ -67,33 +64,65 @@ function setup(
     currentRole === null ? null : sessionForRole(currentRole)
   )
   const app = new Elysia()
+    .onError(handleApiError)
     .decorate('db', db)
     .decorate('env', env)
-    .use(createImagesRoutes(env, betterAuth))
-    .use(createManifestsRoutes(env, betterAuth))
-    .use(createOrganizationsRoutes(env, betterAuth))
-  return { app, db, getSession }
+    .use(createImagesRoutes(env, betterAuth, { sendBatch }))
+    .use(createManifestsRoutes(env, betterAuth, { sendBatch }))
+    .use(createOrganizationsRoutes(env, betterAuth, { sendBatch }))
+  return { app, getSession }
 }
 
 describe.each([
-  ['images', createImageFromUrl],
-  ['manifests', createManifestFromUrl]
-] as const)('%s import endpoint', (resource, create) => {
+  ['images', 'image'],
+  ['manifests', 'manifest']
+] as const)('%s import endpoint', (resource, resourceType) => {
+  function expectedMessage(url: string, domains?: string[]) {
+    return {
+      contentType: 'json',
+      body: {
+        type: 'import',
+        resourceType,
+        url: resourceType === 'image' ? url + '/info.json' : url,
+        domains
+      }
+    }
+  }
+
+  test('rejects a malformed source URL before queueing', async () => {
+    const { app } = setup(null)
+    const response = await app.handle(
+      request(
+        `/${resource}/0000000000000000`,
+        {
+          url: 'http://',
+          checksum: '1234567890abcdef'
+        },
+        'PUT'
+      )
+    )
+    expect(response.status).toBe(400)
+    expect(sendBatch).not.toHaveBeenCalled()
+  })
+
   test.each(['collaborator', 'admin'])(
     '%s can import one resource or a batch from any institution',
     async (role) => {
-      const { app, db } = setup(role)
+      const { app } = setup(role)
       const url = 'https://other-institution.example/iiif/resource'
       const single = await app.handle(request(`/${resource}`, { url }))
-      expect(single.status).toBe(200)
+      expect(single.status).toBe(202)
       expect(single.headers.get('Cache-Control')).toBe('private, no-store')
-      expect(create).toHaveBeenCalledWith(db, url)
+      expect(sendBatch).toHaveBeenCalledExactlyOnceWith([expectedMessage(url)])
       const batch = await app.handle(
         request(`/${resource}`, [{ url }, { url: `${url}/second` }])
       )
-      expect(batch.status).toBe(200)
-      expect(await batch.json()).toHaveLength(2)
-      expect(create).toHaveBeenCalledTimes(3)
+      expect(batch.status).toBe(202)
+      expect(await batch.text()).toBe('')
+      expect(sendBatch).toHaveBeenLastCalledWith([
+        expectedMessage(url),
+        expectedMessage(url + '/second')
+      ])
     }
   )
 
@@ -106,20 +135,19 @@ describe.each([
       request(`/${resource}`, { url: 'https://iiif.example/resource' })
     )
     expect(response.status).toBe(status)
-    expect(create).not.toHaveBeenCalled()
+    expect(sendBatch).not.toHaveBeenCalled()
   })
 
   test('owners with a qualifying plan must use organization domains', async () => {
-    const { app, db, getSession } = setup('user', 'supporter', 'owner')
+    const { app, getSession } = setup('user', 'supporter', 'owner')
     const url = 'https://iiif.example/resource'
     const response = await app.handle(
       request(`/organizations/organization-id/${resource}`, { url })
     )
-    expect(response.status).toBe(200)
-    expect(create).toHaveBeenCalledWith(db, url, {
-      allowedUrlDomains: ['iiif.example'],
-      allowedParsedUriDomains: ['iiif.example']
-    })
+    expect(response.status).toBe(202)
+    expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
+      expectedMessage(url, ['iiif.example'])
+    ])
     expect(getSession).toHaveBeenCalledWith(
       expect.objectContaining({ query: { disableCookieCache: true } })
     )
@@ -128,7 +156,7 @@ describe.each([
   test.each(['admin', 'collaborator'])(
     '%s imports for any organization without membership or a plan',
     async (role) => {
-      const { app, db } = setup(role)
+      const { app } = setup(role)
       const url = 'https://another-institution.example/resource'
       expect(
         (
@@ -136,19 +164,15 @@ describe.each([
             request(`/organizations/organization-id/${resource}`, { url })
           )
         ).status
-      ).toBe(200)
-      expect(create).toHaveBeenCalledWith(
-        db,
-        url,
-        expect.objectContaining({ allowedUrlDomains: undefined })
-      )
+      ).toBe(202)
+      expect(sendBatch).toHaveBeenCalledExactlyOnceWith([expectedMessage(url)])
     }
   )
 
   test.each([
-    ['contributor', 'owner', 200],
-    ['supporter', 'owner', 200],
-    ['innovator', 'owner', 200],
+    ['contributor', 'owner', 202],
+    ['supporter', 'owner', 202],
+    ['innovator', 'owner', 202],
     [null, 'owner', 403],
     ['invalid', 'owner', 403],
     ['contributor', 'member', 403],
@@ -167,7 +191,7 @@ describe.each([
           )
         ).status
       ).toBe(status)
-      expect(create).toHaveBeenCalledTimes(status === 200 ? 1 : 0)
+      expect(sendBatch).toHaveBeenCalledTimes(status === 202 ? 1 : 0)
     }
   )
 
@@ -180,7 +204,7 @@ describe.each([
     ]) {
       expect((await app.handle(request(path, body))).status).toBe(403)
     }
-    expect(create).not.toHaveBeenCalled()
+    expect(sendBatch).not.toHaveBeenCalled()
   })
 
   test('missing organizations return 404', async () => {
@@ -195,7 +219,7 @@ describe.each([
         )
       ).status
     ).toBe(404)
-    expect(create).not.toHaveBeenCalled()
+    expect(sendBatch).not.toHaveBeenCalled()
   })
 })
 
@@ -218,3 +242,51 @@ test.each([
     )
   }
 )
+
+test('image service and info.json URLs queue the same document', async () => {
+  const { app } = setup('admin')
+  const base = 'https://iiif.example/a%2Fb'
+  const query = '?collection=a%2Fb'
+  const checksum = '1234567890abcdef'
+  const infoUrl = base + '/info.json' + query
+  const response = await app.handle(
+    request(
+      '/images',
+      [base + '/' + query, infoUrl].map((url) => ({ url, checksum }))
+    )
+  )
+  expect(response.status).toBe(202)
+  const message = {
+    contentType: 'json',
+    body: { type: 'import', resourceType: 'image', url: infoUrl, checksum }
+  }
+  expect(sendBatch).toHaveBeenCalledExactlyOnceWith([message, message])
+})
+
+test('Editor image imports keep the URL of the checksummed document', async () => {
+  const { app } = setup(null)
+  const url = 'https://iiif.example/document?id=image'
+  const expectedId = '0000000000000000'
+  const checksum = '1234567890abcdef'
+  const response = await app.handle(
+    request('/images/' + expectedId, { url, checksum }, 'PUT')
+  )
+  expect(response.status).toBe(202)
+  expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
+    {
+      contentType: 'json',
+      body: { type: 'import', resourceType: 'image', expectedId, url, checksum }
+    }
+  ])
+})
+
+test('one oversized task rejects the entire submission', async () => {
+  const { app } = setup('admin')
+  const url = 'https://iiif.example/'
+  const small = Array.from({ length: 101 }, () => ({ url }))
+  const response = await app.handle(
+    request('/manifests', [...small, { url: url + 'a'.repeat(128_000) }])
+  )
+  expect(response.status).toBe(413)
+  expect(sendBatch).not.toHaveBeenCalled()
+})

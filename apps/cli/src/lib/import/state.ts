@@ -5,6 +5,7 @@ import path from 'node:path'
 import { z } from 'zod'
 
 const resultSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('queued') }),
   z.object({ status: z.literal('success'), id: z.string(), uri: z.string() }),
   z.object({ status: z.literal('failed'), error: z.string() })
 ])
