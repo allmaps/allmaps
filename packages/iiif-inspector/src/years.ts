@@ -308,7 +308,7 @@ export function findYearCandidatesInIIIFResource(
     ? [
         {
           value: iiifResource.navDate.toISOString(),
-          year: iiifResource.navDate.getFullYear(),
+          year: iiifResource.navDate.getUTCFullYear(),
           source: 'navDate' as const
         }
       ]

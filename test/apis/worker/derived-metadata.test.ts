@@ -24,6 +24,7 @@ it('derives and refreshes manifest and canvas years from the verified source', a
   )
   manifest.id = 'https://maps.example/atlas'
   manifest.label = { en: ['Atlas of 1875'] }
+  manifest.navDate = false
   delete manifest.summary
   const [dated, undated] = manifest.items
   dated.label = { en: ['Map of 1860'] }
@@ -54,7 +55,7 @@ it('derives and refreshes manifest and canvas years from the verified source', a
         value: 1875,
         kind: 'year',
         sourceChecksum: firstPage?.checksum,
-        processorVersion: 1,
+        processorVersion: 2,
         details: expect.objectContaining({ source: 'label', year: 1875 })
       }),
       expect.objectContaining({ canvasId: datedId, value: 1860 }),
@@ -71,14 +72,14 @@ it('derives and refreshes manifest and canvas years from the verified source', a
   expect(await rows()).toEqual(expect.arrayContaining(records))
   await db
     .update(table)
-    .set({ processorVersion: 0, value: 1700 })
+    .set({ processorVersion: 1, value: 1700 })
     .where(eq(table.canvasId, undatedId))
   await deriveMetadata(db, 'manifest', id, null)
   expect(await rows()).toContainEqual(
     expect.objectContaining({
       canvasId: undatedId,
       value: null,
-      processorVersion: 1
+      processorVersion: 2
     })
   )
 
