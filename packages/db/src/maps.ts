@@ -133,3 +133,33 @@ export const DbMapSchema = z.discriminatedUnion('version', [
 ])
 
 export const DbMapsSchema = z.record(z.string(), DbMapSchema)
+
+// ShareDB documents describe an image, including images without any maps.
+export const DbNoMapsSchema = z.strictObject({
+  containsMaps: z.literal(false)
+})
+
+export const DbImageDocumentSchema = z.union([
+  z.strictObject({}),
+  DbNoMapsSchema,
+  DbMapsSchema.refine(
+    (maps) =>
+      Object.keys(maps).length > 0 && !Object.hasOwn(maps, 'containsMaps'),
+    'Expected at least one map and no containsMaps property'
+  )
+])
+
+export function getImageDocumentMaps(
+  document: z.infer<typeof DbImageDocumentSchema>
+): z.infer<typeof DbMapsSchema> {
+  return DbNoMapsSchema.safeParse(document).success
+    ? {}
+    : DbMapsSchema.parse(document)
+}
+
+export function getImageDocumentContainsMaps(
+  document: z.infer<typeof DbImageDocumentSchema>
+): boolean | null {
+  if (DbNoMapsSchema.safeParse(document).success) return false
+  return Object.keys(document).length > 0 ? true : null
+}

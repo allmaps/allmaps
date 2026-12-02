@@ -41,3 +41,36 @@ REST authenticates the request and returns `202` after its own queue accepts
 the job. Development uses `iiif-processing-dev` and production uses
 `iiif-processing`. Live logs a failed request and a later edit or IIIF
 import can schedule the image again.
+
+## Image classification
+
+Documents in the ShareDB `images` collection accept three shapes:
+
+- `{}`: classification unknown, with no maps.
+- `{ "containsMaps": false }`: the image has been classified as containing no maps.
+- A nonempty dictionary of map IDs to maps, using the existing map formats.
+
+The marker cannot coexist with maps, and `containsMaps: true` is not a valid
+document. Validation runs before committing a revision. Register the IIIF image
+through the REST API before marking it as containing no maps, since the marker
+has no image URI. Submit a single JSON1 operation when replacing maps with the
+marker or replacing the marker with maps. Map import and update already remove
+the marker in the same operation that adds maps. Removing the marker restores
+the empty, unknown state.
+
+After a successful ShareDB write, the existing debounced persistence workflow
+projects the document into `iiif.images.contains_maps`: `null` for an empty
+document, `false` for the marker, and `true` for a map dictionary. Per-image
+projection writes run in order. This projection is eventually consistent,
+like the map rows; ShareDB remains the versioned source of truth. Classification
+revisions do not create map-history rows or change existing map checksums.
+Image URI migrations preserve the marker and its SQL projection.
+
+Apply the database migration before deploying the APIs. It initializes existing
+images with current maps to `true` using the maps table; other images remain
+`null`. REST image filtering uses this column without reading ShareDB snapshots.
+
+This phase only adds backend support. The current Editor does not understand
+the marker document yet; its UI, document parsing, and undo/redo support are
+deferred. Do not enable classification in an Editor client until it supports
+all three document shapes.

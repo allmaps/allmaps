@@ -27,7 +27,8 @@ import {
   DbMaps3Schema,
   DbGcpSchema,
   DbMapSchema,
-  DbMapsSchema
+  DbMapsSchema,
+  DbImageDocumentSchema
 } from './maps.js'
 
 // SQL client types
@@ -106,3 +107,5 @@ export type DbGcp = z.infer<typeof DbGcpSchema>
 export type DbMap = z.infer<typeof DbMapSchema>
 
 export type DbMaps = z.infer<typeof DbMapsSchema>
+
+export type DbImageDocument = z.infer<typeof DbImageDocumentSchema>
