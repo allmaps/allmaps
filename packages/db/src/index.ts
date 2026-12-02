@@ -20,6 +20,7 @@ export type {
   DbMaps1,
   DbMaps2,
   DbMaps3,
+  DbImageDocument,
   DbGcp1,
   DbGcp2,
   DbGcps1,

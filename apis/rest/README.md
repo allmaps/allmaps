@@ -3,6 +3,23 @@
 See [Hyperdrive setup](../HYPERDRIVE.md) for database connections and local
 development, and [cache policies](../CACHE-POLICIES.md) for the endpoint audit.
 
+## Images without maps
+
+Image responses include `containsMaps`, including images nested in canvases
+and manifests. This nullable boolean is projected from the versioned ShareDB
+document: `null` means unknown, `false` means explicitly classified as containing
+no maps, and `true` means the document contains maps.
+
+`GET /images?georeferenced=false` excludes images with `containsMaps: false`,
+as well as images with current maps. The same filter applies to random images,
+organization images, and random images selected per organization, before limits
+are applied. Omitting `georeferenced` still includes images classified as
+containing no maps. `georeferenced=true` continues to require current maps.
+
+Classification is edited through ShareDB, with no REST mutation endpoint.
+See the [Live API documentation](../live/README.md#image-classification) for
+document shapes and persistence behavior.
+
 ## IIIF image aliases
 
 `GET /images/:imageId` returns the image record for a canonical ID. For a known
