@@ -2046,6 +2046,9 @@ importers:
       '@allmaps/id':
         specifier: workspace:^
         version: link:../id
+      '@allmaps/iiif-inspector':
+        specifier: workspace:^
+        version: link:../iiif-inspector
       '@allmaps/iiif-parser':
         specifier: workspace:^
         version: link:../iiif-parser

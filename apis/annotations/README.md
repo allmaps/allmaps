@@ -10,3 +10,10 @@ with `intersects=latitude,longitude` and optional `maxArea`. Follow
 
 See the [shared API pagination contract](../rest/README.md#cursor-pagination)
 for examples, ordering, page caps, and cursor expiry.
+
+## Inferred map year
+
+Georeference annotations can include an inferred year in `body._allmaps.year`.
+The API uses numeric estimates from the current IIIF source and year processor.
+A canvas year takes precedence over a manifest year. The field is omitted if
+no year is available or if estimates at the preferred level disagree.

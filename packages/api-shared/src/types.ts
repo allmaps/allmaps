@@ -121,6 +121,7 @@ export type DbRow = {
   imageChecksum: string
   createdAt: Date
   updatedAt: Date
+  year?: number | null
   scale: number | null
   area: number | null
 }
@@ -144,6 +145,7 @@ export type ApiMap = GeoreferencedMap & {
           }[]
         }
       | undefined
+    year?: number
     scale?: number
     area?: number
   }
