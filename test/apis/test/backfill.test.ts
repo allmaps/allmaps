@@ -33,8 +33,8 @@ it('queues each eligible manifest once across pages and respects the limit', asy
   const result = {
     kind: 'year',
     value: null,
-    processorVersion: 2,
-    canvasProcessorVersion: 2,
+    processorVersion: 3,
+    canvasProcessorVersion: 3,
     sourceChecksum: 'current'
   }
   const canvasId = 'shared-canvas'
@@ -73,15 +73,15 @@ it('queues each eligible manifest once across pages and respects the limit', asy
     isNull(schema.derivedMetadata.canvasId)
   )
   for (const versions of [
-    { processorVersion: 2, canvasProcessorVersion: 1 },
-    { processorVersion: 1, canvasProcessorVersion: 2 }
+    { processorVersion: 3, canvasProcessorVersion: 2 },
+    { processorVersion: 2, canvasProcessorVersion: 3 }
   ]) {
     await db.update(schema.derivedMetadata).set(versions).where(partialRoot)
     expect(await countCandidates(db, 'years')).toBe(101)
   }
   await db
     .update(schema.derivedMetadata)
-    .set({ processorVersion: 3, canvasProcessorVersion: 3 })
+    .set({ processorVersion: 4, canvasProcessorVersion: 4 })
     .where(partialRoot)
   expect(await countCandidates(db, 'years')).toBe(100)
 })

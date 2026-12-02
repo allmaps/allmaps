@@ -52,7 +52,7 @@ it('returns the same unambiguous year on REST maps and annotation bodies', async
     manifestId,
     kind: 'year',
     sourceChecksum: 'current',
-    processorVersion: 2
+    processorVersion: 3
   }
   const metadata = schema.derivedMetadata
   await expectYear()

@@ -63,8 +63,8 @@ it('derives and refreshes manifest and canvas years from the verified source', a
         value: 1875,
         kind: 'year',
         sourceChecksum: firstPage?.checksum,
-        processorVersion: 2,
-        canvasProcessorVersion: 2,
+        processorVersion: 3,
+        canvasProcessorVersion: 3,
         details: expect.objectContaining({ source: 'label', year: 1875 })
       }),
       expect.objectContaining({ canvasId: datedId, value: 1860 })
@@ -89,7 +89,7 @@ it('derives and refreshes manifest and canvas years from the verified source', a
   expect(await rows()).toContainEqual(
     expect.objectContaining({
       canvasId: null,
-      canvasProcessorVersion: 2
+      canvasProcessorVersion: 3
     })
   )
 
@@ -134,7 +134,7 @@ it('derives and refreshes manifest and canvas years from the verified source', a
     expect.objectContaining({
       canvasId: null,
       value: null,
-      canvasProcessorVersion: 2
+      canvasProcessorVersion: 3
     })
   )
   expect(
