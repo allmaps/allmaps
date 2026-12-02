@@ -356,7 +356,7 @@ export async function queryImage(restBaseUrl: string, db: Db, imageId: string) {
     )
   if (result.redirectId) return { redirectId: result.redirectId }
   if (!result.image) throw new ResponseError(`Image not found: ${imageId}`, 404)
-  return fromDbImage(restBaseUrl, {
+  const image = fromDbImage(restBaseUrl, {
     ...result.image,
     thumbnailUpdatedAt: result.image.thumbnailUpdatedAt
       ? new Date(result.image.thumbnailUpdatedAt)
@@ -364,6 +364,7 @@ export async function queryImage(restBaseUrl: string, db: Db, imageId: string) {
     createdAt: new Date(result.image.createdAt),
     updatedAt: new Date(result.image.updatedAt)
   })
+  return { ...image, hasEdits: result.image.hasEdits }
 }
 
 export async function queryImages(

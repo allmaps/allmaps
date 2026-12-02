@@ -2,7 +2,7 @@ import { importResource } from '../../../workers/iiif-processing/src/import-reso
 import { generateChecksum } from '../../../packages/id/src/index.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, expect, expectTypeOf, it, vi } from 'vitest'
 import {
   addItemToList,
   addItemToListByUrl,
@@ -13,6 +13,7 @@ import {
   queryList,
   queryListGeoreferenceAnnotations,
   migrateImage,
+  queryImage,
   queryImageChecksums,
   resolveImageServices
 } from '@allmaps/api-shared/db'
@@ -975,6 +976,10 @@ it('reads an existing alternate editing document without registering its manifes
     .set({ latest: false })
     .where(eq(schema.maps.imageId, hash(older)))
   const api = context.env.PUBLIC_REST_BASE_URL
+  const image = await queryImage(api, context.db, hash(older))
+  if ('redirectId' in image) throw new Error('Expected the edited image')
+  expectTypeOf(image.hasEdits).toEqualTypeOf<boolean>()
+  expect(image.hasEdits).toBe(true)
   const publisherFetch = globalThis.fetch
   const fetchSpy = vi
     .spyOn(globalThis, 'fetch')
