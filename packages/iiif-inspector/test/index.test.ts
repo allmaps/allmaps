@@ -155,6 +155,20 @@ describe('find year from IIIF resources', () => {
     })
   })
 
+  test.each([
+    ['Date', 'Date of digitisation: 2019', undefined],
+    ['Date Digital', '2013', undefined],
+    ['File Name', 'G4021 .P2 1979 .G6 Side 1.jpg', undefined],
+    ['Date', 'Digitized in 2019 from an 1848 map', 1848],
+    ['Digitized', '2010-2012', undefined],
+    ['Date', 'Published 1848; digitized 2019', 1848],
+    ['Date', 'Digitized in 2010 and published in 2019', 2019],
+    ['Date', 'Published 2019', 2019]
+  ] as const)('inspects %s: %s', (label, value, expected) => {
+    const metadata = [{ label: { en: [label] }, value: { en: [value] } }]
+    expect(findYearInIIIFResource({ metadata })).toBe(expected)
+  })
+
   test('prefers date metadata over identifiers and text fields', () => {
     expect(
       findYearInIIIFResource({

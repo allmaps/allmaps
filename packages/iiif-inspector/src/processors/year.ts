@@ -3,7 +3,7 @@ import { defineProcessor } from './registry.js'
 
 export const year = defineProcessor({
   kind: 'year',
-  version: 2,
+  version: 3,
   resourceTypes: ['manifest', 'canvas'],
   derive(resource) {
     const candidate = findBestYearInIIIFResource(resource)
