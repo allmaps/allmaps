@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { schema, type Db } from '@allmaps/db'
 import { Image } from '@allmaps/iiif-parser'
-import { fetchIiifResource, missingThumbnails } from '@allmaps/api-shared/db'
+import { missingThumbnails } from '@allmaps/api-shared/db'
 import { thumbnailSource } from './thumbnail-source.js'
 
 export async function publishThumbnails(
@@ -12,20 +12,10 @@ export async function publishThumbnails(
   if (!(await missingThumbnails(db, 'image', imageId)).length) return
   const source = await db.query.images.findFirst({
     where: { id: imageId },
-    columns: { uri: true, data: true, checksum: true }
+    columns: { data: true, checksum: true }
   })
-  if (!source) return
-  let data = source.data
-  if (!data) {
-    const infoUrl = source.uri.replace(/\/$/, '') + '/info.json'
-    const response = await fetchIiifResource(
-      infoUrl,
-      undefined,
-      AbortSignal.timeout(30_000)
-    )
-    data = await response.json()
-  }
-  const blob = await thumbnailSource(Image.parse(data))
+  if (!source?.data) return
+  const blob = await thumbnailSource(Image.parse(source.data))
   const thumbnails: { size: number; bytes: ArrayBuffer }[] = []
   for (const size of [256, 512, 1024]) {
     const result = await env.IMAGES.input(blob.stream())

@@ -23,9 +23,10 @@ version, including null results.
 
 ## Image thumbnails
 
-In development and production, a verified import checks each linked image with a current,
-georeferenced map. After saving edits to a georeferenced map, the Live API
-asks REST to queue its image. Each thumbnail message contains one canonical image ID.
+Thumbnail generation requires a current georeferenced map and a saved IIIF
+image information document. If an edit arrives first, a later image import can
+queue the thumbnails after saving the document. Both imports and Live edits
+use this eligibility check. Each thumbnail message contains one canonical image ID.
 
 The workflow fetches one IIIF representation, using a bounded tile grid when
 the source only supports tiles. Cloudflare Images encodes three WebPs with

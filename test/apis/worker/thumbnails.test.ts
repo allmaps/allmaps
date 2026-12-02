@@ -1,6 +1,10 @@
 import sharp from 'sharp'
 import { expect, it, vi } from 'vitest'
-import { generateId } from '../../../packages/id/src/index.ts'
+import { eq } from 'drizzle-orm'
+import { schema } from '@allmaps/db'
+import { missingThumbnails } from '@allmaps/api-shared/db'
+import { generateChecksum, generateId } from '../../../packages/id/src/index.ts'
+import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
 import { Image } from '@allmaps/iiif-parser'
 import { createThumbnailPublisher } from '../../../apis/live/src/thumbnail-publisher.ts'
 import AllmapsShareDB from '../../../apis/live/src/sharedb/sharedb.ts'
@@ -9,6 +13,50 @@ import { createTestContext } from '../test/helpers/context.ts'
 import { fixtureMap } from '../test/fixtures/map.ts'
 import { publishThumbnails } from '../../../workers/iiif-processing/src/thumbnails.ts'
 import { thumbnailSource } from '../../../workers/iiif-processing/src/thumbnail-source.ts'
+
+it('skips an image without saved metadata until its IIIF import completes', async ({
+  onTestFinished
+}) => {
+  const { db, close } = await createTestContext({ seed: 'map' })
+  onTestFinished(close)
+  const uri = fixtureMap.resource.id
+  const imageId = await generateId(uri)
+  const source = (await db.query.images.findFirst({ where: { id: imageId } }))!
+    .data
+  // Live can persist the map and its image URI before the IIIF import.
+  await db
+    .update(schema.images)
+    .set({ data: null, embedded: true })
+    .where(eq(schema.images.id, imageId))
+  const fetchSource = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValue(Response.json(source))
+  onTestFinished(() => fetchSource.mockRestore())
+  const input = vi.fn()
+  const put = vi.fn()
+  const bindings = {
+    IMAGES: { input },
+    THUMBNAILS: { put }
+  } as unknown as Parameters<typeof publishThumbnails>[1]
+
+  expect(await missingThumbnails(db, 'image', imageId)).toEqual([])
+  await publishThumbnails(db, bindings, imageId)
+  expect(fetchSource).not.toHaveBeenCalled()
+  expect(input).not.toHaveBeenCalled()
+  expect(put).not.toHaveBeenCalled()
+
+  await importResource(db, {
+    type: 'import',
+    resourceType: 'image',
+    url: uri + '/info.json',
+    expectedId: imageId,
+    checksum: await generateChecksum(source)
+  })
+  expect(fetchSource).toHaveBeenCalledTimes(1)
+  expect(await missingThumbnails(db, 'image', imageId)).toEqual([
+    { id: imageId }
+  ])
+})
 
 it('retries partial R2 writes before marking a georeferenced image ready', async ({
   onTestFinished

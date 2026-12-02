@@ -26,6 +26,7 @@ function thumbnailEligible(db: DbOrTx) {
     )
   return and(
     eq(images.archived, false),
+    isNotNull(images.data),
     isNull(images.thumbnailUpdatedAt),
     exists(georeferencedMaps)
   )
