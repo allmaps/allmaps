@@ -8,7 +8,8 @@ import type {
   TileZoomLevel,
   Ring,
   Gcp,
-  ImageRequest
+  ImageRequest,
+  AffineTransform
 } from '@allmaps/types'
 import type { DistortionMeasure, TransformationType } from '@allmaps/transform'
 import type { Projection } from '@allmaps/project'
@@ -37,6 +38,7 @@ export type SelectionOptions = MaskOptions & {
 
 export type MaskOptions = {
   applyMask: boolean
+  applyAffineTransform: boolean
 }
 
 export type ProjectionOptions = {
@@ -86,8 +88,9 @@ export type WarpedMapOptions = {
   anticipateVisibility: boolean
   overviewTilesSelection: 'highest' | 'lowest'
   overviewTilesMaxResolution: number | undefined
-  applyMask: boolean
   distortionMeasure: DistortionMeasure | undefined
+  applyMask: boolean
+  projectedGeoAffineTransform: AffineTransform
 }
 export type WarpedMapWithoutGeoreferencedMapOptions = Omit<
   WarpedMapOptions,
@@ -169,6 +172,14 @@ export type GetWarpedMapOptions<W extends WarpedMap> = W extends WebGL2WarpedMap
     : W extends WarpedMap
       ? WarpedMapOptions
       : never
+export type GetWarpedMapOptionKeys<W extends WarpedMap> =
+  W extends WebGL2WarpedMap
+    ? Array<keyof WebGL2WarpedMapOptions>
+    : W extends TriangulatedWarpedMap
+      ? Array<keyof TriangulatedWarpedMapOptions>
+      : W extends WarpedMap
+        ? Array<keyof WarpedMapOptions>
+        : never
 
 export type SpecificWarpedMapListOptions<W extends WarpedMap> = {
   createRTree: boolean

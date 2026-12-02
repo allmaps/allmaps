@@ -22,8 +22,7 @@
       // Example: 'https://annotations.allmaps.org/maps/37af8588be44c256'
 
       const annotation = await fetch(
-          'https://annotations.allmaps.org/images/9f888622a47479cc', // Forum Romanum
-          // "https://annotations.allmaps.org/images/f6033bee94f7763e" // Europe
+          "https://annotations.allmaps.org/images/f6033bee94f7763e"
         ).then((response) => response.json())
 
       let projectedGeoPerViewportScale
@@ -61,7 +60,7 @@
             rotation,
             devicePixelRatio: ratio,
             zoom,
-            projection,
+            projection
           }
         )
 

@@ -4,7 +4,10 @@ import {
   doBboxesIntersect,
   pixelToIntArrayIndex,
   pointToPixel,
-  closeRing
+  closeRing,
+  affineTransformPoint,
+  invertAffineTransform,
+  computeBbox
 } from '@allmaps/stdlib'
 
 import { GetImageDataValue, GetImageDataSize } from './types.js'
@@ -13,10 +16,6 @@ import {
   tileToTileOriginPoint,
   clipTilePointToTile
 } from './tiles.js'
-import {
-  applyHomogeneousTransform,
-  invertHomogeneousTransform
-} from './homogeneous-transform.js'
 
 import type { Point } from '@allmaps/types'
 
@@ -40,26 +39,28 @@ const CHANNELS = 4
  * @returns
  */
 export async function renderToIntArray<W extends WarpedMap, D>(
+  intArray: Uint8ClampedArray,
   warpedMapList: WarpedMapList<W>,
   tileCache: TileCache<D>,
   viewport: Viewport,
   getImageDataValue: GetImageDataValue<D>,
-  getImageDataSize: GetImageDataSize<D>,
-  intArray: Uint8ClampedArray
+  getImageDataSize: GetImageDataSize<D>
 ): Promise<void> {
   for (const warpedMap of warpedMapList.getWarpedMaps()) {
     if (
       !doBboxesIntersect(
         viewport.projectedGeoRectangleBbox,
-        warpedMap.projectedGeoMaskBbox
+        computeBbox(
+          warpedMap.getProjectedGeoMask({ applyAffineTransform: true })
+        )
       )
     ) {
       continue
     }
 
     const cachedTiles = tileCache.getMapCachedTiles(warpedMap.mapId)
-    const canvasToProjectedGeoHomogeneousTransform = invertHomogeneousTransform(
-      viewport.projectedGeoToCanvasHomogeneousTransform
+    const canvasToProjectedGeoAffineTransform = invertAffineTransform(
+      viewport.projectedGeoToCanvasAffineTransform
     )
 
     // Step through all viewport pixels and set their color
@@ -77,16 +78,22 @@ export async function renderToIntArray<W extends WarpedMap, D>(
         const canvasPixel = [canvasPixelX, canvasPixelY] as Point
 
         // Get resourcePoint corresponding to this canvasPixel
-        const projectedGeoPoint = applyHomogeneousTransform(
-          canvasToProjectedGeoHomogeneousTransform,
+        const projectedGeoPoint = affineTransformPoint(
+          canvasToProjectedGeoAffineTransform,
           canvasPixel
         )
         const resourcePoint =
-          warpedMap.projectedTransformer.transformToResource(projectedGeoPoint)
+          warpedMap.projectedTransformer.transformToResource(
+            affineTransformPoint(
+              invertAffineTransform(warpedMap.projectedGeoAffineTransform),
+              projectedGeoPoint
+            )
+          )
 
         // Apply mask: Check if resourcePoint is inside resource mask
         if (
-          inside(resourcePoint, [closeRing(warpedMap.resourceMask)]) === false
+          inside(resourcePoint, [closeRing(warpedMap.getResourceMask())]) ===
+          false
         ) {
           continue
         }
