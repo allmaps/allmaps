@@ -54,7 +54,7 @@ export async function fetchManifestRecord(
   apiBaseUrl: string,
   manifest: Manifest,
   sourceUrl = manifest.uri
-) {
+): Promise<ManifestRecord> {
   const apiUrl = `${apiBaseUrl}/manifests/${await generateId(manifest.uri)}`
   const multiServiceCanvases = manifest.canvases.filter(
     (canvas) => canvas.image.serviceUris.length > 1

@@ -2,7 +2,11 @@ import { t } from 'elysia'
 import { findFreshSource } from '@allmaps/api-shared/db'
 import type { Db } from '@allmaps/db'
 import { ResponseError } from '@allmaps/api-shared'
-import { sendTasks, type ImportQueue } from '@allmaps/api-shared/processing'
+import {
+  batchImportTasks,
+  type ImportQueue,
+  type ImportTask
+} from '@allmaps/api-shared/processing'
 
 import { checksumSchema } from './openapi.js'
 
@@ -13,6 +17,18 @@ export const verifiedImportBody = t.Object({
 export type { ImportQueue } from '@allmaps/api-shared/processing'
 
 type ImportItem = { url: string; checksum?: string }
+
+function parseHttpUrl(url: string) {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    throw new ResponseError('Expected an HTTP URL', 400)
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
+    throw new ResponseError('Expected an HTTP URL', 400)
+  return parsed
+}
 
 export async function submit(
   db: Db,
@@ -25,13 +41,23 @@ export async function submit(
   } = {}
 ) {
   const items = Array.isArray(body) ? body : [body]
-  for (const { url } of items) {
-    const parsed = new URL(url)
-    if (!['https:', 'http:'].includes(parsed.protocol))
-      throw new ResponseError('Expected an HTTP URL', 400)
+  const tasks = items.map(({ url, checksum }): ImportTask => {
+    const parsed = parseHttpUrl(url)
     if (options.domains && !options.domains.includes(parsed.hostname))
       throw new ResponseError(`Domain not allowed: ${parsed.hostname}`, 403)
-  }
+
+    // Editor submits the exact document it checksummed. Image POSTs also accept
+    // service base URLs, which need not redirect to their information document.
+    if (
+      resourceType === 'image' &&
+      !options.expectedId &&
+      !parsed.pathname.endsWith('/info.json')
+    ) {
+      parsed.pathname = parsed.pathname.replace(/\/$/, '') + '/info.json'
+      url = parsed.href
+    }
+    return { type: 'import', resourceType, url, checksum, ...options }
+  })
   if (
     options.expectedId &&
     items[0].checksum &&
@@ -43,16 +69,10 @@ export async function submit(
     ))
   )
     return new Response(null, { status: 204 })
+  const batches = batchImportTasks(tasks)
   if (!queue) throw new ResponseError('IIIF queue is unavailable', 503)
-  const tasks = items.map(({ url, checksum }) => ({
-    type: 'import' as const,
-    resourceType,
-    url,
-    checksum,
-    ...options
-  }))
   try {
-    await sendTasks(queue, tasks)
+    for (const batch of batches) await queue.sendBatch(batch)
   } catch (error) {
     console.error('IIIF queue submission failed', error)
     throw new ResponseError('IIIF queue is unavailable', 503)

@@ -27,6 +27,10 @@ export const authenticatedDetail = {
 
 export const importResponses = {
   202: { description: 'Accepted for background import.' },
+  400: { description: 'Invalid HTTP URL.' },
+  413: {
+    description: 'An individual import exceeds the queue message size limit.'
+  },
   503: { description: 'The import queue is unavailable.' }
 }
 

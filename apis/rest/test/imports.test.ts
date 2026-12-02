@@ -6,6 +6,7 @@ import {
   queryOrganizationById
 } from '@allmaps/api-shared/db'
 
+import { handleApiError } from '../src/elysia.js'
 import { createImagesRoutes } from '../src/routes/images.js'
 import { createManifestsRoutes } from '../src/routes/manifests.js'
 import { createOrganizationsRoutes } from '../src/routes/organizations.js'
@@ -18,6 +19,7 @@ import {
 } from './helpers.js'
 
 vi.mock('@allmaps/api-shared/db', () => ({
+  findFreshSource: vi.fn(),
   createImage: vi.fn(),
   createManifest: vi.fn(),
   queryImage: vi.fn(),
@@ -62,6 +64,7 @@ function setup(
     currentRole === null ? null : sessionForRole(currentRole)
   )
   const app = new Elysia()
+    .onError(handleApiError)
     .decorate('db', db)
     .decorate('env', env)
     .use(createImagesRoutes(env, betterAuth, { sendBatch }))
@@ -74,6 +77,34 @@ describe.each([
   ['images', 'image'],
   ['manifests', 'manifest']
 ] as const)('%s import endpoint', (resource, resourceType) => {
+  function expectedMessage(url: string, domains?: string[]) {
+    return {
+      contentType: 'json',
+      body: {
+        type: 'import',
+        resourceType,
+        url: resourceType === 'image' ? url + '/info.json' : url,
+        domains
+      }
+    }
+  }
+
+  test('rejects a malformed source URL before queueing', async () => {
+    const { app } = setup(null)
+    const response = await app.handle(
+      request(
+        `/${resource}/0000000000000000`,
+        {
+          url: 'http://',
+          checksum: '1234567890abcdef'
+        },
+        'PUT'
+      )
+    )
+    expect(response.status).toBe(400)
+    expect(sendBatch).not.toHaveBeenCalled()
+  })
+
   test.each(['collaborator', 'admin'])(
     '%s can import one resource or a batch from any institution',
     async (role) => {
@@ -82,19 +113,16 @@ describe.each([
       const single = await app.handle(request(`/${resource}`, { url }))
       expect(single.status).toBe(202)
       expect(single.headers.get('Cache-Control')).toBe('private, no-store')
-      expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
-        { body: { type: 'import', resourceType, url } }
-      ])
+      expect(sendBatch).toHaveBeenCalledExactlyOnceWith([expectedMessage(url)])
       const batch = await app.handle(
         request(`/${resource}`, [{ url }, { url: `${url}/second` }])
       )
       expect(batch.status).toBe(202)
       expect(await batch.text()).toBe('')
-      expect(sendBatch).toHaveBeenLastCalledWith(
-        [url, url + '/second'].map((url) => ({
-          body: { type: 'import', resourceType, url }
-        }))
-      )
+      expect(sendBatch).toHaveBeenLastCalledWith([
+        expectedMessage(url),
+        expectedMessage(url + '/second')
+      ])
     }
   )
 
@@ -118,7 +146,7 @@ describe.each([
     )
     expect(response.status).toBe(202)
     expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
-      { body: { type: 'import', resourceType, url, domains: ['iiif.example'] } }
+      expectedMessage(url, ['iiif.example'])
     ])
     expect(getSession).toHaveBeenCalledWith(
       expect.objectContaining({ query: { disableCookieCache: true } })
@@ -137,9 +165,7 @@ describe.each([
           )
         ).status
       ).toBe(202)
-      expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
-        { body: { type: 'import', resourceType, url, domains: undefined } }
-      ])
+      expect(sendBatch).toHaveBeenCalledExactlyOnceWith([expectedMessage(url)])
     }
   )
 
@@ -216,3 +242,51 @@ test.each([
     )
   }
 )
+
+test('image service and info.json URLs queue the same document', async () => {
+  const { app } = setup('admin')
+  const base = 'https://iiif.example/a%2Fb'
+  const query = '?collection=a%2Fb'
+  const checksum = '1234567890abcdef'
+  const infoUrl = base + '/info.json' + query
+  const response = await app.handle(
+    request(
+      '/images',
+      [base + '/' + query, infoUrl].map((url) => ({ url, checksum }))
+    )
+  )
+  expect(response.status).toBe(202)
+  const message = {
+    contentType: 'json',
+    body: { type: 'import', resourceType: 'image', url: infoUrl, checksum }
+  }
+  expect(sendBatch).toHaveBeenCalledExactlyOnceWith([message, message])
+})
+
+test('Editor image imports keep the URL of the checksummed document', async () => {
+  const { app } = setup(null)
+  const url = 'https://iiif.example/document?id=image'
+  const expectedId = '0000000000000000'
+  const checksum = '1234567890abcdef'
+  const response = await app.handle(
+    request('/images/' + expectedId, { url, checksum }, 'PUT')
+  )
+  expect(response.status).toBe(202)
+  expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
+    {
+      contentType: 'json',
+      body: { type: 'import', resourceType: 'image', expectedId, url, checksum }
+    }
+  ])
+})
+
+test('one oversized task rejects the entire submission', async () => {
+  const { app } = setup('admin')
+  const url = 'https://iiif.example/'
+  const small = Array.from({ length: 101 }, () => ({ url }))
+  const response = await app.handle(
+    request('/manifests', [...small, { url: url + 'a'.repeat(128_000) }])
+  )
+  expect(response.status).toBe(413)
+  expect(sendBatch).not.toHaveBeenCalled()
+})
