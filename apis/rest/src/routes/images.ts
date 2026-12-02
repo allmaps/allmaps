@@ -281,7 +281,7 @@ export function createImagesRoutes(
         detail: {
           summary: 'Get all versions for a single IIIF Image',
           description:
-            'List versioned Annotations API URLs for georeferencing on this image, newest update first. If the image moved, the list includes history under its old IDs.',
+            'List versioned Annotations API URLs for georeferencing on this image, newest update first. An existing image with no versions returns an empty list. An unknown image ID returns 404. If the image moved, the list includes history under its old IDs.',
           tags: ['Images']
         }
       }
