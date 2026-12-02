@@ -42,14 +42,18 @@ it('derives and refreshes manifest and canvas years from the verified source', a
   const { id } = await importResource(db, task)
   const table = schema.derivedMetadata
   const rows = () => db.select().from(table).where(eq(table.manifestId, id))
-  const firstPage = await deriveMetadata(db, 'manifest', id, null, 1)
+  const firstPage = await deriveMetadata(db, 'manifest', id, null, { limit: 1 })
   expect(firstPage?.offset).toBe(1)
   const partial = await rows()
   expect(partial).toHaveLength(1)
   expect(partial[0]).toMatchObject({ canvasId: datedId, value: 1860 })
-  expect(await deriveMetadata(db, 'manifest', id, null, 1)).toEqual(firstPage)
+  expect(await deriveMetadata(db, 'manifest', id, null, { limit: 1 })).toEqual(
+    firstPage
+  )
   expect(await rows()).toEqual(partial)
-  expect(await deriveMetadata(db, 'manifest', id, firstPage, 1)).toBeNull()
+  expect(
+    await deriveMetadata(db, 'manifest', id, firstPage, { limit: 1 })
+  ).toBeNull()
   const records = await rows()
   expect(records).toHaveLength(2)
   expect(records).toEqual(
@@ -68,7 +72,9 @@ it('derives and refreshes manifest and canvas years from the verified source', a
   )
 
   // A complete manifest skips even the first page of an unchanged atlas.
-  expect(await deriveMetadata(db, 'manifest', id, null, 1)).toBeNull()
+  expect(
+    await deriveMetadata(db, 'manifest', id, null, { limit: 1 })
+  ).toBeNull()
   expect(await rows()).toEqual(expect.arrayContaining(records))
 
   // Pre-migration manifest rows can belong to a partially processed atlas.
@@ -76,8 +82,10 @@ it('derives and refreshes manifest and canvas years from the verified source', a
     .update(table)
     .set({ canvasProcessorVersion: null })
     .where(and(eq(table.manifestId, id), isNull(table.canvasId)))
-  expect(await deriveMetadata(db, 'manifest', id, null, 1)).toEqual(firstPage)
-  await deriveMetadata(db, 'manifest', id, firstPage, 1)
+  expect(await deriveMetadata(db, 'manifest', id, null, { limit: 1 })).toEqual(
+    firstPage
+  )
+  await deriveMetadata(db, 'manifest', id, firstPage, { limit: 1 })
   expect(await rows()).toContainEqual(
     expect.objectContaining({
       canvasId: null,
@@ -129,7 +137,9 @@ it('derives and refreshes manifest and canvas years from the verified source', a
       canvasProcessorVersion: 2
     })
   )
-  expect(await deriveMetadata(db, 'manifest', id, null, 1)).toBeNull()
+  expect(
+    await deriveMetadata(db, 'manifest', id, null, { limit: 1 })
+  ).toBeNull()
   expect(
     await db.select().from(table).where(eq(table.manifestId, other.id))
   ).toContainEqual(expect.objectContaining({ canvasId: datedId, value: 1790 }))

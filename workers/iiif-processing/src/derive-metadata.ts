@@ -16,7 +16,7 @@ export async function deriveMetadata(
   resourceType: 'manifest' | 'image',
   resourceId: string,
   page: MetadataPage | null,
-  limit = 128
+  { kind, limit = 128 }: { kind?: string; limit?: number } = {}
 ) {
   const isManifest = resourceType === 'manifest'
   const source = isManifest ? manifests : images
@@ -41,7 +41,7 @@ export async function deriveMetadata(
       .select()
       .from(derivedMetadata)
       .where(owner)
-    const pending = pendingProcessors(rootRows, checksum, resourceType)
+    const pending = pendingProcessors(rootRows, checksum, resourceType, kind)
     if (!pending.size) return null
 
     const [document] = await transaction
@@ -130,7 +130,8 @@ type PendingProcessors = {
 function pendingProcessors(
   rows: StoredMetadata[],
   checksum: string,
-  resourceType: 'manifest' | 'image'
+  resourceType: 'manifest' | 'image',
+  kind?: string
 ) {
   const rootProcessors = getMetadataProcessors(resourceType)
   const canvasProcessors =
@@ -141,6 +142,7 @@ function pendingProcessors(
     ['canvas', canvasProcessors]
   ] as const) {
     for (const processor of processors) {
+      if (kind && processor.kind !== kind) continue
       const stored = rows.find((row) => row.kind === processor.kind)
       const version =
         level === 'root'

@@ -88,6 +88,29 @@ it('preserves order when batching by message count or UTF-8 bytes', () => {
   }
 })
 
+it('processes every saved metadata page without running import or thumbnail steps', async () => {
+  const step = {
+    do: vi
+      .fn()
+      .mockResolvedValueOnce({ checksum: 'saved', offset: 128 })
+      .mockResolvedValueOnce(null)
+  }
+  const task = {
+    type: 'metadata',
+    kind: 'year',
+    manifestId: '0123456789abcdef'
+  } as const
+  const workflow = new LocalIiifProcessing({} as ExecutionContext, {} as Env)
+  await workflow.run(
+    { payload: task } as Parameters<typeof workflow.run>[0],
+    step as unknown as Parameters<typeof workflow.run>[1]
+  )
+  expect(step.do.mock.calls.map(([name]) => name)).toEqual([
+    'Inspect metadata, canvas offset 0',
+    'Inspect metadata, canvas offset 128'
+  ])
+})
+
 it('skips thumbnail workflow steps when disabled locally', async () => {
   const step = { do: vi.fn() }
   const task = { type: 'thumbnail', imageId: '0123456789abcdef' } as const

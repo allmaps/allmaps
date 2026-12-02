@@ -1,0 +1,120 @@
+import { and, eq, isNull } from 'drizzle-orm'
+import { expect, it, vi } from 'vitest'
+
+import { schema } from '@allmaps/db'
+import { backfillCommand } from '../../../tools/apis/src/backfill-cli.ts'
+import {
+  countCandidates,
+  enqueueBackfill
+} from '../../../tools/apis/src/backfill.ts'
+import { createTestContext } from './helpers/context.ts'
+
+it('queues each eligible manifest once across pages and respects the limit', async ({
+  onTestFinished
+}) => {
+  const { db, close } = await createTestContext()
+  onTestFinished(close)
+  const ids = Array.from({ length: 103 }, (_, index) =>
+    index.toString(16).padStart(16, '0')
+  )
+  await db.insert(schema.manifests).values(
+    ids.map((id) => ({
+      id,
+      uri: 'https://maps.example/' + id,
+      data: {},
+      checksum: 'current'
+    }))
+  )
+  const [missingSource, current, stale, partial] = ids
+  await db
+    .update(schema.manifests)
+    .set({ data: null })
+    .where(eq(schema.manifests.id, missingSource))
+  const result = {
+    kind: 'year',
+    value: null,
+    processorVersion: 2,
+    canvasProcessorVersion: 2,
+    sourceChecksum: 'current'
+  }
+  const canvasId = 'shared-canvas'
+  await db.insert(schema.canvases).values({
+    id: canvasId,
+    uri: 'https://maps.example/canvas',
+    width: 10,
+    height: 10
+  })
+  await db
+    .insert(schema.manifestsToCanvases)
+    .values([current, partial].map((manifestId) => ({ manifestId, canvasId })))
+  await db.insert(schema.derivedMetadata).values([
+    { ...result, manifestId: current },
+    { ...result, manifestId: stale, sourceChecksum: 'old' },
+    { ...result, manifestId: partial, canvasProcessorVersion: null },
+    { ...result, manifestId: partial, canvasId, value: 1745 }
+  ])
+
+  const eligible = ids.slice(2)
+  expect(await countCandidates(db, 'years')).toBe(eligible.length)
+  const sendBatch = vi.fn().mockResolvedValue(undefined)
+  expect(await enqueueBackfill(db, 'years', { sendBatch }, 1)).toBe(1)
+  expect(sendBatch.mock.calls[0][0]).toHaveLength(1)
+  sendBatch.mockClear()
+  expect(await enqueueBackfill(db, 'years', { sendBatch })).toBe(101)
+  expect(sendBatch.mock.calls.map(([batch]) => batch.length)).toEqual([100, 1])
+  expect(sendBatch.mock.calls.flatMap(([batch]) => batch)).toEqual(
+    eligible.map((manifestId) => ({
+      body: { type: 'metadata', kind: 'year', manifestId },
+      contentType: 'json'
+    }))
+  )
+  const partialRoot = and(
+    eq(schema.derivedMetadata.manifestId, partial),
+    isNull(schema.derivedMetadata.canvasId)
+  )
+  for (const versions of [
+    { processorVersion: 2, canvasProcessorVersion: 1 },
+    { processorVersion: 1, canvasProcessorVersion: 2 }
+  ]) {
+    await db.update(schema.derivedMetadata).set(versions).where(partialRoot)
+    expect(await countCandidates(db, 'years')).toBe(101)
+  }
+  await db
+    .update(schema.derivedMetadata)
+    .set({ processorVersion: 3, canvasProcessorVersion: 3 })
+    .where(partialRoot)
+  expect(await countCandidates(db, 'years')).toBe(100)
+})
+
+it('queues a thumbnail only while the georeferenced image needs one', async ({
+  onTestFinished
+}) => {
+  const { db, close } = await createTestContext({ seed: 'map' })
+  onTestFinished(close)
+  const [image] = await db.select({ id: schema.images.id }).from(schema.images)
+  await db.insert(schema.images).values({
+    id: '0000000000000001',
+    uri: 'https://maps.example/unused',
+    data: {}
+  })
+  const sendBatch = vi.fn()
+  expect(await countCandidates(db, 'thumbnails')).toBe(1)
+  expect(await enqueueBackfill(db, 'thumbnails', { sendBatch })).toBe(1)
+  expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
+    { body: { type: 'thumbnail', imageId: image.id }, contentType: 'json' }
+  ])
+  await db
+    .update(schema.images)
+    .set({ thumbnailUpdatedAt: new Date() })
+    .where(eq(schema.images.id, image.id))
+  expect(await enqueueBackfill(db, 'thumbnails', { sendBatch })).toBe(0)
+  expect(sendBatch).toHaveBeenCalledTimes(1)
+})
+
+it('rejects thumbnail backfills on dev before connecting to the database or queue', async () => {
+  await expect(
+    backfillCommand().parseAsync(['thumbnails', '--env', 'dev'], {
+      from: 'user'
+    })
+  ).rejects.toThrow('require --env production')
+})

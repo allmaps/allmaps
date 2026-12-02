@@ -56,6 +56,33 @@ To test on development, import or edit a single georeferenced image. Only
 images linked to that event become eligible for processing. The local
 Wrangler dev command disables thumbnails.
 
+## Backfill existing resources
+
+Deploy the updated processing worker before submitting year jobs. From the
+repository root, run `pnpm build:apis` once. Set `DATABASE_URL`
+for the target database. To submit jobs, also set `CLOUDFLARE_ACCOUNT_ID`,
+`IIIF_QUEUE_ID` and `IIIF_QUEUE_TOKEN` for that environment’s processing
+queue. The command reads `.env.<environment>`, then `.env.<environment>.local`;
+exported shell variables take precedence.
+
+```sh
+pnpm iiif:backfill years --env dev --dry-run
+pnpm iiif:backfill years --env dev --limit 10
+pnpm iiif:backfill thumbnails --env production --dry-run
+pnpm iiif:backfill thumbnails --env production --limit 10
+```
+
+A dry run counts eligible manifests or images and shows how many the limit
+would select. Each year message covers one saved manifest and its canvases.
+The backfill skips a manifest when its year row matches the saved source
+checksum and both the manifest and canvas processor versions are current.
+This includes completed scans that found no years. A thumbnail message covers all three sizes
+for one eligible image. Bulk thumbnail submission is production-only.
+
+Omit `--limit` to queue all eligible resources. The command returns after the
+queue accepts the batches. Let the workflows finish before rerunning a
+limited backfill, since in-flight resources can still appear in the selection.
+
 ## Local development
 
 From the repository root, start the API runner with a shared PGlite database:

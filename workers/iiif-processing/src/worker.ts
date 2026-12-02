@@ -48,6 +48,22 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
     )
   }
 
+  private async processMetadata(
+    step: WorkflowStep,
+    resourceType: 'manifest' | 'image',
+    id: string,
+    kind?: 'year'
+  ) {
+    const processPage = (page: MetadataPage | null) =>
+      this.databaseStep(
+        step,
+        `Inspect metadata, canvas offset ${page?.offset ?? 0}`,
+        (db) => deriveMetadata(db, resourceType, id, page, { kind })
+      )
+    let nextPage = await processPage(null)
+    while (nextPage) nextPage = await processPage(nextPage)
+  }
+
   async run(event: WorkflowEvent<ProcessingTask>, step: WorkflowStep) {
     const parsed = processingTaskSchema.safeParse(event.payload)
     if (!parsed.success)
@@ -61,6 +77,11 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
       return
     }
 
+    if (task.type === 'metadata') {
+      await this.processMetadata(step, 'manifest', task.manifestId, task.kind)
+      return
+    }
+
     const source = await this.databaseStep(
       step,
       'Verify and save source',
@@ -68,14 +89,7 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
     )
     const { resourceType } = task
     if (resourceType === 'manifest' || getMetadataProcessors('image').length) {
-      const processPage = (page: MetadataPage | null) =>
-        this.databaseStep(
-          step,
-          `Inspect metadata, canvas offset ${page?.offset ?? 0}`,
-          (db) => deriveMetadata(db, resourceType, source.id, page)
-        )
-      let nextPage = await processPage(null)
-      while (nextPage) nextPage = await processPage(nextPage)
+      await this.processMetadata(step, resourceType, source.id)
     }
     if (this.thumbnailsEnabled) {
       const enqueuePage = (after: string) =>

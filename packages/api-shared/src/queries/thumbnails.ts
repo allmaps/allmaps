@@ -12,7 +12,7 @@ import { schema, type DbOrTx } from '@allmaps/db'
 
 const { images, maps, canvasesToImages, manifestsToCanvases } = schema
 
-function thumbnailEligible(db: DbOrTx) {
+export function thumbnailEligible(db: DbOrTx) {
   const georeferencedMaps = db
     .select({ id: maps.id })
     .from(maps)
