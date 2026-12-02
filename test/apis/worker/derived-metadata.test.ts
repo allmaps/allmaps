@@ -1,0 +1,114 @@
+import { readFile } from 'node:fs/promises'
+import { eq } from 'drizzle-orm'
+import { expect, it, vi } from 'vitest'
+
+import { schema } from '@allmaps/db'
+import { generateId } from '../../../packages/id/src/index.ts'
+import { deriveMetadata } from '../../../workers/iiif-processing/src/derive-metadata.ts'
+import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
+import { createTestContext } from '../test/helpers/context.ts'
+
+it('derives and refreshes manifest and canvas years from the verified source', async ({
+  onTestFinished
+}) => {
+  const { db, close } = await createTestContext()
+  onTestFinished(close)
+  const manifest = JSON.parse(
+    await readFile(
+      new URL(
+        '../../../packages/iiif-parser/test/input/manifest.3.sfo-1762679999.json',
+        import.meta.url
+      ),
+      'utf8'
+    )
+  )
+  manifest.id = 'https://maps.example/atlas'
+  manifest.label = { en: ['Atlas of 1875'] }
+  manifest.navDate = false
+  delete manifest.summary
+  const [dated, undated] = manifest.items
+  dated.label = { en: ['Map of 1860'] }
+  undated.label = { en: ['Index'] }
+  const datedId = await generateId(dated.id)
+  const undatedId = await generateId(undated.id)
+  const fetchSource = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => Response.json(manifest))
+  onTestFinished(() => fetchSource.mockRestore())
+  const task = {
+    type: 'import',
+    resourceType: 'manifest',
+    url: manifest.id
+  } as const
+  const { id } = await importResource(db, task)
+  const table = schema.derivedMetadata
+  const rows = () => db.select().from(table).where(eq(table.manifestId, id))
+  const firstPage = await deriveMetadata(db, 'manifest', id, null, 2)
+  expect(firstPage?.offset).toBe(2)
+  expect(await deriveMetadata(db, 'manifest', id, firstPage, 2)).toBeNull()
+  const records = await rows()
+  expect(records).toHaveLength(3)
+  expect(records).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        canvasId: null,
+        value: 1875,
+        kind: 'year',
+        sourceChecksum: firstPage?.checksum,
+        processorVersion: 2,
+        details: expect.objectContaining({ source: 'label', year: 1875 })
+      }),
+      expect.objectContaining({ canvasId: datedId, value: 1860 }),
+      expect.objectContaining({
+        canvasId: undatedId,
+        value: null,
+        details: null
+      })
+    ])
+  )
+
+  // Replaying the same import also skips the stored "no year" result.
+  await deriveMetadata(db, 'manifest', id, null)
+  expect(await rows()).toEqual(expect.arrayContaining(records))
+  await db
+    .update(table)
+    .set({ processorVersion: 1, value: 1700 })
+    .where(eq(table.canvasId, undatedId))
+  await deriveMetadata(db, 'manifest', id, null)
+  expect(await rows()).toContainEqual(
+    expect.objectContaining({
+      canvasId: undatedId,
+      value: null,
+      processorVersion: 2
+    })
+  )
+
+  // A second manifest can describe the same canvas differently.
+  manifest.id = task.url + '/other'
+  dated.label = { en: ['Map of 1790'] }
+  const other = await importResource(db, { ...task, url: manifest.id })
+  await deriveMetadata(db, 'manifest', other.id, null)
+  expect(
+    await db.select().from(table).where(eq(table.canvasId, datedId))
+  ).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ manifestId: id, value: 1860 }),
+      expect.objectContaining({ manifestId: other.id, value: 1790 })
+    ])
+  )
+
+  manifest.id = task.url
+  manifest.label = { en: ['Revised atlas of 1885'] }
+  manifest.items = [undated]
+  await importResource(db, task)
+  expect(await deriveMetadata(db, 'manifest', id, firstPage)).toBeNull()
+  expect(await rows()).toHaveLength(2)
+  expect(await rows()).toContainEqual(
+    expect.objectContaining({ canvasId: null, value: 1875 })
+  )
+  await deriveMetadata(db, 'manifest', id, null)
+  expect(await rows()).toContainEqual(
+    expect.objectContaining({ canvasId: null, value: 1885 })
+  )
+  expect(fetchSource).toHaveBeenCalledTimes(3)
+})

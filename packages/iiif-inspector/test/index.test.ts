@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
 import {
   findBestYearInIIIFResource,
@@ -123,6 +123,19 @@ describe('find year from IIIF resources', () => {
 
     expect(findYearInManifest(manifest)).to.equal(1870)
     expect(findYearInCanvas(canvas)).to.equal(1880)
+  })
+
+  test('uses the year of the UTC evidence at a local year boundary', ({
+    onTestFinished
+  }) => {
+    vi.stubEnv('TZ', 'America/Los_Angeles')
+    onTestFinished(() => vi.unstubAllEnvs())
+    const navDate = new Date('1900-01-01T01:30:00+01:00')
+    expect(findBestYearInIIIFResource({ navDate })).toMatchObject({
+      source: 'navDate',
+      value: '1900-01-01T00:30:00.000Z',
+      year: 1900
+    })
   })
 
   test('keeps navDate as the highest-confidence candidate', () => {

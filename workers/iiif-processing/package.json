@@ -17,6 +17,7 @@
     "@allmaps/api-shared": "workspace:^",
     "@allmaps/db": "workspace:^",
     "@allmaps/id": "workspace:^",
+    "@allmaps/iiif-inspector": "workspace:^",
     "@allmaps/iiif-parser": "workspace:^",
     "@allmaps/stdlib": "workspace:^",
     "wrangler": "catalog:",

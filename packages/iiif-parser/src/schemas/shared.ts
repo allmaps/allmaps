@@ -54,7 +54,7 @@ export function filterValidItems<T extends z.ZodTypeAny>(schema: T) {
 }
 
 // https://iiif.io/api/presentation/3.0/#navdate
-const ValidNavDateSchema = z.coerce.date()
+const ValidNavDateSchema = z.string().pipe(z.coerce.date())
 
 // Invalid navDate values are intentionally treated as absent.
 export const NavDateSchema = optionalValue(parseIfValid(ValidNavDateSchema))

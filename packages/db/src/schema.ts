@@ -1,3 +1,4 @@
+import { derivedMetadata } from './schema/derived-metadata.js'
 import { ops, snapshots } from './schema/sharedb.js'
 import {
   users,
@@ -27,6 +28,7 @@ import {
 } from './schema/iiif.js'
 
 export const schema = {
+  derivedMetadata,
   ops,
   snapshots,
   users,
