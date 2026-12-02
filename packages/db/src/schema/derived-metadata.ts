@@ -15,6 +15,7 @@ import { iiifSchema, images, manifests, manifestsToCanvases } from './iiif.js'
 export const derivedMetadata = iiifSchema.table(
   'derived_metadata',
   {
+    canvasProcessorVersion: integer('canvas_processor_version'),
     manifestId: text('manifest_id').references(() => manifests.id, {
       onDelete: 'cascade'
     }),

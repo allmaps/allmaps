@@ -106,8 +106,8 @@ it('processes every saved metadata page without running import or thumbnail step
     step as unknown as Parameters<typeof workflow.run>[1]
   )
   expect(step.do.mock.calls.map(([name]) => name)).toEqual([
-    'Derive metadata from 0',
-    'Derive metadata from 128'
+    'Inspect metadata, canvas offset 0',
+    'Inspect metadata, canvas offset 128'
   ])
 })
 

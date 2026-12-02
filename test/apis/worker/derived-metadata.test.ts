@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { expect, it, vi } from 'vitest'
 
 import { schema } from '@allmaps/db'
@@ -30,7 +30,6 @@ it('derives and refreshes manifest and canvas years from the verified source', a
   dated.label = { en: ['Map of 1860'] }
   undated.label = { en: ['Index'] }
   const datedId = await generateId(dated.id)
-  const undatedId = await generateId(undated.id)
   const fetchSource = vi
     .spyOn(globalThis, 'fetch')
     .mockImplementation(async () => Response.json(manifest))
@@ -43,13 +42,20 @@ it('derives and refreshes manifest and canvas years from the verified source', a
   const { id } = await importResource(db, task)
   const table = schema.derivedMetadata
   const rows = () => db.select().from(table).where(eq(table.manifestId, id))
-  const firstPage = await deriveMetadata(db, 'manifest', id, null, { limit: 2 })
-  expect(firstPage?.offset).toBe(2)
+  const firstPage = await deriveMetadata(db, 'manifest', id, null, { limit: 1 })
+  expect(firstPage?.offset).toBe(1)
+  const partial = await rows()
+  expect(partial).toHaveLength(1)
+  expect(partial[0]).toMatchObject({ canvasId: datedId, value: 1860 })
+  expect(await deriveMetadata(db, 'manifest', id, null, { limit: 1 })).toEqual(
+    firstPage
+  )
+  expect(await rows()).toEqual(partial)
   expect(
-    await deriveMetadata(db, 'manifest', id, firstPage, { limit: 2 })
+    await deriveMetadata(db, 'manifest', id, firstPage, { limit: 1 })
   ).toBeNull()
   const records = await rows()
-  expect(records).toHaveLength(3)
+  expect(records).toHaveLength(2)
   expect(records).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
@@ -58,32 +64,45 @@ it('derives and refreshes manifest and canvas years from the verified source', a
         kind: 'year',
         sourceChecksum: firstPage?.checksum,
         processorVersion: 2,
+        canvasProcessorVersion: 2,
         details: expect.objectContaining({ source: 'label', year: 1875 })
       }),
-      expect.objectContaining({ canvasId: datedId, value: 1860 }),
-      expect.objectContaining({
-        canvasId: undatedId,
-        value: null,
-        details: null
-      })
+      expect.objectContaining({ canvasId: datedId, value: 1860 })
     ])
   )
 
-  // Replaying the same import also skips the stored "no year" result.
-  await deriveMetadata(db, 'manifest', id, null)
+  // A complete manifest skips even the first page of an unchanged atlas.
+  expect(
+    await deriveMetadata(db, 'manifest', id, null, { limit: 1 })
+  ).toBeNull()
   expect(await rows()).toEqual(expect.arrayContaining(records))
+
+  // Pre-migration manifest rows can belong to a partially processed atlas.
   await db
     .update(table)
-    .set({ processorVersion: 1, value: 1700 })
-    .where(eq(table.canvasId, undatedId))
-  await deriveMetadata(db, 'manifest', id, null)
+    .set({ canvasProcessorVersion: null })
+    .where(and(eq(table.manifestId, id), isNull(table.canvasId)))
+  expect(await deriveMetadata(db, 'manifest', id, null, { limit: 1 })).toEqual(
+    firstPage
+  )
+  await deriveMetadata(db, 'manifest', id, firstPage, { limit: 1 })
   expect(await rows()).toContainEqual(
     expect.objectContaining({
-      canvasId: undatedId,
-      value: null,
-      processorVersion: 2
+      canvasId: null,
+      canvasProcessorVersion: 2
     })
   )
+
+  // Empty canvas rows written by the old worker are left for manual cleanup.
+  const legacy = {
+    manifestId: id,
+    canvasId: await generateId(undated.id),
+    kind: 'year',
+    value: null,
+    processorVersion: 1,
+    sourceChecksum: 'legacy'
+  }
+  await db.insert(table).values(legacy)
 
   // A second manifest can describe the same canvas differently.
   manifest.id = task.url + '/other'
@@ -100,17 +119,29 @@ it('derives and refreshes manifest and canvas years from the verified source', a
   )
 
   manifest.id = task.url
-  manifest.label = { en: ['Revised atlas of 1885'] }
-  manifest.items = [undated]
+  manifest.label = { en: ['Revised atlas'] }
+  dated.label = { en: ['Map'] }
   await importResource(db, task)
   expect(await deriveMetadata(db, 'manifest', id, firstPage)).toBeNull()
-  expect(await rows()).toHaveLength(2)
+  expect(await rows()).toHaveLength(3)
   expect(await rows()).toContainEqual(
     expect.objectContaining({ canvasId: null, value: 1875 })
   )
   await deriveMetadata(db, 'manifest', id, null)
+  expect(await rows()).toHaveLength(2)
+  expect(await rows()).toContainEqual(expect.objectContaining(legacy))
   expect(await rows()).toContainEqual(
-    expect.objectContaining({ canvasId: null, value: 1885 })
+    expect.objectContaining({
+      canvasId: null,
+      value: null,
+      canvasProcessorVersion: 2
+    })
   )
+  expect(
+    await deriveMetadata(db, 'manifest', id, null, { limit: 1 })
+  ).toBeNull()
+  expect(
+    await db.select().from(table).where(eq(table.manifestId, other.id))
+  ).toContainEqual(expect.objectContaining({ canvasId: datedId, value: 1790 }))
   expect(fetchSource).toHaveBeenCalledTimes(3)
 })

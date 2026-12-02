@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { expect, it, vi } from 'vitest'
 
 import { schema } from '@allmaps/db'
@@ -34,25 +34,24 @@ it('queues each eligible manifest once across pages and respects the limit', asy
     kind: 'year',
     value: null,
     processorVersion: 2,
+    canvasProcessorVersion: 2,
     sourceChecksum: 'current'
   }
   const canvasId = 'shared-canvas'
-  await db
-    .insert(schema.canvases)
-    .values({
-      id: canvasId,
-      uri: 'https://maps.example/canvas',
-      width: 10,
-      height: 10
-    })
+  await db.insert(schema.canvases).values({
+    id: canvasId,
+    uri: 'https://maps.example/canvas',
+    width: 10,
+    height: 10
+  })
   await db
     .insert(schema.manifestsToCanvases)
     .values([current, partial].map((manifestId) => ({ manifestId, canvasId })))
   await db.insert(schema.derivedMetadata).values([
     { ...result, manifestId: current },
-    { ...result, manifestId: current, canvasId },
     { ...result, manifestId: stale, sourceChecksum: 'old' },
-    { ...result, manifestId: partial }
+    { ...result, manifestId: partial, canvasProcessorVersion: null },
+    { ...result, manifestId: partial, canvasId, value: 1745 }
   ])
 
   const eligible = ids.slice(2)
@@ -69,14 +68,21 @@ it('queues each eligible manifest once across pages and respects the limit', asy
       contentType: 'json'
     }))
   )
-  await db
-    .insert(schema.derivedMetadata)
-    .values({ ...result, manifestId: partial, canvasId, processorVersion: 1 })
-  expect(await countCandidates(db, 'years')).toBe(101)
+  const partialRoot = and(
+    eq(schema.derivedMetadata.manifestId, partial),
+    isNull(schema.derivedMetadata.canvasId)
+  )
+  for (const versions of [
+    { processorVersion: 2, canvasProcessorVersion: 1 },
+    { processorVersion: 1, canvasProcessorVersion: 2 }
+  ]) {
+    await db.update(schema.derivedMetadata).set(versions).where(partialRoot)
+    expect(await countCandidates(db, 'years')).toBe(101)
+  }
   await db
     .update(schema.derivedMetadata)
-    .set({ processorVersion: 3 })
-    .where(eq(schema.derivedMetadata.manifestId, partial))
+    .set({ processorVersion: 3, canvasProcessorVersion: 3 })
+    .where(partialRoot)
   expect(await countCandidates(db, 'years')).toBe(100)
 })
 
@@ -86,13 +92,11 @@ it('queues a thumbnail only while the georeferenced image needs one', async ({
   const { db, close } = await createTestContext({ seed: 'map' })
   onTestFinished(close)
   const [image] = await db.select({ id: schema.images.id }).from(schema.images)
-  await db
-    .insert(schema.images)
-    .values({
-      id: '0000000000000001',
-      uri: 'https://maps.example/unused',
-      data: {}
-    })
+  await db.insert(schema.images).values({
+    id: '0000000000000001',
+    uri: 'https://maps.example/unused',
+    data: {}
+  })
   const sendBatch = vi.fn()
   expect(await countCandidates(db, 'thumbnails')).toBe(1)
   expect(await enqueueBackfill(db, 'thumbnails', { sendBatch })).toBe(1)

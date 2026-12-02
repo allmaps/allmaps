@@ -8,10 +8,15 @@ The queue uses the message ID as the Workflow instance ID so redeliveries can ac
 
 After verifying an import, the workflow runs each registered processor for the
 resource type. The year processor inspects the manifest and each canvas
-independently. Its row in `iiif.derived_metadata` contains the inferred year
-as a JSON number and the inspector’s evidence in `details`. A null value
-records that the processor ran and found no year. Canvas results belong to
-their manifest, so publishers can describe a shared canvas differently.
+independently. Each inferred year is stored as a JSON number in
+`iiif.derived_metadata`, with its evidence in `details`. An undated canvas
+has no row. A canvas with a year has its own row even when the manifest
+has the same year, since publishers can describe a shared canvas differently.
+
+The final page saves the manifest result (including a null year) and the
+completed canvas processor version. An unchanged manifest can then skip all
+its canvases. Older manifest rows have no completion marker and are scanned
+once on their next import.
 
 To add a processor, add a file beside
 [`year.ts`](../../packages/iiif-inspector/src/processors/year.ts), declare its
@@ -69,8 +74,9 @@ pnpm iiif:backfill thumbnails --env production --limit 10
 
 A dry run counts eligible manifests or images and shows how many the limit
 would select. Each year message covers one saved manifest and its canvases.
-The workflow reads the saved IIIF document and skips current results,
-including a recorded null year. A thumbnail message covers all three sizes
+The backfill skips a manifest when its year row matches the saved source
+checksum and both the manifest and canvas processor versions are current.
+This includes completed scans that found no years. A thumbnail message covers all three sizes
 for one eligible image. Bulk thumbnail submission is production-only.
 
 Omit `--limit` to queue all eligible resources. The command returns after the
