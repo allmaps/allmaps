@@ -69,3 +69,19 @@ resources from their collections.
 
 [Explore the REST API reference](/apis/rest) for request bodies, query parameters,
 and access requirements.
+
+## Pagination
+
+Some collection endpoints let you browse results one page at a time. To get up
+to ten recently edited maps and see the response headers, run this command.
+
+```sh
+curl -i 'https://api.allmaps.org/maps?limit=10&cursor=*'
+```
+
+To continue, request the full URL marked `rel="next"` in the `Link` response
+header. When the header is absent, you’ve reached the end of the results or
+your page allowance. Omit `cursor` when you only need one page.
+
+The [REST reference](/apis/rest) and [Annotations reference](/apis/annotations)
+list `cursor` on the endpoints that support it.
