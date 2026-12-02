@@ -2493,6 +2493,9 @@ importers:
 
   packages/iiif-parser:
     dependencies:
+      '@allmaps/id':
+        specifier: workspace:^
+        version: link:../id
       zod:
         specifier: 'catalog:'
         version: 4.6.7

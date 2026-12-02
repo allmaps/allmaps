@@ -1,4 +1,4 @@
-import { submit, verifiedImportBody, type ImportQueue } from '../imports.js'
+import { submit, type ImportQueue } from '../imports.js'
 import { t } from 'elysia'
 
 import { apiExamples } from '@allmaps/api-shared/elysia'
@@ -16,7 +16,6 @@ import {
 import {
   queryManifests,
   queryManifestCoverage,
-  createManifest,
   queryMaps
 } from '@allmaps/api-shared/db'
 import {
@@ -287,34 +286,6 @@ export function createManifestsRoutes(
           summary: 'Import IIIF manifests',
           description:
             'Import one or more IIIF Presentation Manifests by URL. Returns HTTP 202 after the queue accepts the submission. The Worker indexes the canvases and their image links. Send one object with a `url` property or an array of them. Allmaps admins and collaborators only.',
-          tags: ['Manifests']
-        }
-      }
-    )
-    .put(
-      '/manifests/:manifestId',
-      ({ db, params, body }) =>
-        submit(db, queue, 'manifest', body, { expectedId: params.manifestId }),
-      {
-        params: t.Object({
-          manifestId: t.String({ pattern: '^[0-9a-f]{16}$' })
-        }),
-        body: verifiedImportBody,
-        detail: { hide: true, summary: 'Submit a verified IIIF import' }
-      }
-    )
-    .post(
-      '/manifests/:manifestId/resolve',
-      async ({ db, params, body, set }) => {
-        setCacheControl(set, 'private-no-store')
-        return createManifest(db, params.manifestId, body.url, body.checksum)
-      },
-      {
-        params: t.Object({ manifestId: t.String() }),
-        body: verifiedImportBody,
-        detail: {
-          hide: true,
-          summary: 'Create or update a IIIF Manifest from a IIIF URL',
           tags: ['Manifests']
         }
       }

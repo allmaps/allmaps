@@ -1,4 +1,4 @@
-import { submit, verifiedImportBody, type ImportQueue } from '../imports.js'
+import { submit, type ImportQueue } from '../imports.js'
 import { t } from 'elysia'
 
 import { apiExamples } from '@allmaps/api-shared/elysia'
@@ -22,7 +22,7 @@ import {
   queryImageGeoreferencing,
   queryImages,
   queryRandomImagesByOrganizationIds,
-  createImage,
+  querySavedImageInfo,
   queryMaps,
   queryImageChecksums
 } from '@allmaps/api-shared/db'
@@ -267,6 +267,16 @@ export function createImagesRoutes(
       }
     )
     .get(
+      '/images/:imageId/info.json',
+      async ({ db, params, set }) => {
+        setCacheControl(set, 'public-medium')
+        const data = await querySavedImageInfo(db, params.imageId)
+        if (!data) throw new ResponseError('Image information unavailable', 404)
+        return data
+      },
+      { params: imageParams, detail: { hide: true } }
+    )
+    .get(
       '/images/:imageId/versions',
       ({ env, db, params, set }) => {
         setCacheControl(set, 'public-medium')
@@ -454,32 +464,6 @@ export function createImagesRoutes(
             'Allmaps derives the new canonical image ID from the service URI declared in that document. The move preserves current maps and canvas links. A GET request for the old image ID redirects to the new one.',
             'The images must have the same pixel width and height. A dimension mismatch or existing map history at the destination returns `409 Conflict`.'
           ].join('\n\n'),
-          tags: ['Images']
-        }
-      }
-    )
-    .put(
-      '/images/:imageId',
-      ({ db, params, body }) =>
-        submit(db, queue, 'image', body, { expectedId: params.imageId }),
-      {
-        params: t.Object({ imageId: t.String({ pattern: '^[0-9a-f]{16}$' }) }),
-        body: verifiedImportBody,
-        detail: { hide: true, summary: 'Submit a verified IIIF import' }
-      }
-    )
-    .post(
-      '/images/:imageId/resolve',
-      ({ db, params, body, set }) => {
-        setCacheControl(set, 'private-no-store')
-        return createImage(db, params.imageId, body.url, true)
-      },
-      {
-        params: t.Object({ imageId: t.String() }),
-        body: t.Object({ url: t.String() }),
-        detail: {
-          hide: true,
-          summary: 'Create or update a single IIIF Image from a IIIF URL',
           tags: ['Images']
         }
       }

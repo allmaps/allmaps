@@ -1,5 +1,4 @@
-import { t } from 'elysia'
-import { findFreshSource } from '@allmaps/api-shared/db'
+import { findMatchingSource } from '@allmaps/api-shared/db'
 import type { Db } from '@allmaps/db'
 import { ResponseError } from '@allmaps/api-shared'
 import {
@@ -8,12 +7,6 @@ import {
   type ImportTask
 } from '@allmaps/api-shared/processing'
 
-import { checksumSchema } from './openapi.js'
-
-export const verifiedImportBody = t.Object({
-  url: t.String({ format: 'uri' }),
-  checksum: checksumSchema
-})
 export type { ImportQueue } from '@allmaps/api-shared/processing'
 
 type ImportItem = { url: string; checksum?: string }
@@ -37,6 +30,7 @@ export async function submit(
   body: ImportItem | ImportItem[],
   options: {
     expectedId?: string
+    editedImage?: { uri: string; serviceUri?: string }
     domains?: string[]
   } = {}
 ) {
@@ -61,11 +55,12 @@ export async function submit(
   if (
     options.expectedId &&
     items[0].checksum &&
-    (await findFreshSource(
+    (await findMatchingSource(
       db,
       resourceType,
       options.expectedId,
-      items[0].checksum
+      items[0].checksum,
+      options.editedImage?.uri
     ))
   )
     return new Response(null, { status: 204 })

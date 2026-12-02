@@ -32,35 +32,38 @@ export async function canonicalImageId(db: DbOrTx, imageId: string) {
   return row?.canonicalImageId ?? imageId
 }
 
-// Opening Editor creates a version-one empty document even before any edits.
+// Opening Editor can create a version-one empty ShareDB document.
+export function hasImageEdits(db: DbOrTx, imageId: AnyPgColumn) {
+  return or(
+    exists(
+      db
+        .select({ id: schema.maps.id })
+        .from(schema.maps)
+        .where(eq(schema.maps.imageId, imageId))
+    ),
+    exists(
+      db
+        .select({ id: snapshots.docId })
+        .from(snapshots)
+        .where(
+          and(
+            eq(snapshots.collection, 'images'),
+            eq(snapshots.docId, imageId),
+            sql`(${snapshots.version} > 1 OR ${snapshots.data} <> '{}'::jsonb)`
+          )
+        )
+    )
+  )
+}
+
 export async function editedImageGroups(db: DbOrTx, groupIds: string[]) {
-  const { maps } = schema
   const rows = await db
     .selectDistinct({ id: imageAliases.canonicalImageId })
     .from(imageAliases)
     .where(
       and(
         inArray(imageAliases.canonicalImageId, groupIds),
-        or(
-          exists(
-            db
-              .select({ id: maps.id })
-              .from(maps)
-              .where(eq(maps.imageId, imageAliases.imageId))
-          ),
-          exists(
-            db
-              .select({ id: snapshots.docId })
-              .from(snapshots)
-              .where(
-                and(
-                  eq(snapshots.collection, 'images'),
-                  eq(snapshots.docId, imageAliases.imageId),
-                  sql`(${snapshots.version} > 1 OR ${snapshots.data} <> '{}'::jsonb)`
-                )
-              )
-          )
-        )
+        hasImageEdits(db, imageAliases.imageId)
       )
     )
   return rows.map(({ id }) => id)

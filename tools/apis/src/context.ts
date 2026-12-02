@@ -12,7 +12,7 @@ import { createAuth } from '@allmaps/db/auth'
 import { parseRestEnv } from '@allmaps/env/rest'
 import { createApp as createRestApp } from '@allmaps/api-rest'
 import { createApp as createAnnotationsApp } from '@allmaps/api-annotations'
-import { AllmapsShareDB } from '@allmaps/api-live'
+import { AllmapsShareDB, createSavedEditPublisher } from '@allmaps/api-live'
 
 import { initializePglite, checkMigrations } from './migrations.ts'
 import { seedDemoData, getSeedSummary } from '@allmaps/tools-seed'
@@ -102,7 +102,11 @@ export async function createPgliteContext(options: {
       env,
       options.processingQueue
     )
-    const shareDb = new AllmapsShareDB({ db })
+    const shareDb = new AllmapsShareDB(
+      { db },
+      undefined,
+      createSavedEditPublisher(env, (req) => rest.handle(req))
+    )
     resources.defer(() => closeShareDb(shareDb))
 
     const seedCatalog =
@@ -167,7 +171,11 @@ export async function createPostgresContext(
       query: async (query, values) => (await pool.query(query, values)).rows
     })
     const apps = createApps(db, env, httpProcessingQueue(environment))
-    shareDb = new AllmapsShareDB({ db })
+    shareDb = new AllmapsShareDB(
+      { db },
+      undefined,
+      createSavedEditPublisher(env, (req) => apps.rest.handle(req))
+    )
     const sharedDatabase = shareDb
     return {
       ...apps,

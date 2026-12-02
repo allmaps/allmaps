@@ -1424,3 +1424,29 @@ Alternatively, two numbers indicating the dimensions of a matrix: rows, cols (wh
   height?: number | undefined
 }
 ```
+
+### `generateIiifChecksum(type, source)`
+
+Compute a checksum of the IIIF fields Allmaps parses, including normalized dates.
+
+###### Parameters
+
+* `type` (`'image' | 'manifest'`)
+* `source` (`unknown`)
+
+###### Returns
+
+`Promise<string>`.
+
+### `generateIiifChecksumSync(type, source)`
+
+Compute the parsed checksum synchronously when attaching a source to an edit.
+
+###### Parameters
+
+* `type` (`'image' | 'manifest'`)
+* `source` (`unknown`)
+
+###### Returns
+
+`string`.

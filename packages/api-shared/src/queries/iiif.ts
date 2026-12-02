@@ -12,13 +12,13 @@ import {
 } from 'drizzle-orm'
 import { alias, unionAll } from 'drizzle-orm/pg-core'
 
-import { generateId, generateChecksum } from '@allmaps/id'
+import { generateId } from '@allmaps/id'
 import {
   generateRandomId,
   generateId as generateImageHash
 } from '@allmaps/id/sync'
 import { fetchJson, fetchUrl, isValidHttpUrl } from '@allmaps/stdlib'
-import { Manifest, Image } from '@allmaps/iiif-parser'
+import { Manifest, Image, generateIiifChecksum } from '@allmaps/iiif-parser'
 
 import { schema } from '@allmaps/db/schema'
 
@@ -30,6 +30,7 @@ import {
   EditedImageAliasError,
   canonicalImageIdSql,
   editedImageGroups,
+  hasImageEdits,
   repointImageGroup,
   lockImageIds,
   registerImageAliases
@@ -128,6 +129,7 @@ type DbImage = {
 
 type CreateIiifOptions = {
   signal?: AbortSignal
+  editedImage?: { uri: string; serviceUri?: string }
   verifiedSource?: { url: string; data: unknown }
   allowedUrlDomains?: string[]
   allowedParsedUriDomains?: string[]
@@ -282,6 +284,8 @@ export async function queryImage(restBaseUrl: string, db: Db, imageId: string) {
       createdAt: true
     },
     extras: {
+      hasEdits: (image) =>
+        sql<boolean>`${hasImageEdits(db, image.id)}`.as('has_edits'),
       fetched: (images, { sql }) =>
         sql<boolean>`${images.data} IS NOT NULL`.as('fetched')
     },
@@ -352,7 +356,7 @@ export async function queryImage(restBaseUrl: string, db: Db, imageId: string) {
     )
   if (result.redirectId) return { redirectId: result.redirectId }
   if (!result.image) throw new ResponseError(`Image not found: ${imageId}`, 404)
-  return fromDbImage(restBaseUrl, {
+  const image = fromDbImage(restBaseUrl, {
     ...result.image,
     thumbnailUpdatedAt: result.image.thumbnailUpdatedAt
       ? new Date(result.image.thumbnailUpdatedAt)
@@ -360,6 +364,7 @@ export async function queryImage(restBaseUrl: string, db: Db, imageId: string) {
     createdAt: new Date(result.image.createdAt),
     updatedAt: new Date(result.image.updatedAt)
   })
+  return { ...image, hasEdits: result.image.hasEdits }
 }
 
 export async function queryImages(
@@ -915,7 +920,7 @@ export async function storeImage(
   newImageData: unknown,
   options: CreateIiifOptions = {}
 ) {
-  const newImageChecksum = await generateChecksum(newImageData)
+  const newImageChecksum = await generateIiifChecksum('image', newImageData)
   const newParsedImage = Image.parse(newImageData)
   const newImageId = await generateId(newParsedImage.uri)
 
@@ -960,19 +965,23 @@ function serviceUri(url: string) {
   return url.replace(/\/info\.json$/, '')
 }
 
-export async function getSavedImageResource(db: Db, uri: string) {
-  const id = canonicalImageIdSql(generateImageHash(uri))
+export async function querySavedImageInfo(db: Db, imageId: string) {
   const record = await db.query.images.findFirst({
-    where: { RAW: (images) => eq(images.id, id) },
+    where: { RAW: (images) => eq(images.id, canonicalImageIdSql(imageId)) },
     columns: { data: true }
   })
-  if (!record?.data) {
+  return record?.data
+}
+
+export async function getSavedImageResource(db: Db, uri: string) {
+  const data = await querySavedImageInfo(db, generateImageHash(uri))
+  if (!data) {
     throw new ResponseError(
-      `No saved info.json for ${uri}. Resolve the image through the REST API first.`,
+      `No saved info.json for ${uri}. Import the image through the REST API first.`,
       409
     )
   }
-  const image = Image.parse(record.data)
+  const image = Image.parse(data)
   return {
     id: image.uri,
     type: `ImageService${image.majorVersion}` as const,
@@ -1235,7 +1244,10 @@ export async function createParsedManifest(
   expectedManifestId?: string,
   options: CreateIiifOptions = {}
 ) {
-  const newManifestChecksum = await generateChecksum(newManifestData)
+  const newManifestChecksum = await generateIiifChecksum(
+    'manifest',
+    newManifestData
+  )
   const newParsedManifest = Manifest.parse(newManifestData)
   const newManifestId = await generateId(newParsedManifest.uri)
 
@@ -1267,21 +1279,8 @@ export async function createParsedManifest(
 
   const manifestLabel = newParsedManifest.label
 
-  type ResultCanvas = {
-    id: string
-    uri: string
-    imageServicesIndexed: boolean
-    images: [
-      {
-        id: string
-        uri: string
-      }
-    ]
-  }
-
   const publisher = getHttpUrlDomain(manifestUrl)
   let domains: Set<string> | undefined
-  const resultCanvases: ResultCanvas[] = []
   const canvases = newParsedManifest.canvases
   if (canvases.some((canvas) => canvas.image.serviceUris.length > 1)) {
     domains = new Set([publisher])
@@ -1298,6 +1297,53 @@ export async function createParsedManifest(
     for (const row of hosts) domains.add(row.domain)
   }
 
+  // Link the actual editing document even when the canvas prefers a different
+  // service. Keep distinct editing histories intact.
+  const edited = options.editedImage
+  const editedId = edited && generateImageHash(edited.uri)
+  const editedServices = new Set<string>()
+  if (edited && editedId) {
+    editedServices.add(editedId)
+    const aliases = await db
+      .select({ id: schema.imageAliases.imageId })
+      .from(schema.imageAliases)
+      .where(eq(schema.imageAliases.canonicalImageId, editedId))
+    for (const alias of aliases) editedServices.add(alias.id)
+    if (
+      !canvases.some((canvas) =>
+        canvas.image.serviceUris.some((uri) =>
+          editedServices.has(generateImageHash(uri))
+        )
+      )
+    ) {
+      // A new proxy may name the edited service only in its info.json.
+      const service = edited.serviceUri
+      if (
+        !service ||
+        !canvases.some((canvas) => canvas.image.serviceUris.includes(service))
+      )
+        throw new ResponseError(
+          'Edited image is missing from this manifest',
+          422
+        )
+      const response = await fetchIiifResource(
+        service.replace(/\/$/, '') + '/info.json',
+        undefined,
+        options.signal
+      )
+      if (
+        !editedServices.has(
+          generateImageHash(Image.parse(await response.json()).uri)
+        )
+      )
+        throw new ResponseError(
+          'Canvas service does not identify the edited image',
+          422
+        )
+      editedServices.add(generateImageHash(service))
+    }
+  }
+
   const preferredIds = canvases.map((canvas) =>
     generateImageHash(canvas.image.uri)
   )
@@ -1306,26 +1352,30 @@ export async function createParsedManifest(
     const readKnown = () =>
       tx
         .select({
-          from: imageAliases.imageId,
-          id: images.id,
-          uri: images.uri
+          imageId: imageAliases.imageId,
+          canonicalId: imageAliases.canonicalImageId
         })
         .from(imageAliases)
-        .innerJoin(images, eq(images.id, imageAliases.canonicalImageId))
         .where(
           sql`${imageAliases.imageId} IN (SELECT jsonb_array_elements_text(${JSON.stringify(preferredIds)}::jsonb))`
         )
     const before = await readKnown()
-    const locked = new Set([...preferredIds, ...before.map((row) => row.id)])
+    const locked = new Set([
+      ...preferredIds,
+      ...before.map((row) => row.canonicalId)
+    ])
+    if (editedId) locked.add(editedId)
     await lockImageIds(tx, [...locked])
     const known = await readKnown()
-    if (known.some(({ id }) => !locked.has(id))) {
+    if (known.some(({ canonicalId }) => !locked.has(canonicalId))) {
       throw new ResponseError(
         'Image alias group changed; retry manifest registration',
         409
       )
     }
-    const byId = new Map(known.map((image) => [image.from, image]))
+    const canonicalIds = new Map(
+      known.map(({ imageId, canonicalId }) => [imageId, canonicalId])
+    )
     await tx
       .insert(schema.manifests)
       .values({
@@ -1365,9 +1415,11 @@ export async function createParsedManifest(
       >()
       for (const [index, canvas] of chunk.entries()) {
         const canvasId = generateImageHash(canvas.uri)
-        const id = preferredIds[offset + index]
-        const image = byId.get(id) ?? { id, uri: canvas.image.uri }
-        if (!byId.has(id)) placeholders.set(id, { id, uri: image.uri })
+        const preferredId = preferredIds[offset + index]
+        const canonicalId = canonicalIds.get(preferredId)
+        const imageId = canonicalId ?? preferredId
+        if (!canonicalId)
+          placeholders.set(imageId, { id: imageId, uri: canvas.image.uri })
         canvasRows.set(canvasId, {
           id: canvasId,
           uri: canvas.uri,
@@ -1375,10 +1427,19 @@ export async function createParsedManifest(
           height: canvas.height,
           label: canvas.label
         })
-        imageLinks.push({ canvasId, imageId: image.id })
+        imageLinks.push({ canvasId, imageId })
         const services = canvas.image.serviceUris.filter(
           (uri) => uri === canvas.image.uri || isValidHttpUrl(uri)
         )
+        if (
+          edited &&
+          editedId &&
+          imageId !== editedId &&
+          services.some((uri) => editedServices.has(generateImageHash(uri)))
+        ) {
+          placeholders.set(editedId, { id: editedId, uri: edited.uri })
+          imageLinks.push({ canvasId, imageId: editedId })
+        }
         manifestLinks.set(canvasId, {
           canvasId,
           manifestId: newManifestId,
@@ -1388,12 +1449,6 @@ export async function createParsedManifest(
             services.every((uri) => domains.has(getHttpUrlDomain(uri)))
               ? services
               : []
-        })
-        resultCanvases.push({
-          id: canvasId,
-          uri: canvas.uri,
-          imageServicesIndexed: true,
-          images: [{ id: image.id, uri: image.uri }]
         })
       }
       if (placeholders.size)
@@ -1430,11 +1485,7 @@ export async function createParsedManifest(
     }
   })
 
-  return {
-    id: newManifestId,
-    uri: newParsedManifest.uri,
-    canvases: resultCanvases
-  }
+  return { id: newManifestId, uri: newParsedManifest.uri }
 }
 
 export async function createImageFromUrl(
@@ -1447,24 +1498,6 @@ export async function createImageFromUrl(
     ...options,
     sourceUrl: newImageUrl
   })
-}
-
-export async function createImage(
-  db: Db,
-  newImageId: string,
-  newImageUrl: string,
-  resolve = false
-) {
-  const uri = serviceUri(newImageUrl)
-  if (newImageId !== (await generateId(uri))) {
-    // Existing Editor clients use the ID declared inside the response.
-    const data = await fetchJson(newImageUrl, iiifRequestOptions)
-    if (newImageId !== (await generateId(Image.parse(data).uri))) {
-      throw new ResponseError("Image downloaded, but IDs don't match", 409)
-    }
-  }
-  if (resolve) return resolveImageWithMetadata(db, newImageId, newImageUrl)
-  return resolveImageServices(db, [uri], { sourceUrl: newImageUrl })
 }
 
 export async function resolveImageWithMetadata(
@@ -1531,23 +1564,29 @@ export async function createManifestFromUrl(
 }
 
 export async function createManifest(
-  db: Db,
+  db: DbOrTx,
   newManifestId: string,
   newManifestUrl: string,
-  expectedChecksum?: string
+  signal?: AbortSignal,
+  editedImage?: CreateIiifOptions['editedImage']
 ) {
-  const response = await fetchUrl(newManifestUrl, iiifRequestOptions)
-  const newManifestData: unknown = await response.json()
+  getHttpUrlDomain(newManifestUrl)
+  const response = await fetchIiifResource(newManifestUrl, undefined, signal)
+  let data: unknown = await response.json()
+  let publisherUrl = response.url || newManifestUrl
+  const uri = Manifest.parse(data).uri
+  if ((await generateId(uri)) !== newManifestId)
+    throw new ResponseError('Canonical resource ID mismatch', 422)
 
-  if (
-    expectedChecksum &&
-    (await generateChecksum(newManifestData)) !== expectedChecksum
-  )
-    throw new ResponseError('Checksum mismatch', 409)
-  return createParsedManifest(
-    db,
-    newManifestData,
-    response.url || newManifestUrl,
-    newManifestId
-  )
+  // A submitted proxy URL may declare a different publisher as its authority.
+  if (uri !== newManifestUrl && uri !== response.url) {
+    getHttpUrlDomain(uri)
+    const canonical = await fetchIiifResource(uri, undefined, signal)
+    data = await canonical.json()
+    publisherUrl = canonical.url || uri
+  }
+  return createParsedManifest(db, data, publisherUrl, newManifestId, {
+    editedImage,
+    signal
+  })
 }

@@ -16,9 +16,9 @@ no year is available or if estimates at the preferred level disagree.
 alias it returns a short-lived `302` to that record. New image IDs hash the exact
 service URI declared in the preferred service's `info.json`. Dimensions come
 from the same response. Registering a manifest stores its canvas links without
-requesting image metadata. When Editor opens an image for editing, it sends
-`POST /images/:imageId/resolve` with `{"url":"…/info.json"}` to obtain
-the current document URI and full metadata. Verified metadata is reused.
+requesting image metadata. Editor looks up candidate service IDs with GET, follows known aliases and
+reads the publisher's info.json. It can reuse a saved copy through
+`GET /images/:imageId/info.json` if the publisher is unavailable.
 Services listed together on a painting body can share
 an image when the manifest publisher controls their domains. Discovery uses
 the preferred service when neither service has edits. If one group has edits,
@@ -30,8 +30,7 @@ Each manifest–canvas link stores the publisher’s trusted group in
 `image_service_uris`. An empty array means registration found no trusted
 group. A null value identifies a link created before service indexing.
 The manifest detail response reports `imageServicesIndexed` per canvas.
-Editor refreshes a previously registered manifest when it first encounters
-an unindexed canvas with multiple services.
+Editor can inspect existing service records before a canvas has been indexed.
 
 An administrator can move an image when its IIIF service URI changes. For
 example, if `https://maps.example.org/iiif/2/sheet-7` moves to
@@ -156,9 +155,7 @@ automatically. The apex domain, other nested subdomains, and nonstandard ports
 are outside these rules. A localhost REST instance also trusts HTTP localhost
 origins for local Console development.
 
-Public reads are available cross-origin without credentials. Editor can
-resolve a single image or manifest with a credential-free `POST /:type/:id/resolve`
-and submit it with `PUT /:type/:id`, where `:type` is `images` or `manifests`. Other browser writes require a trusted origin. Direct CLI and
+Public reads are available cross-origin without credentials. Browser writes require a trusted origin. Direct CLI and
 server-side requests without a browser origin continue to use normal route
 authentication and permissions.
 
@@ -195,14 +192,14 @@ the 20 most recently edited matching maps. Follow the URL marked `rel="next"`
 in the HTTP `Link` header. The traversal ends when that header is absent,
 including when the caller reaches their page cap.
 
-| API | Collection | Supported filters for browsing |
-| --- | --- | --- |
-| REST | `/users` (admins) | Account directory in creation order |
-| REST | `/organizations` | Existing directory filters, in organization name order |
-| REST | `/organizations/:organizationId/images` | Requires `georeferenced=false`, in image ID order |
-| REST and Annotations | `/maps` | Recent edits, optionally filtered by `modifiedAfter` |
-| Annotations | `/organizations/:slug` | Recent organization edits, optionally filtered by `modifiedAfter` |
-| Annotations | `/maps` | `intersects=latitude,longitude` with optional `maxArea`, in descending scale order |
+| API                  | Collection                              | Supported filters for browsing                                                     |
+| -------------------- | --------------------------------------- | ---------------------------------------------------------------------------------- |
+| REST                 | `/users` (admins)                       | Account directory in creation order                                                |
+| REST                 | `/organizations`                        | Existing directory filters, in organization name order                             |
+| REST                 | `/organizations/:organizationId/images` | Requires `georeferenced=false`, in image ID order                                  |
+| REST and Annotations | `/maps`                                 | Recent edits, optionally filtered by `modifiedAfter`                               |
+| Annotations          | `/organizations/:slug`                  | Recent organization edits, optionally filtered by `modifiedAfter`                  |
+| Annotations          | `/maps`                                 | `intersects=latitude,longitude` with optional `maxArea`, in descending scale order |
 
 An ordinary request uses the existing query and item limit. Explicit cursor
 requests on unsupported endpoints or with unsupported filters return HTTP 400.
@@ -270,7 +267,4 @@ A malformed HTTP URL returns `400`. If an individual message exceeds the
 queue size limit, REST returns `413` before queueing any of the submission.
 Queue submission failures return `503`.
 
-Editor submits the URL and checksum of a single image or manifest using `PUT`.
-A matching checksum verified in the last 30 days returns `204`. A changed,
-missing or older resource returns `202` once queued. The worker verifies the
-submitted document in the background.
+Opening a resource in Editor only reads data. After ShareDB commits a user edit, Live submits the image and optional manifest with their parsed checksums to the authenticated `POST /internal/iiif/imports/:imageId` endpoint. Matching sources with the required canvas association skip the queue at any age. The worker verifies the publisher copy and its relationship to the edited image. Document creation and automatic map-format upgrades do not request imports.

@@ -1,11 +1,13 @@
-import { and, eq, gt, isNotNull, sql } from 'drizzle-orm'
+import { generateId } from '@allmaps/id/sync'
+import { and, eq, isNotNull, exists } from 'drizzle-orm'
 import { schema, type DbOrTx } from '@allmaps/db'
 
-export async function findFreshSource(
+export async function findMatchingSource(
   db: DbOrTx,
   type: 'image' | 'manifest',
   id: string,
-  checksum: string
+  checksum: string,
+  editedImageUri?: string
 ) {
   const source = type === 'image' ? schema.images : schema.manifests
   const [saved] = await db
@@ -16,7 +18,29 @@ export async function findFreshSource(
         eq(source.id, id),
         eq(source.checksum, checksum),
         isNotNull(source.data),
-        gt(source.updatedAt, sql`now() - interval '30 days'`)
+        editedImageUri
+          ? exists(
+              db
+                .select({ id: schema.canvasesToImages.imageId })
+                .from(schema.manifestsToCanvases)
+                .innerJoin(
+                  schema.canvasesToImages,
+                  eq(
+                    schema.canvasesToImages.canvasId,
+                    schema.manifestsToCanvases.canvasId
+                  )
+                )
+                .where(
+                  and(
+                    eq(schema.manifestsToCanvases.manifestId, id),
+                    eq(
+                      schema.canvasesToImages.imageId,
+                      generateId(editedImageUri)
+                    )
+                  )
+                )
+            )
+          : undefined
       )
     )
   return saved
