@@ -5,26 +5,29 @@ import {
 } from 'cloudflare:workers'
 import { NonRetryableError } from 'cloudflare:workflows'
 import { ResourceFetchError } from '@allmaps/stdlib'
-import { getPgContext } from '@allmaps/db'
+import { getPgContext, type PgDb } from '@allmaps/db'
 import { ResponseError } from '@allmaps/api-shared'
 import {
   importTaskSchema,
   type ImportTask
 } from '@allmaps/api-shared/processing'
+import { getMetadataProcessors } from '@allmaps/iiif-inspector'
+import { deriveMetadata, type MetadataPage } from './derive-metadata.js'
 import { importResource } from './import-resource.js'
 
 export class IiifProcessing extends WorkflowEntrypoint<Env, ImportTask> {
-  async run(event: WorkflowEvent<ImportTask>, step: WorkflowStep) {
-    const task = importTaskSchema.safeParse(event.payload)
-    if (!task.success)
-      throw new NonRetryableError('Invalid IIIF import message')
+  private databaseStep<T extends Rpc.Serializable<T>>(
+    step: WorkflowStep,
+    name: string,
+    operation: (db: PgDb) => Promise<T>
+  ) {
     return step.do(
-      'Verify and save source',
+      name,
       { retries: { limit: 4, delay: '10 seconds', backoff: 'exponential' } },
       async () => {
         const { db, close } = getPgContext(this.env.HYPERDRIVE.connectionString)
         try {
-          return await importResource(db, task.data)
+          return await operation(db)
         } catch (error) {
           if (
             (error instanceof ResponseError ||
@@ -39,6 +42,31 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ImportTask> {
         }
       }
     )
+  }
+
+  async run(event: WorkflowEvent<ImportTask>, step: WorkflowStep) {
+    const task = importTaskSchema.safeParse(event.payload)
+    if (!task.success)
+      throw new NonRetryableError('Invalid IIIF import message')
+
+    const source = await this.databaseStep(
+      step,
+      'Verify and save source',
+      (db) => importResource(db, task.data)
+    )
+    const { resourceType } = task.data
+    if (resourceType === 'image' && !getMetadataProcessors('image').length)
+      return source
+
+    const processPage = (page: MetadataPage | null) =>
+      this.databaseStep(
+        step,
+        `Derive metadata from ${page?.offset ?? 0}`,
+        (db) => deriveMetadata(db, resourceType, source.id, page)
+      )
+    let nextPage = await processPage(null)
+    while (nextPage) nextPage = await processPage(nextPage)
+    return source
   }
 }
 

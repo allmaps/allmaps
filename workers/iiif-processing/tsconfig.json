@@ -20,6 +20,9 @@
       "path": "../../packages/annotation"
     },
     {
+      "path": "../../packages/iiif-inspector"
+    },
+    {
       "path": "../../packages/iiif-parser"
     },
     {

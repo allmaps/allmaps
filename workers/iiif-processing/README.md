@@ -4,6 +4,23 @@ Each queue message starts a Cloudflare Workflow that fetches an image informatio
 
 The queue uses the message ID as the Workflow instance ID so redeliveries can acknowledge an existing instance. The dead-letter queue receives messages that exhaust their retries while starting a Workflow. Once the instance starts, its step retries and final import result are visible in Cloudflare Workflows.
 
+## Derived metadata
+
+After verifying an import, the workflow runs each registered processor for the
+resource type. The year processor inspects the manifest and each canvas
+independently. Its row in `iiif.derived_metadata` contains the inferred year
+as a JSON number and the inspector’s evidence in `details`. A null value
+records that the processor ran and found no year. Canvas results belong to
+their manifest, so publishers can describe a shared canvas differently.
+
+To add a processor, add a file beside
+[`year.ts`](../../packages/iiif-inspector/src/processors/year.ts), declare its
+`kind`, `version`, and `resourceTypes`, and register it in
+[`processors/index.ts`](../../packages/iiif-inspector/src/processors/index.ts).
+Increment its version when its inference rules change. On the next queued
+import the worker skips results with a current source checksum and processor
+version, including null results.
+
 ## Local development
 
 From the repository root, start the API runner with a shared PGlite database:
