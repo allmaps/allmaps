@@ -238,6 +238,20 @@ test('preflight checks credentials, target Workers, Railway token scope and the 
   )
 })
 
+const versionId = 'c41b92af-7c88-4ff7-acb5-b0546ad57e56'
+
+function recordUpload(outputFile: string | undefined) {
+  assert.ok(outputFile)
+  writeFileSync(
+    outputFile,
+    [
+      JSON.stringify({ type: 'wrangler-session' }),
+      JSON.stringify({ type: 'version-upload', version_id: versionId }),
+      ''
+    ].join('\n')
+  )
+}
+
 for (const branch of ['develop', 'main']) {
   test(`${branch} deploy uses the checkout, selects the right Workers and waits for the submitted Railway deployment`, async () => {
     const commands: string[][] = []
@@ -248,8 +262,9 @@ for (const branch of ['develop', 'main']) {
         ...environment,
         GITHUB_REF: `refs/heads/${branch}`
       },
-      async (args) => {
+      async (args, env) => {
         commands.push(args)
+        if (args.includes('upload')) recordUpload(env.WRANGLER_OUTPUT_FILE_PATH)
         return args.includes('up')
           ? JSON.stringify({ deploymentId: 'submitted-deployment' })
           : ''
@@ -273,14 +288,7 @@ for (const branch of ['develop', 'main']) {
     ]
     assert.deepEqual(commands.slice(0, -1), [
       [...iiif, 'upload', '--keep-vars', '--tag', 'ci-12345-2', ...envArgs],
-      [
-        ...iiif,
-        'deploy',
-        '--version-tag',
-        'ci-12345-2@100%',
-        '--yes',
-        ...envArgs
-      ],
+      [...iiif, 'deploy', `${versionId}@100%`, '--yes', ...envArgs],
       ...['@allmaps/api-rest', '@allmaps/api-annotations'].map((workspace) => [
         '--filter',
         workspace,
@@ -312,9 +320,11 @@ for (const stage of ['upload', 'deploy']) {
     await assert.rejects(
       deploy(
         environment,
-        async (args) => {
+        async (args, env) => {
           commands.push(args)
           if (args.includes(stage)) throw new Error('Worker release failed')
+          if (args.includes('upload'))
+            recordUpload(env.WRANGLER_OUTPUT_FILE_PATH)
           return ''
         },
         success,
@@ -328,6 +338,37 @@ for (const stage of ['upload', 'deploy']) {
     )
   })
 }
+
+test('unusable upload output stops the release before deploying', async () => {
+  const upload = { type: 'version-upload', version_id: versionId }
+  for (const records of [
+    [{ type: 'wrangler-session' }],
+    [{ ...upload, version_id: null }],
+    [{ ...upload, version_id: 'invalid' }],
+    [upload, upload]
+  ]) {
+    const commands: string[][] = []
+    await assert.rejects(
+      deploy(
+        environment,
+        async (args, env) => {
+          commands.push(args)
+          assert.ok(env.WRANGLER_OUTPUT_FILE_PATH)
+          writeFileSync(
+            env.WRANGLER_OUTPUT_FILE_PATH,
+            records.map((record) => JSON.stringify(record)).join('\n')
+          )
+          return ''
+        },
+        success,
+        noSleep
+      ),
+      /Expected one uploaded Worker version ID/
+    )
+    assert.equal(commands.length, 1)
+    assert.ok(commands[0].includes('upload'))
+  }
+})
 
 test('missing release configuration fails before any deploy command', async () => {
   await assert.rejects(
@@ -467,6 +508,8 @@ test('release configuration normalizes values for HTTP requests and deployment c
   await deploy(
     { ...padded, GITHUB_TOKEN: undefined },
     async (args, commandEnvironment) => {
+      if (args.includes('upload'))
+        recordUpload(commandEnvironment.WRANGLER_OUTPUT_FILE_PATH)
       assert.equal(commandEnvironment.DATABASE_URL, undefined)
       if (args.includes('up')) {
         assert.equal(
