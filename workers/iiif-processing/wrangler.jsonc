@@ -8,6 +8,7 @@
   },
   "name": "iiif-processing",
   "queues": {
+    "producers": [{ "binding": "IIIF_QUEUE", "queue": "iiif-processing" }],
     "consumers": [
       {
         "queue": "iiif-processing",
@@ -25,6 +26,10 @@
       "class_name": "IiifProcessing"
     }
   ],
+  "r2_buckets": [
+    { "binding": "THUMBNAILS", "bucket_name": "allmaps-thumbnails" }
+  ],
+  "images": { "binding": "IMAGES" },
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",

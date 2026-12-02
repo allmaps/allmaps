@@ -3433,6 +3433,9 @@ importers:
       commander:
         specifier: 'catalog:'
         version: 13.1.0
+      sharp:
+        specifier: 'catalog:'
+        version: 0.35.5(@types/node@24.13.3)
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -3915,6 +3918,12 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 1.0.0-rc.4-5d5b77c(@cloudflare/workers-types@4.20260702.1)(@electric-sql/pglite@0.5.8)(@sinclair/typebox@0.34.52)(@types/pg@8.23.1)(bun-types@1.4.2)(pg@8.23.1)(postgres@3.4.9)(zod@4.6.7)
+      jpeg-js:
+        specifier: 'catalog:'
+        version: 0.4.4
+      upng-js:
+        specifier: 'catalog:'
+        version: 2.1.0
       wrangler:
         specifier: 'catalog:'
         version: 4.151.1(@types/node@24.13.3)
@@ -3922,6 +3931,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3
+      '@types/upng-js':
+        specifier: 'catalog:'
+        version: 2.1.5
       '@typescript/native':
         specifier: 'catalog:'
         version: typescript@7.0.2

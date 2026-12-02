@@ -21,3 +21,14 @@ It rejects redirects. Missing configuration disables HTTP imports with a 503.
 If the two configured credentials differ, Live returns 401 and the REST caller
 receives 502. Health checks and Editor WebSocket connections work independently
 of this credential.
+
+## Queue image thumbnails
+
+Set `THUMBNAILS_ENABLED=true` on the production Live service in Railway.
+Provide `CLOUDFLARE_ACCOUNT_ID`, the production `iiif-processing` queue ID
+in `IIIF_QUEUE_ID`, and a Cloudflare token with queue write access in
+`IIIF_QUEUE_TOKEN`. Development and local services default to disabled.
+
+After saving a georeferenced map, Live queues the canonical image if its
+thumbnails are missing. A queue error is logged and a later edit or IIIF
+import can schedule the image again.

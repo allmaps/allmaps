@@ -8,14 +8,16 @@ import { ResourceFetchError } from '@allmaps/stdlib'
 import { getPgContext, type PgDb } from '@allmaps/db'
 import { ResponseError } from '@allmaps/api-shared'
 import {
-  importTaskSchema,
-  type ImportTask
+  processingTaskSchema,
+  type ProcessingTask
 } from '@allmaps/api-shared/processing'
+import { missingThumbnails } from '@allmaps/api-shared/db'
 import { getMetadataProcessors } from '@allmaps/iiif-inspector'
 import { deriveMetadata, type MetadataPage } from './derive-metadata.js'
 import { importResource } from './import-resource.js'
+import { publishThumbnails } from './thumbnails.js'
 
-export class IiifProcessing extends WorkflowEntrypoint<Env, ImportTask> {
+export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
   private databaseStep<T extends Rpc.Serializable<T>>(
     step: WorkflowStep,
     name: string,
@@ -44,34 +46,68 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ImportTask> {
     )
   }
 
-  async run(event: WorkflowEvent<ImportTask>, step: WorkflowStep) {
-    const task = importTaskSchema.safeParse(event.payload)
-    if (!task.success)
-      throw new NonRetryableError('Invalid IIIF import message')
+  async run(event: WorkflowEvent<ProcessingTask>, step: WorkflowStep) {
+    const parsed = processingTaskSchema.safeParse(event.payload)
+    if (!parsed.success)
+      throw new NonRetryableError('Invalid IIIF processing message')
+    const task = parsed.data
+    const { IMAGES, THUMBNAILS } = this.env
+    if (task.type === 'thumbnail') {
+      if (!IMAGES || !THUMBNAILS) return
+      await this.databaseStep(step, 'Publish thumbnails', (db) =>
+        publishThumbnails(db, { IMAGES, THUMBNAILS }, task.imageId)
+      )
+      return
+    }
 
     const source = await this.databaseStep(
       step,
       'Verify and save source',
-      (db) => importResource(db, task.data)
+      (db) => importResource(db, task)
     )
-    const { resourceType } = task.data
-    if (resourceType === 'image' && !getMetadataProcessors('image').length)
-      return source
-
-    const processPage = (page: MetadataPage | null) =>
-      this.databaseStep(
-        step,
-        `Derive metadata from ${page?.offset ?? 0}`,
-        (db) => deriveMetadata(db, resourceType, source.id, page)
-      )
-    let nextPage = await processPage(null)
-    while (nextPage) nextPage = await processPage(nextPage)
+    const { resourceType } = task
+    if (resourceType === 'manifest' || getMetadataProcessors('image').length) {
+      const processPage = (page: MetadataPage | null) =>
+        this.databaseStep(
+          step,
+          `Derive metadata from ${page?.offset ?? 0}`,
+          (db) => deriveMetadata(db, resourceType, source.id, page)
+        )
+      let nextPage = await processPage(null)
+      while (nextPage) nextPage = await processPage(nextPage)
+    }
+    if (IMAGES && THUMBNAILS) {
+      const enqueuePage = (after: string) =>
+        this.databaseStep(
+          step,
+          `Queue thumbnails after ${after || 'start'}`,
+          async (db) => {
+            const images = await missingThumbnails(
+              db,
+              resourceType,
+              source.id,
+              { after, limit: 100 }
+            )
+            if (images.length) {
+              await this.env.IIIF_QUEUE.sendBatch(
+                images.map(({ id }) => ({
+                  body: { type: 'thumbnail', imageId: id },
+                  contentType: 'json'
+                }))
+              )
+            }
+            return images.length === 100 ? images[images.length - 1].id : ''
+          }
+        )
+      let after = await enqueuePage('')
+      while (after) after = await enqueuePage(after)
+    }
     return source
   }
 }
 
 export default {
-  async queue(batch: MessageBatch<ImportTask>, env: Env) {
+  async queue(batch: MessageBatch<ProcessingTask>, env: Env) {
     const { errors } = await env.PROCESS.createBatch({
       instances: batch.messages.map((message) => ({
         id: message.id,
@@ -87,4 +123,4 @@ export default {
       else message.ack()
     }
   }
-} satisfies ExportedHandler<Env, ImportTask>
+} satisfies ExportedHandler<Env, ProcessingTask>

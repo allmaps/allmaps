@@ -1,0 +1,166 @@
+import sharp from 'sharp'
+import { expect, it, vi } from 'vitest'
+import { generateId } from '../../../packages/id/src/index.ts'
+import { Image } from '@allmaps/iiif-parser'
+import AllmapsShareDB from '../../../apis/live/src/sharedb/sharedb.ts'
+import { storeImage } from '../../../packages/api-shared/src/queries/iiif.ts'
+import { createTestContext } from '../test/helpers/context.ts'
+import { fixtureMap } from '../test/fixtures/map.ts'
+import { publishThumbnails } from '../../../workers/iiif-processing/src/thumbnails.ts'
+import { thumbnailSource } from '../../../workers/iiif-processing/src/thumbnail-source.ts'
+
+it('retries partial R2 writes before marking a georeferenced image ready', async ({
+  onTestFinished
+}) => {
+  const { db, close, rest, env } = await createTestContext({ seed: 'map' })
+  onTestFinished(close)
+  const imageId = await generateId(fixtureMap.resource.id)
+  const image = () => db.query.images.findFirst({ where: { id: imageId } })
+  const source = (await image())!.data as Record<string, unknown>
+  await storeImage(db, source)
+  const fetchFn = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => new Response('fixture image'))
+  const put = vi
+    .fn()
+    .mockResolvedValue({})
+    .mockResolvedValueOnce({})
+    .mockRejectedValueOnce(new Error('R2 unavailable'))
+  const transform = vi.fn(() => ({
+    output: async () => ({ response: () => new Response('webp') })
+  }))
+  const bindings = {
+    IMAGES: { input: () => ({ transform }) },
+    THUMBNAILS: { put }
+  } as unknown as Parameters<typeof publishThumbnails>[1]
+  try {
+    await expect(publishThumbnails(db, bindings, imageId)).rejects.toThrow(
+      'R2 unavailable'
+    )
+    expect((await image())?.thumbnailUpdatedAt).toBeNull()
+    expect(put).toHaveBeenCalledTimes(2)
+    put.mockClear()
+    transform.mockClear()
+    await publishThumbnails(db, bindings, imageId)
+    expect(put.mock.calls.map(([key]) => key)).toEqual(
+      [256, 512, 1024].map((size) => `${imageId}/${size}.webp`)
+    )
+    for (const [index, size] of [256, 512, 1024].entries()) {
+      expect(transform).toHaveBeenNthCalledWith(index + 1, {
+        width: size,
+        height: size,
+        fit: 'scale-down'
+      })
+    }
+    for (const [, body] of put.mock.calls) {
+      expect(body).toBeInstanceOf(ArrayBuffer)
+      expect(new TextDecoder().decode(body)).toBe('webp')
+    }
+    const ready = (await image())!.thumbnailUpdatedAt
+    expect(ready).toBeInstanceOf(Date)
+    const response = await rest.handle(
+      new Request(`${env.PUBLIC_REST_BASE_URL}/images/${imageId}`)
+    )
+    expect(await response.json()).toMatchObject({
+      thumbnailUpdatedAt: ready!.toISOString()
+    })
+    await publishThumbnails(db, bindings, imageId)
+    expect(put).toHaveBeenCalledTimes(3)
+    await storeImage(db, source)
+    expect((await image())!.thumbnailUpdatedAt).toEqual(ready)
+    await storeImage(db, { ...source, width: 1200 })
+    expect((await image())!.thumbnailUpdatedAt).toBeNull()
+    fetchFn.mockImplementationOnce(async () => {
+      await storeImage(db, { ...source, width: 1400 })
+      return new Response('stale fixture image')
+    })
+    await expect(publishThumbnails(db, bindings, imageId)).rejects.toThrow(
+      'Image changed'
+    )
+    expect(put).toHaveBeenCalledTimes(3)
+    expect((await image())!.thumbnailUpdatedAt).toBeNull()
+  } finally {
+    fetchFn.mockRestore()
+  }
+})
+
+it('checks tile budgets before requesting tiles and uses a coarser level when it fits', async ({
+  onTestFinished
+}) => {
+  const info = (scaleFactors: number[]) =>
+    Image.parse({
+      id: 'https://tiles.example/map',
+      type: 'ImageService3',
+      profile: 'level0',
+      protocol: 'http://iiif.io/api/image',
+      width: 16384,
+      height: 16384,
+      tiles: [{ width: 64, scaleFactors }]
+    })
+  const tileImage = (background: string) =>
+    sharp({ create: { width: 64, height: 64, channels: 3, background } })
+      .jpeg()
+      .toBuffer()
+  const blue = await tileImage('blue')
+  const red = await tileImage('red')
+  const fetchFn = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(
+      async (url) =>
+        new Response(
+          new Uint8Array(String(url).includes('/14336,14336,') ? red : blue)
+        )
+    )
+  onTestFinished(() => fetchFn.mockRestore())
+  const oversized = info([16])
+  const grid = vi.spyOn(oversized, 'getImageRequest')
+  const tile = vi.spyOn(oversized, 'getTileImageRequest')
+  await expect(thumbnailSource(oversized)).rejects.toThrow(
+    'no bounded thumbnail'
+  )
+  expect(grid).not.toHaveBeenCalled()
+  expect(tile).not.toHaveBeenCalled()
+  expect(fetchFn).not.toHaveBeenCalled()
+  const sheet = await thumbnailSource(info([16, 32]))
+  const bytes = Buffer.from(await sheet.arrayBuffer())
+  expect(await sharp(bytes).metadata()).toMatchObject({
+    width: 512,
+    height: 512,
+    format: 'png'
+  })
+  const lastTile = await sharp(bytes)
+    .extract({ left: 500, top: 500, width: 1, height: 1 })
+    .raw()
+    .toBuffer()
+  expect(lastTile[0]).toBeGreaterThan(240)
+  expect(lastTile[2]).toBeLessThan(10)
+  expect(fetchFn).toHaveBeenCalledTimes(64)
+})
+
+it('queues thumbnails after a georeferenced edit commits and recovers on a later edit', async () => {
+  const { db, close } = await createTestContext({ seed: 'map' })
+  const sendBatch = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('queue unavailable'))
+    .mockResolvedValue(undefined)
+  const live = new AllmapsShareDB({ db }, { sendBatch })
+  try {
+    const edited = structuredClone(fixtureMap)
+    edited.gcps[0].geo = [4.891, 52.371]
+    const [{ imageId }] = await live.saveMaps([edited])
+    await live.flushPendingSnapshots()
+    expect(live.persistErrors).toBe(0)
+    expect(
+      await db.query.maps.findFirst({ where: { imageId, latest: true } })
+    ).toBeDefined()
+    await live.saveMaps([fixtureMap])
+    await live.flushPendingSnapshots()
+    expect(sendBatch).toHaveBeenCalledTimes(2)
+    expect(sendBatch).toHaveBeenLastCalledWith([
+      { body: { type: 'thumbnail', imageId }, contentType: 'json' }
+    ])
+  } finally {
+    await live.close()
+    await close()
+  }
+})

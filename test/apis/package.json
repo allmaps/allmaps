@@ -25,6 +25,7 @@
     "@allmaps/tools-iiif-server": "workspace:*"
   },
   "devDependencies": {
+    "sharp": "catalog:",
     "typescript": "catalog:",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
