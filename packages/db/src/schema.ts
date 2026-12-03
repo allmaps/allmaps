@@ -27,7 +27,10 @@ import {
   iiifRelationsPart
 } from './schema/iiif.js'
 
+import { statisticsDaily } from './schema/statistics.js'
+
 export const schema = {
+  statisticsDaily,
   derivedMetadata,
   ops,
   snapshots,

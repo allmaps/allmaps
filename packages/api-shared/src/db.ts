@@ -88,3 +88,8 @@ export { changeOrganizationMember } from './queries/members.js'
 export { findMatchingSource } from './queries/freshness.js'
 export { manifestNeedsYears } from './queries/missing-years.js'
 export { missingThumbnails, thumbnailEligible } from './queries/thumbnails.js'
+
+export {
+  backfillDailyStatistics,
+  refreshDailyStatistics
+} from './queries/daily-domain-statistics.js'
