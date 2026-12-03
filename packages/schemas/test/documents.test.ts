@@ -99,6 +99,36 @@ test('the root JSON index links to every published document', async () => {
   assert.deepEqual(indexedPaths.sort(), publishedPaths.sort())
 })
 
+test('analysis vocabulary describes the terms used by the annotation context', async () => {
+  const vocabulary = await readJson<NodeObject>(
+    '../dist/site/annotation-metadata/1/vocabulary.json'
+  )
+  const expanded = await jsonld.expand(vocabulary, options)
+  const context = await readJson<{
+    '@context': { allmapsAnalysis: { '@context': Record<string, string> } }
+  }>('../dist/site/annotation-metadata/1/context.json')
+  const terms = context['@context'].allmapsAnalysis['@context']
+  const rdfs = 'http://www.w3.org/2000/01/rdf-schema#'
+  for (const field of ['scale', 'area', 'year']) {
+    const term = expanded.find((node) => node['@id'] === terms[field])
+    assert.ok(term, field)
+    assert.deepEqual(term['@type'], [
+      'http://www.w3.org/1999/02/22-rdf-syntax-ns#Property'
+    ])
+    assert.deepEqual(term[rdfs + 'label'], [
+      { '@language': 'en', '@value': field }
+    ])
+    const comment = z.object({
+      '@language': z.literal('en'),
+      '@value': z.string().min(1)
+    })
+    comment
+      .array()
+      .min(1)
+      .parse(term[rdfs + 'comment'])
+  }
+})
+
 for (const [version, schema] of [
   [1, SerializedGeoreferencedMap1Schema],
   [2, SerializedGeoreferencedMap2Schema]

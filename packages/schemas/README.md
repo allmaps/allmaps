@@ -17,7 +17,7 @@ Allmaps uses IIIF’s `seeAlso` alongside two terms from the [annotation metadat
 
 - `hasVersion` links to the version of the map returned in the response.
 - `target.source.seeAlso` links to the Allmaps image Annotation Page. Each Canvas and Manifest in the `partOf` tree links to its own page the same way. An image page can carry its own `hasVersion`.
-- `body.allmapsAnalysis` holds computed results, including the map year when available. `area` is the ground area of the georeferenced mask in square metres. `scale` is the square root of the ratio between the resource mask area in square pixels and its ground area in square metres, expressed in pixels per metre.
+- `body.allmapsAnalysis` holds computed results. The [analysis vocabulary](https://schemas.allmaps.org/annotation-metadata/1/vocabulary.json) defines `scale`, `area`, and `year`, including the measurement units and how Allmaps selects a year.
 
 ## Build and test
 
