@@ -10,14 +10,18 @@ import {
 } from './annotation/annotation.0.js'
 import {
   AnnotationSchema as Annotation1Schema,
+  Source1Schema,
+  Source2Schema,
+  Canvas3Schema,
   AnnotationPageSchema as AnnotationPage1Schema,
   FeaturePropertiesSchema as Annotation1FeaturePropertiesSchema,
   SvgSelectorSchema as SvgSelector1Schema,
   TargetSchema as Target1Schema,
-  SourceSchema as Source1Schema
+  SourceSchema as CoreSourceSchema
 } from './annotation/annotation.1.js'
 import {
   AnnotationMetadataSchema,
+  resourceLinks,
   ResourceTypeSchema,
   PointGeometrySchema,
   ImageServiceSchema,
@@ -25,9 +29,19 @@ import {
   PartOfSchema
 } from './shared.js'
 
-const AnnotationWithAllmapsSchema = Annotation1Schema.extend(
-  AnnotationMetadataSchema.shape
-)
+const AnnotationWithAllmapsSchema = Annotation1Schema.extend({
+  hasVersion: AnnotationMetadataSchema.shape.hasVersion,
+  body: Annotation1Schema.shape.body.extend({
+    allmapsAnalysis: AnnotationMetadataSchema.shape.allmapsAnalysis
+  }),
+  target: Target1Schema.extend({
+    source: z.union([
+      Source1Schema.extend(resourceLinks),
+      Source2Schema.extend(resourceLinks),
+      Canvas3Schema.extend(resourceLinks)
+    ])
+  })
+})
 const AnnotationPageWithAllmapsSchema = AnnotationPage1Schema.extend({
   items: AnnotationWithAllmapsSchema.array()
 })
@@ -69,7 +83,7 @@ export {
   Annotation1FeaturePropertiesSchema as FeaturePropertiesSchema,
   SvgSelector1Schema as SvgSelectorSchema,
   Target1Schema as TargetSchema,
-  Source1Schema as SourceSchema,
+  CoreSourceSchema as SourceSchema,
 
   // All versions
   AnnotationAllVersionsSchema,

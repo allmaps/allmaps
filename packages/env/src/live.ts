@@ -1,9 +1,13 @@
 import { z } from 'zod'
 
 import { apiEnvSchema, liveImportEnvSchema } from './fragments.js'
-import { parseEnvSchema } from './shared.js'
+import { envBoolean, parseEnvSchema } from './shared.js'
 
-export const liveEnvSchema = apiEnvSchema.and(liveImportEnvSchema)
+export const liveEnvSchema = apiEnvSchema.and(
+  liveImportEnvSchema.extend({
+    THUMBNAILS_ENABLED: envBoolean.optional().default(false)
+  })
+)
 
 export type LiveEnv = z.infer<typeof liveEnvSchema>
 

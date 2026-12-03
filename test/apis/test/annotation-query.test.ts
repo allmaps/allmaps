@@ -79,7 +79,7 @@ describe('annotation query parameters', () => {
       'INSERT INTO iiif.manifests_canvases (manifest_id, canvas_id) VALUES ($1, $2)',
       [secondManifest, image.canvasId]
     )
-    // A second canvas in the same manifest should not add another manifest page.
+    // The second canvas belongs only to the new manifest.
     const secondCanvas = 'fedcba9876543210'
     await context.client.query(
       'INSERT INTO iiif.canvases (id, uri, width, height) VALUES ($1, $2, 1000, 1000)',
@@ -101,34 +101,55 @@ describe('annotation query parameters', () => {
     )
     expect(annotation).toMatchObject({
       hasVersion: base + paths.get('version'),
-      allmapsAnalysis: { scale: expect.any(Number), area: expect.any(Number) },
-      annotationPages: expect.arrayContaining([
-        {
-          id: base + paths.get('image'),
-          type: 'AnnotationPage',
-          about: {
-            id: image.uri,
-            type: expect.stringMatching(/^ImageService/)
-          },
-          hasVersion: base + paths.get('imageVersion')
-        },
-        expect.objectContaining({
-          id: base + paths.get('canvas'),
-          about: { id: expect.any(String), type: 'Canvas' }
-        }),
-        expect.objectContaining({ id: base + paths.get('manifest') }),
-        {
-          id: base + '/manifests/' + secondManifest,
-          type: 'AnnotationPage',
-          about: { id: manifestUri, type: 'Manifest' }
+      body: {
+        allmapsAnalysis: { scale: expect.any(Number), area: expect.any(Number) }
+      },
+      target: {
+        source: {
+          id: image.uri,
+          seeAlso: [
+            {
+              id: base + paths.get('image'),
+              type: 'AnnotationPage',
+              hasVersion: base + paths.get('imageVersion')
+            }
+          ]
         }
-      ])
+      }
     })
+    expect(annotation).not.toHaveProperty('annotationPages')
+    expect(annotation).not.toHaveProperty('allmapsAnalysis')
     expect(annotation.body).not.toHaveProperty('_allmaps')
-    const ids = annotation.annotationPages.map(
-      (item: { id: string }) => item.id
+    const canvases = annotation.target.source.partOf
+    const second = canvases.find(
+      (canvas: { id: string }) => canvas.id === manifestUri + '/canvas/2'
     )
-    expect(new Set(ids).size).toBe(ids.length)
+    const shared = canvases.find(
+      (canvas: { id: string }) => canvas.id !== second.id
+    )
+    const manifest = {
+      id: manifestUri,
+      type: 'Manifest',
+      seeAlso: [
+        { id: base + '/manifests/' + secondManifest, type: 'AnnotationPage' }
+      ]
+    }
+    expect(second).toMatchObject({
+      type: 'Canvas',
+      seeAlso: [{ id: base + '/canvases/' + secondCanvas }],
+      partOf: [manifest]
+    })
+    expect(shared.seeAlso).toMatchObject([{ id: base + paths.get('canvas') }])
+    expect(shared.partOf).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining(manifest),
+        expect.objectContaining({
+          seeAlso: [
+            { id: base + paths.get('manifest'), type: 'AnnotationPage' }
+          ]
+        })
+      ])
+    )
   })
 
   it.each([

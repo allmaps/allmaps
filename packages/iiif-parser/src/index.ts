@@ -1,3 +1,7 @@
+export {
+  generateIiifChecksum,
+  generateIiifChecksumSync
+} from './lib/checksum.js'
 export { IIIF } from './classes/iiif.js'
 export { Collection, EmbeddedCollection } from './classes/collection.js'
 export { Manifest, EmbeddedManifest } from './classes/manifest.js'

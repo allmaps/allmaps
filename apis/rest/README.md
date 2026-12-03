@@ -3,15 +3,22 @@
 See [Hyperdrive setup](../HYPERDRIVE.md) for database connections and local
 development, and [cache policies](../CACHE-POLICIES.md) for the endpoint audit.
 
+## Inferred map year
+
+REST maps can include an inferred year in `_allmaps.year`.
+The API uses numeric estimates from the current IIIF source and year processor.
+A canvas year takes precedence over a manifest year. The field is omitted if
+no year is available or if estimates at the preferred level disagree.
+
 ## IIIF image aliases
 
 `GET /images/:imageId` returns the image record for a canonical ID. For a known
 alias it returns a short-lived `302` to that record. New image IDs hash the exact
 service URI declared in the preferred service's `info.json`. Dimensions come
 from the same response. Registering a manifest stores its canvas links without
-requesting image metadata. When Editor opens an image for editing, it sends
-`PUT /images/:imageId` with `{"url":"…/info.json","resolve":true}` to obtain
-the current document URI and full metadata. Verified metadata is reused.
+requesting image metadata. Editor looks up candidate service IDs with GET, follows known aliases and
+reads the publisher's info.json. It can reuse a saved copy through
+`GET /images/:imageId/info.json` if the publisher is unavailable.
 Services listed together on a painting body can share
 an image when the manifest publisher controls their domains. Discovery uses
 the preferred service when neither service has edits. If one group has edits,
@@ -23,8 +30,7 @@ Each manifest–canvas link stores the publisher’s trusted group in
 `image_service_uris`. An empty array means registration found no trusted
 group. A null value identifies a link created before service indexing.
 The manifest detail response reports `imageServicesIndexed` per canvas.
-Editor refreshes a previously registered manifest when it first encounters
-an unindexed canvas with multiple services.
+Editor can inspect existing service records before a canvas has been indexed.
 
 An administrator can move an image when its IIIF service URI changes. For
 example, if `https://maps.example.org/iiif/2/sheet-7` moves to
@@ -56,6 +62,15 @@ image and checksum.
 The schema migration creates an empty alias table. Reconciliation of historical
 documents is a separate operation. A future institution-scoped bulk route can
 dry-run URL substitutions and invoke the same single-image migration per result.
+
+## Image thumbnails
+
+An image's `thumbnailUpdatedAt` timestamp indicates that all three WebP
+thumbnails are ready. When present, use the canonical image ID to request
+`https://thumbnails.allmaps.org/{imageId}/{size}.webp`. Choose `256`, `512`
+or `1024` for the maximum long edge in pixels. For a development API response,
+use `dev.thumbnails.allmaps.org` with the same path. A null timestamp means the
+current image has no published set yet.
 
 ## Develop OAuth callback proxy
 
@@ -140,9 +155,7 @@ automatically. The apex domain, other nested subdomains, and nonstandard ports
 are outside these rules. A localhost REST instance also trusts HTTP localhost
 origins for local Console development.
 
-Public reads are available cross-origin without credentials. Editor can
-register a single image or manifest using its existing credential-free `PUT`
-routes. Other browser writes require a trusted origin. Direct CLI and
+Public reads are available cross-origin without credentials. Browser writes require a trusted origin. Direct CLI and
 server-side requests without a browser origin continue to use normal route
 authentication and permissions.
 
@@ -159,7 +172,7 @@ Bounded collection queries default to 50 items. Supply a positive integer for
 `limit` to request a different size. The API caps the result
 according to the caller. REST and Annotations use the same limits.
 
-| Caller | Maximum items per request | Planned maximum pages per traversal |
+| Caller | Maximum items per request | Maximum pages per traversal |
 | --- | ---: | ---: |
 | Public or anonymous session | 50 | 5 |
 | Signed-in user | 100 | 10 |
@@ -170,7 +183,52 @@ according to the caller. REST and Annotations use the same limits.
 Contributor, Supporter, and Innovator qualify for the organization limit.
 Members use their account limit outside that organization. Complete map and
 annotation responses for an individual IIIF resource still include every map.
-The page caps take effect when the APIs support cursor pagination.
+
+## Cursor pagination
+
+Add `cursor=*` to the first GET request when you want to browse more than one
+page. For example, `/maps?modifiedAfter=2026-01-01&limit=20&cursor=*` returns
+the 20 most recently edited matching maps. Follow the URL marked `rel="next"`
+in the HTTP `Link` header. The traversal ends when that header is absent,
+including when the caller reaches their page cap.
+
+| API                  | Collection                              | Supported filters for browsing                                                     |
+| -------------------- | --------------------------------------- | ---------------------------------------------------------------------------------- |
+| REST                 | `/users` (admins)                       | Account directory in creation order                                                |
+| REST                 | `/organizations`                        | Existing directory filters, in organization name order                             |
+| REST                 | `/organizations/:organizationId/images` | Requires `georeferenced=false`, in image ID order                                  |
+| REST and Annotations | `/maps`                                 | Recent edits, optionally filtered by `modifiedAfter`                               |
+| Annotations          | `/organizations/:slug`                  | Recent organization edits, optionally filtered by `modifiedAfter`                  |
+| Annotations          | `/maps`                                 | `intersects=latitude,longitude` with optional `maxArea`, in descending scale order |
+
+An ordinary request uses the existing query and item limit. Explicit cursor
+requests on unsupported endpoints or with unsupported filters return HTTP 400.
+All pages retain the route’s usual response body. Browser clients can read
+the `Link` header through CORS.
+
+Cursors expire 24 hours after the first page. The API signs them with
+`BETTER_AUTH_SECRET` and verifies the endpoint, filters, order and effective
+page size. Rotating that secret invalidates existing cursors. Invalid or
+expired tokens return HTTP 400. Each page applies the caller’s current access
+and returns HTTP 403 if the cursor exceeds their allowance.
+
+Each request reads current data. Maps sort by most recent update time or by
+scale for a point search, with the full map key breaking ties. A map edited
+while browsing can move to an earlier page. Start a new traversal to refresh
+the results or change filters.
+
+The `20261130214553_pagination-ordering` migration adds the indexes for the
+organization and user directories and extends the latest georeferenced maps
+index with the map key. Organization names support up to 255 Unicode characters
+so the full name fits in the index and in pagination links. The migration checks
+existing names before building the indexes. To identify names that need to be
+shortened before rollout, run:
+
+```sql
+SELECT id, slug, char_length(name) AS name_length
+FROM organizations
+WHERE char_length(name) > 255;
+```
 
 ## Organization permissions and IIIF imports
 
@@ -203,5 +261,10 @@ Allmaps admin. REST checks the current session, then forwards the import to Live
 using the shared `LIVE_IMPORT_SECRET`. Configure both services before deployment.
 See the [Live API setup instructions](../live/README.md#configure-http-imports).
 
-Editor uses the existing single-resource `PUT` routes when opening a source.
-Those routes retain their existing behavior.
+Image import POSTs accept a service base URL or its `info.json` URL.
+Import POSTs return an empty `202` after the queue accepts the resources.
+A malformed HTTP URL returns `400`. If an individual message exceeds the
+queue size limit, REST returns `413` before queueing any of the submission.
+Queue submission failures return `503`.
+
+Opening a resource in Editor only reads data. After ShareDB commits a user edit, Live submits the image and optional manifest with their parsed checksums to the authenticated `POST /internal/iiif/imports/:imageId` endpoint. Matching sources with the required canvas association skip the queue at any age. The worker verifies the publisher copy and its relationship to the edited image. Document creation and automatic map-format upgrades do not request imports.

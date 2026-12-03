@@ -1,0 +1,141 @@
+import {
+  WorkflowEntrypoint,
+  type WorkflowEvent,
+  type WorkflowStep
+} from 'cloudflare:workers'
+import { NonRetryableError } from 'cloudflare:workflows'
+import { ResourceFetchError } from '@allmaps/stdlib'
+import { getPgContext, type PgDb } from '@allmaps/db'
+import { ResponseError } from '@allmaps/api-shared'
+import {
+  processingTaskSchema,
+  type ProcessingTask
+} from '@allmaps/api-shared/processing'
+import { missingThumbnails } from '@allmaps/api-shared/db'
+import { getMetadataProcessors } from '@allmaps/iiif-inspector'
+import { deriveMetadata, type MetadataPage } from './derive-metadata.js'
+import { importResource } from './import-resource.js'
+import { publishThumbnails } from './thumbnails.js'
+
+export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
+  protected readonly thumbnailsEnabled: boolean = true
+
+  private databaseStep<T extends Rpc.Serializable<T>>(
+    step: WorkflowStep,
+    name: string,
+    operation: (db: PgDb) => Promise<T>
+  ) {
+    return step.do(
+      name,
+      { retries: { limit: 4, delay: '10 seconds', backoff: 'exponential' } },
+      async () => {
+        const { db, close } = getPgContext(this.env.HYPERDRIVE.connectionString)
+        try {
+          return await operation(db)
+        } catch (error) {
+          if (
+            (error instanceof ResponseError ||
+              error instanceof ResourceFetchError) &&
+            error.status !== undefined &&
+            [400, 403, 404, 422].includes(error.status)
+          )
+            throw new NonRetryableError(error.message)
+          throw error
+        } finally {
+          await close()
+        }
+      }
+    )
+  }
+
+  private async processMetadata(
+    step: WorkflowStep,
+    resourceType: 'manifest' | 'image',
+    id: string,
+    kind?: 'year'
+  ) {
+    const processPage = (page: MetadataPage | null) =>
+      this.databaseStep(
+        step,
+        `Inspect metadata, canvas offset ${page?.offset ?? 0}`,
+        (db) => deriveMetadata(db, resourceType, id, page, { kind })
+      )
+    let nextPage = await processPage(null)
+    while (nextPage) nextPage = await processPage(nextPage)
+  }
+
+  async run(event: WorkflowEvent<ProcessingTask>, step: WorkflowStep) {
+    const parsed = processingTaskSchema.safeParse(event.payload)
+    if (!parsed.success)
+      throw new NonRetryableError('Invalid IIIF processing message')
+    const task = parsed.data
+    if (task.type === 'thumbnail') {
+      if (!this.thumbnailsEnabled) return
+      await this.databaseStep(step, 'Publish thumbnails', (db) =>
+        publishThumbnails(db, this.env, task.imageId)
+      )
+      return
+    }
+
+    if (task.type === 'metadata') {
+      await this.processMetadata(step, 'manifest', task.manifestId, task.kind)
+      return
+    }
+
+    const source = await this.databaseStep(
+      step,
+      'Verify and save source',
+      (db) => importResource(db, task)
+    )
+    const { resourceType } = task
+    if (resourceType === 'manifest' || getMetadataProcessors('image').length) {
+      await this.processMetadata(step, resourceType, source.id)
+    }
+    if (this.thumbnailsEnabled) {
+      const enqueuePage = (after: string) =>
+        this.databaseStep(
+          step,
+          `Queue thumbnails after ${after || 'start'}`,
+          async (db) => {
+            const images = await missingThumbnails(
+              db,
+              resourceType,
+              source.id,
+              { after, limit: 100 }
+            )
+            if (images.length) {
+              await this.env.IIIF_QUEUE.sendBatch(
+                images.map(({ id }) => ({
+                  body: { type: 'thumbnail', imageId: id },
+                  contentType: 'json'
+                }))
+              )
+            }
+            return images.length === 100 ? images[images.length - 1].id : ''
+          }
+        )
+      let after = await enqueuePage('')
+      while (after) after = await enqueuePage(after)
+    }
+    return source
+  }
+}
+
+export default {
+  async queue(batch: MessageBatch<ProcessingTask>, env: Env) {
+    const { errors } = await env.PROCESS.createBatch({
+      instances: batch.messages.map((message) => ({
+        id: message.id,
+        params: message.body
+      }))
+    })
+    // A redelivery can find the instance already running or completed.
+    const failedIndices = new Set(
+      errors.filter((error) => error.code !== 10405).map((error) => error.index)
+    )
+    for (const [index, message] of batch.messages.entries()) {
+      if (failedIndices.has(index)) message.retry()
+      else message.ack()
+    }
+  }
+} satisfies ExportedHandler<Env, ProcessingTask>

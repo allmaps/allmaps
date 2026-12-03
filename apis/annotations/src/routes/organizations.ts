@@ -1,12 +1,19 @@
 import { apiExamples, mapsQuerySchema } from '@allmaps/api-shared/elysia'
-import { ResponseError, setCacheControl } from '@allmaps/api-shared'
+import {
+  readBrowsePage,
+  paginationQueryProperties,
+  paginationDetail,
+  ResponseError,
+  normalizeMapsQueryParams
+} from '@allmaps/api-shared'
+import { t } from 'elysia'
+
 import { queryMaps, queryOrganizationBySlug } from '@allmaps/api-shared/db'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { AnnotationsEnv } from '@allmaps/env/annotations'
 
 import { createElysia, createBetterAuthPlugin, RegExpRoute } from '../elysia.js'
-import { readAnnotationQuery } from '../query.js'
 
 const organizationRoute = new RegExpRoute<{
   organizationSlug: string
@@ -31,7 +38,15 @@ export function createOrganizationsRoutes(
     .use(createBetterAuthPlugin(betterAuth))
     .get(
       `/organizations/${organizationRoute.path}`,
-      async ({ request, env, db, params, set, getOrganizationLimitRole }) => {
+      async ({
+        request,
+        query,
+        env,
+        db,
+        params,
+        set,
+        getOrganizationLimitRole
+      }) => {
         const { organizationSlug, ext } = organizationRoute.parse(params)
         const organization = await queryOrganizationBySlug(
           db,
@@ -43,22 +58,29 @@ export function createOrganizationsRoutes(
           throw new ResponseError('Organization not found', 404)
         }
 
-        const { filters, userRole } = await readAnnotationQuery(request, () =>
-          getOrganizationLimitRole({ slug: organizationSlug })
-        )
-        setCacheControl(
+        const filters = normalizeMapsQueryParams(request)
+        const { userRole, pagination } = await readBrowsePage(
+          request,
           set,
-          userRole === 'public' ? 'public-medium' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          {
+            cursor: query.cursor,
+            limit: filters.limit,
+            getRole: (current) =>
+              getOrganizationLimitRole({ slug: organizationSlug }, current),
+            order: ext ? undefined : 'maps:updated:v1',
+            publicCache: 'public-medium'
+          }
         )
-
         const format = ext === 'geojson' ? 'geojson' : 'annotation'
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
           db,
           {
             ...filters,
+            organizationSlug,
             userRole,
-            organizationSlug
+            pagination
           },
           {
             id: request.url,
@@ -71,11 +93,15 @@ export function createOrganizationsRoutes(
       },
       {
         params: organizationRoute.params,
-        query: mapsQuerySchema,
+        query: t.Object({
+          ...mapsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get annotations for an organization',
           description:
-            'Retrieve an `AnnotationPage` for current georeferenced maps associated with a partner organization’s IIIF image domains. Use the organization slug from the REST API. Append `.geojson` for a GeoJSON `FeatureCollection` of footprints. For example, `GET /organizations/bnf?limit=10`.',
+            'Retrieve an `AnnotationPage` for current georeferenced maps associated with a partner organization’s IIIF image domains. Use the organization slug from the REST API. Append `.geojson` for a GeoJSON `FeatureCollection` of footprints. Cursor browsing supports recent edits in the AnnotationPage format with optional modifiedAfter. For example, `GET /organizations/bnf?limit=10`.',
           tags: ['Organizations']
         }
       }

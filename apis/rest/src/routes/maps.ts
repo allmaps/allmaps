@@ -1,3 +1,13 @@
+import { serviceBaseUrl } from '@allmaps/api-shared/service-auth'
+import {
+  readBrowsePage,
+  paginationQueryProperties,
+  paginationDetail,
+  ResponseError,
+  normalizeMapsQueryParams,
+  needsElevatedLimitRole,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
 import type { DocumentDecoration } from 'elysia'
 
@@ -9,18 +19,13 @@ import {
 
 import { validateGeoreferencedMap } from '@allmaps/annotation'
 import type { Db } from '@allmaps/db'
+
 import {
   queryMaps,
   queryChecksums,
   archiveMap,
   resolveImageServices
 } from '@allmaps/api-shared/db'
-import {
-  ResponseError,
-  needsElevatedLimitRole,
-  normalizeMapsQueryParams,
-  setCacheControl
-} from '@allmaps/api-shared'
 
 import {
   RegExpRoute,
@@ -121,20 +126,8 @@ async function writeMaps(db: Db, env: RestEnv, body: unknown, mapId?: string) {
 
   const path =
     mapId === undefined ? '/maps' : `/maps/${encodeURIComponent(mapId)}`
-  const url = new URL(env.PUBLIC_LIVE_BASE_URL)
-  const localHttp =
-    url.protocol === 'http:' &&
-    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-  if (
-    (url.protocol !== 'https:' && !localHttp) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash
-  ) {
-    return error(503, 'Live imports require HTTPS or local HTTP')
-  }
-
+  const url = serviceBaseUrl(env.PUBLIC_LIVE_BASE_URL)
+  if (!url) return error(503, 'Live imports require HTTPS or local HTTP')
   url.pathname = url.pathname.replace(/\/+$/, '') + path
 
   const mapOrMaps = validateGeoreferencedMap(body)
@@ -155,10 +148,13 @@ async function writeMaps(db: Db, env: RestEnv, body: unknown, mapId?: string) {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${env.LIVE_IMPORT_SECRET}`
     },
-    redirect: 'error',
+    redirect: 'manual',
     body: JSON.stringify(mapOrMaps)
   })
 
+  if (response.status >= 300 && response.status < 400) {
+    return error(502, 'Live import returned a redirect')
+  }
   if (response.status === 401 || response.status === 403) {
     return error(502, 'Live import authentication failed')
   }
@@ -202,19 +198,23 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
     )
     .get(
       '/maps',
-      async ({ request, env, db, set, getLimitRole }) => {
+      async ({ request, query, env, db, set, getLimitRole }) => {
         const queryParams = normalizeMapsQueryParams(request)
-        const userRole = needsElevatedLimitRole(queryParams.limit)
-          ? await getLimitRole()
-          : 'public'
-        setCacheControl(
+        const { userRole, pagination } = await readBrowsePage(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          {
+            cursor: query.cursor,
+            limit: queryParams.limit,
+            getRole: getLimitRole,
+            order: 'maps:updated:v1'
+          }
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
           db,
-          { ...queryParams, userRole },
+          { ...queryParams, userRole, pagination },
           {
             format: 'map',
             expectRows: false,
@@ -224,15 +224,19 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
         )
       },
       {
-        query: restMapsQuerySchema,
+        query: t.Object({
+          ...restMapsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get maps',
           description:
             'Search current georeferenced map records. ' +
             mapFiltersDescription +
             ' ' +
             mapSortDescription +
-            ' For example, `GET /maps?intersects=52.01,4.36&limit=10`.',
+            ' Cursor browsing supports recent edits with an optional modifiedAfter filter. For example, `GET /maps?intersects=52.01,4.36&limit=10`.',
           tags: ['Maps']
         }
       }

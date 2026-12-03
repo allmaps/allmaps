@@ -1,17 +1,22 @@
+import { readAnnotationQuery } from '../query.js'
 import { apiExamples, mapsQuerySchema } from '@allmaps/api-shared/elysia'
-import { generateAnnotation, type GeoreferencedMap } from '@allmaps/annotation'
-import { queryMaps } from '@allmaps/api-shared/db'
 import {
+  readBrowsePage,
+  paginationQueryProperties,
+  paginationDetail,
   normalizeMapsQueryParams,
   queryRandom,
   setCacheControl
 } from '@allmaps/api-shared'
+import { t } from 'elysia'
+
+import { generateAnnotation, type GeoreferencedMap } from '@allmaps/annotation'
+import { queryMaps } from '@allmaps/api-shared/db'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { AnnotationsEnv } from '@allmaps/env/annotations'
 
 import { createElysia, createBetterAuthPlugin, RegExpRoute } from '../elysia.js'
-import { readAnnotationQuery } from '../query.js'
 
 const mapRoute = new RegExpRoute<{
   mapId: string
@@ -33,19 +38,27 @@ export function createMapsRoutes(
     .use(createBetterAuthPlugin(betterAuth))
     .get(
       '/maps',
-      async ({ request, env, db, set, getLimitRole }) => {
-        const { filters, userRole } = await readAnnotationQuery(
+      async ({ request, query, env, db, set, getLimitRole }) => {
+        const queryParams = normalizeMapsQueryParams(request)
+        const { userRole, pagination } = await readBrowsePage(
           request,
-          getLimitRole
-        )
-        setCacheControl(
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          {
+            cursor: query.cursor,
+            limit: queryParams.limit,
+            getRole: getLimitRole,
+            order: queryParams.intersectsWith
+              ? queryParams.intersectsWith.length === 2
+                ? 'maps:scale:v1'
+                : undefined
+              : 'maps:updated:v1'
+          }
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
           db,
-          { ...filters, userRole },
+          { ...queryParams, userRole, pagination },
           {
             id: request.url,
             format: 'annotation',
@@ -56,11 +69,15 @@ export function createMapsRoutes(
         )
       },
       {
-        query: mapsQuerySchema,
+        query: t.Object({
+          ...mapsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get Georeference Annotations',
           description:
-            'Search current georeferenced maps and return an `AnnotationPage`. Filter by location, source domain, scale, area, or modification date. Each annotation identifies the IIIF resource and includes ground control points and a mask where available. For example, `GET /maps?intersects=52.01,4.36&limit=10`.',
+            'Search current georeferenced maps and return an `AnnotationPage`. Filter by location, source domain, scale, area, or modification date. Each annotation identifies the IIIF resource and includes ground control points and a mask where available. Cursor browsing supports recent edits with optional modifiedAfter, or a point intersection with optional maxArea. For example, `GET /maps?intersects=52.01,4.36&limit=10`.',
           tags: ['Maps']
         }
       }

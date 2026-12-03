@@ -130,7 +130,7 @@ it('returns a conflict for an authenticated Live import without saved image meta
   )
   expect(response.status).toBe(409)
   expect(await response.json()).toMatchObject({
-    error: expect.stringContaining('Resolve the image through the REST API')
+    error: expect.stringContaining('Import the image through the REST API')
   })
 })
 

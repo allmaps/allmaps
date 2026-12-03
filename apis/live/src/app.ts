@@ -1,5 +1,6 @@
+export { createSavedEditPublisher } from './saved-edit.ts'
 import express, { type ErrorRequestHandler, type RequestHandler } from 'express'
-import { timingSafeEqual } from 'node:crypto'
+import { matchesServiceAuthorization } from '@allmaps/api-shared/service-auth'
 import type { LiveEnv } from '@allmaps/env/live'
 import http from 'node:http'
 import cors from 'cors'
@@ -17,22 +18,20 @@ export function createLiveServer(
   shareDb: AllmapsShareDB,
   env: Pick<LiveEnv, 'LIVE_IMPORT_SECRET'>
 ) {
-  const expectedAuthorization = env.LIVE_IMPORT_SECRET
-    ? Buffer.from(`Bearer ${env.LIVE_IMPORT_SECRET}`)
-    : undefined
   const requireImportSecret: RequestHandler = (request, response, next) => {
     response.set('Cache-Control', 'private, no-store')
-    if (!expectedAuthorization) {
+    if (!env.LIVE_IMPORT_SECRET) {
       response
         .status(503)
         .json({ error: 'Georeference imports are not configured' })
       return
     }
 
-    const authorization = Buffer.from(request.get('authorization') ?? '')
     if (
-      authorization.length !== expectedAuthorization.length ||
-      !timingSafeEqual(authorization, expectedAuthorization)
+      !matchesServiceAuthorization(
+        request.get('authorization'),
+        env.LIVE_IMPORT_SECRET
+      )
     ) {
       response.status(401).json({ error: 'Unauthorized' })
       return

@@ -1,9 +1,9 @@
+import { submit, type ImportQueue } from '../imports.js'
 import { t } from 'elysia'
 
 import { apiExamples } from '@allmaps/api-shared/elysia'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
-import type { Db } from '@allmaps/db'
 import type { RestEnv } from '@allmaps/env/rest'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
@@ -22,8 +22,7 @@ import {
   queryImageGeoreferencing,
   queryImages,
   queryRandomImagesByOrganizationIds,
-  createImage,
-  createImageFromUrl,
+  querySavedImageInfo,
   queryMaps,
   queryImageChecksums
 } from '@allmaps/api-shared/db'
@@ -87,19 +86,10 @@ const randomImagesQuerySchema = t.Object({
   )
 })
 
-type CreateImageBody = { url: string } | { url: string }[]
-
-async function createImagesFromBody(db: Db, body: CreateImageBody) {
-  if (Array.isArray(body)) {
-    return Promise.all(body.map(({ url }) => createImageFromUrl(db, url)))
-  }
-
-  return createImageFromUrl(db, body.url)
-}
-
 export function createImagesRoutes(
   env: RestEnv,
-  betterAuth: BetterAuthContext
+  betterAuth: BetterAuthContext,
+  queue?: ImportQueue
 ) {
   return createElysia({ name: 'images' })
     .use(createBetterAuthPlugin(betterAuth))
@@ -277,6 +267,16 @@ export function createImagesRoutes(
       }
     )
     .get(
+      '/images/:imageId/info.json',
+      async ({ db, params, set }) => {
+        setCacheControl(set, 'public-medium')
+        const data = await querySavedImageInfo(db, params.imageId)
+        if (!data) throw new ResponseError('Image information unavailable', 404)
+        return data
+      },
+      { params: imageParams, detail: { hide: true } }
+    )
+    .get(
       '/images/:imageId/versions',
       ({ env, db, params, set }) => {
         setCacheControl(set, 'public-medium')
@@ -291,7 +291,7 @@ export function createImagesRoutes(
         detail: {
           summary: 'Get all versions for a single IIIF Image',
           description:
-            'List versioned Annotations API URLs for georeferencing on this image, newest update first. If the image moved, the list includes history under its old IDs.',
+            'List versioned Annotations API URLs for georeferencing on this image, newest update first. An existing image with no versions returns an empty list. An unknown image ID returns 404. If the image moved, the list includes history under its old IDs.',
           tags: ['Images']
         }
       }
@@ -408,7 +408,7 @@ export function createImagesRoutes(
       '/images',
       ({ db, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return createImagesFromBody(db, body)
+        return submit(db, queue, 'image', body)
       },
       {
         importIiif: true,
@@ -417,7 +417,7 @@ export function createImagesRoutes(
           ...iiifImportDetail,
           summary: 'Import IIIF Image Services',
           description:
-            'Import one or more IIIF Image Services. For each `url`, supply the service base URL or its `info.json` URL. A single object returns one image result. An array returns an array. Allmaps admins and collaborators only.',
+            'Import one or more IIIF Image Services. For each `url`, supply the service base URL or its `info.json` URL. A single object or array returns HTTP 202 after the queue accepts it. Allmaps admins and collaborators only.',
           tags: ['Images']
         }
       }
@@ -464,22 +464,6 @@ export function createImagesRoutes(
             'Allmaps derives the new canonical image ID from the service URI declared in that document. The move preserves current maps and canvas links. A GET request for the old image ID redirects to the new one.',
             'The images must have the same pixel width and height. A dimension mismatch or existing map history at the destination returns `409 Conflict`.'
           ].join('\n\n'),
-          tags: ['Images']
-        }
-      }
-    )
-    .put(
-      '/images/:imageId',
-      ({ db, params, body, set }) => {
-        setCacheControl(set, 'private-no-store')
-        return createImage(db, params.imageId, body.url, body.resolve)
-      },
-      {
-        params: t.Object({ imageId: t.String() }),
-        body: t.Object({ url: t.String(), resolve: t.Optional(t.Boolean()) }),
-        detail: {
-          hide: true,
-          summary: 'Create or update a single IIIF Image from a IIIF URL',
           tags: ['Images']
         }
       }

@@ -27,6 +27,7 @@ const publicRoutes = {
     '/maps/:mapId/versions': medium,
     '/images': short,
     '/images/:imageId': medium,
+    '/images/:imageId/info.json': medium,
     '/images/:imageId/georeferenced': short,
     '/images/:imageId/versions': medium,
     '/images/:imageId/maps': medium,

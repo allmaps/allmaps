@@ -1,4 +1,5 @@
 import {
+  missingThumbnails,
   canonicalImageId,
   lockImageIds,
   getSavedImageResource
@@ -27,9 +28,10 @@ import {
 import { isGcpsValid, isResourceMaskValid } from '../shared/validate.ts'
 import ShareDbPostgresDb from './postgres.ts'
 
-import { DbMap3Schema, DbMapsSchema } from '@allmaps/db/maps'
+import { DbMap3Schema, DbMaps3Schema, DbMapsSchema } from '@allmaps/db/maps'
 
 import type { Polygon } from 'geojson'
+import type { PublishEdit } from '../saved-edit.ts'
 import type { WebSocket } from 'ws'
 import type { GeoreferencedMap } from '@allmaps/annotation'
 import type { DebouncedFunc } from 'lodash-es'
@@ -46,12 +48,23 @@ type PersistEntry = {
   idleTimer: ReturnType<typeof setTimeout>
 }
 
+function isEditedImage(snapshot: ShareDB.Snapshot) {
+  const maps = DbMaps3Schema.safeParse(snapshot.data)
+  // Removing the last map also leaves a valid, empty editing document.
+  return (
+    maps.success &&
+    Object.values(maps.data).every((map) => map.resource.id === snapshot.id)
+  )
+}
+
 export default class AllmapsShareDB {
   db: Db
+  private readonly queueThumbnail?: (imageId: string) => Promise<void>
   shareDb: ShareDB
   connection: ReturnType<ShareDB['connect']>
   latestSnapshotByImageId = new Map<string, ShareDB.Snapshot>()
   persistEntries = new Map<string, PersistEntry>()
+  private readonly pendingImports = new Set<Promise<void>>()
   commitsReceived = 0
   persistExecutions = 0
   persistErrors = 0
@@ -71,8 +84,13 @@ export default class AllmapsShareDB {
   readonly SNAPSHOT_MAX_WAIT_MS = 10 /* seconds */ * 1000
   readonly SNAPSHOT_IDLE_TTL_MS = 2 /* minutes */ * 60 * 1000
 
-  constructor(postgresContext: { db: Db }) {
+  constructor(
+    postgresContext: { db: Db },
+    queueThumbnail?: (imageId: string) => Promise<void>,
+    publishEdit?: PublishEdit
+  ) {
     this.db = postgresContext.db
+    this.queueThumbnail = queueThumbnail
 
     const shareDbPostgresDb = new ShareDbPostgresDb(postgresContext)
 
@@ -88,16 +106,53 @@ export default class AllmapsShareDB {
     })
 
     // A competing migration can win the database write after commit middleware runs.
-    this.shareDb.use('afterWrite', ({ snapshot }, next) => {
-      if (snapshot) {
-        console.log('Received ShareDB commit for document', snapshot.id)
-        this.commitsReceived += 1
-        this.latestSnapshotByImageId.set(snapshot.id, snapshot)
-        this.getOrCreatePersistEntry(snapshot.id).debouncedPersist()
-        this.logSnapshotMetrics()
+    this.shareDb.use(
+      'afterWrite',
+      ({ snapshot, op, extra, agent, collection }, next) => {
+        // Editor initializes an empty ShareDB document on subscription.
+        // Opening that document must not materialize maps or start processors.
+        if (
+          snapshot &&
+          !(
+            'create' in op &&
+            !agent.stream.isServer &&
+            Object.keys(snapshot.data ?? {}).length === 0
+          )
+        ) {
+          console.log('Received ShareDB commit for document', snapshot.id)
+          this.commitsReceived += 1
+          this.latestSnapshotByImageId.set(snapshot.id, snapshot)
+          this.getOrCreatePersistEntry(snapshot.id).debouncedPersist()
+          this.logSnapshotMetrics()
+        }
+        // ShareDB has committed the edit. Document creates and automatic schema
+        // upgrades carry no Editor source and do not request an import.
+        if (
+          publishEdit &&
+          snapshot &&
+          collection === 'images' &&
+          'op' in op &&
+          Array.isArray(op.op) &&
+          op.op.length > 0 &&
+          extra?.source?.image
+        ) {
+          const key = JSON.stringify([snapshot.id, extra.source])
+          if (agent.custom.lastImport !== key && isEditedImage(snapshot)) {
+            agent.custom.lastImport = key
+            const job = publishEdit(snapshot.id, extra.source).catch(
+              (error) => {
+                if (agent.custom.lastImport === key)
+                  delete agent.custom.lastImport
+                console.error('Failed to request saved Editor sources', error)
+              }
+            )
+            this.pendingImports.add(job)
+            void job.finally(() => this.pendingImports.delete(job))
+          }
+        }
+        next()
       }
-      next()
-    })
+    )
   }
 
   private getOrCreatePersistEntry(imageId: string) {
@@ -195,6 +250,7 @@ export default class AllmapsShareDB {
         this.shareDb.once('submitRequestEnd', () => resolve())
       })
     }
+    await Promise.all(this.pendingImports)
     await this.flushPendingSnapshots()
 
     await new Promise<void>((resolve, reject) => {
@@ -246,7 +302,7 @@ export default class AllmapsShareDB {
 
     const imageChecksum = await generateChecksum(maps)
 
-    await this.db.transaction(async (tx) => {
+    const saved = await this.db.transaction(async (tx) => {
       await lockImageIds(tx, [imageId])
       if ((await canonicalImageId(tx, imageId)) !== imageId) return
       // An alias promotion can populate an empty document while its initial
@@ -385,7 +441,17 @@ export default class AllmapsShareDB {
             }
           })
       }
+      return true
     })
+    if (saved && this.queueThumbnail) {
+      try {
+        const missing = await missingThumbnails(this.db, 'image', imageId)
+        if (missing.length) await this.queueThumbnail(imageId)
+      } catch (error) {
+        // The snapshot is committed. A later edit or import can queue the image again.
+        console.error('Failed to queue thumbnails for image', imageId, error)
+      }
+    }
   }
 
   onWebSocketConnection(ws: WebSocket) {

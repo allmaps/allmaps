@@ -45,7 +45,7 @@ export function importIiif() {
       })
       if (options.dryRun) return
       console.error(
-        `Imported ${summary.successful}, skipped ${summary.skipped}, failed ${summary.failed} of ${summary.selected} selected.`
+        `Submitted ${summary.successful}, skipped ${summary.skipped}, failed ${summary.failed} of ${summary.selected} selected.`
       )
       if (summary.stopped)
         console.error(

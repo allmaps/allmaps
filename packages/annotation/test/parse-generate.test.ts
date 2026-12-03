@@ -6,7 +6,7 @@ import { inputDir, readJSONFile } from './shared.js'
 import {
   Annotation0Schema,
   Annotation1Schema,
-  AnnotationMetadataSchema,
+  AnnotationWithAllmapsSchema,
   validateAnnotation,
   parseAnnotation,
   generateAnnotation
@@ -177,28 +177,43 @@ test('generation only includes Allmaps metadata when requested', () => {
   const map = readJSONFile(path.join(inputDir, mapFilename))
   const metadata = {
     hasVersion: 'https://example.org/maps/a@1',
-    annotationPages: [
-      {
-        id: 'https://example.org/manifests/a',
-        type: 'AnnotationPage',
-        about: { id: 'https://iiif.example.org/a', type: 'Manifest' }
-      }
-    ],
     allmapsAnalysis: { scale: 0, area: 0, estimatedDepictionYear: 1890 }
   }
-  const enriched = { ...map, ...metadata }
+  const link = {
+    id: 'https://example.org/images/a',
+    type: 'AnnotationPage',
+    hasVersion: 'https://example.org/images/a@1'
+  }
+  const enriched = {
+    ...map,
+    ...metadata,
+    resource: { ...map.resource, seeAlso: [link] }
+  }
   const plain = generateAnnotation(map)
   expect(generateAnnotation(enriched)).toEqual(plain)
   expect(generateAnnotation(enriched, { allmaps: false })).toEqual(plain)
   expect(generateAnnotation(map, { allmaps: true })).toEqual(plain)
   const annotation = generateAnnotation(enriched, { allmaps: true })
-  expect(annotation).toMatchObject(metadata)
+  expect(annotation).toMatchObject({
+    hasVersion: metadata.hasVersion,
+    target: { source: { seeAlso: [link] } },
+    body: { allmapsAnalysis: metadata.allmapsAnalysis }
+  })
+  expect(annotation).not.toHaveProperty('allmapsAnalysis')
+  expect(AnnotationWithAllmapsSchema.parse(annotation)).toMatchObject({
+    target: { source: { seeAlso: [link] } }
+  })
+  expect(
+    generateAnnotation(
+      { ...map, resource: enriched.resource },
+      { allmaps: true }
+    )['@context']
+  ).toContain(extensionContext)
   expect(annotation['@context']).toEqual([
     extensionContext,
     ...(plain['@context'] as string[])
   ])
   expect(generateAnnotation(parseAnnotation(annotation)[0])).toEqual(plain)
-  expect(AnnotationMetadataSchema.parse(annotation)).toEqual(metadata)
 })
 
 test('generation includes the extension per page item', () => {
@@ -213,7 +228,7 @@ test('generation includes the extension per page item', () => {
   expect(page.items).toEqual(
     maps.map((map) => generateAnnotation(map, { allmaps: true }))
   )
-  expect(page.items[1]).toHaveProperty('allmapsAnalysis', { area: 0 })
+  expect(page.items[1]).toHaveProperty('body.allmapsAnalysis', { area: 0 })
   expect(page.items[1]['@context']).toContain(extensionContext)
   expect(page.items[0]).toEqual(page.items[2])
   expect(page.items[0]['@context']).not.toContain(extensionContext)
@@ -225,10 +240,15 @@ test('malformed optional metadata only fails explicit extension validation', () 
   expect(generateAnnotation(invalid)).toEqual(generateAnnotation(map))
   expect(() => generateAnnotation(invalid, { allmaps: true })).toThrow()
   const annotation = generateAnnotation(map)
-  const malformed = { ...annotation, allmapsAnalysis: invalid.allmapsAnalysis }
+  if (annotation.type !== 'Annotation')
+    throw new Error('Expected an annotation')
+  const malformed = {
+    ...annotation,
+    body: { ...annotation.body, allmapsAnalysis: invalid.allmapsAnalysis }
+  }
   expect(parseAnnotation(malformed)).toEqual(parseAnnotation(annotation))
   expect(validateAnnotation(malformed)).toEqual(validateAnnotation(annotation))
-  expect(AnnotationMetadataSchema.safeParse(malformed).success).toBe(false)
+  expect(AnnotationWithAllmapsSchema.safeParse(malformed).success).toBe(false)
 })
 
 test('the core parser handles mixed annotation versions and ignores legacy metadata', () => {

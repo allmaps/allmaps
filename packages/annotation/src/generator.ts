@@ -1,8 +1,7 @@
 import {
   GeoreferencedMap1Schema,
   GeoreferencedMap2Schema,
-  GeoreferencedMaps1Schema,
-  GeoreferencedMaps2Schema
+  GeoreferencedMap2ResourceSchema
 } from './schemas/georeferenced-map.js'
 
 import {
@@ -11,13 +10,14 @@ import {
 } from './before-parse.js'
 import {
   AnnotationMetadataSchema,
+  resourceLinks,
   annotationMetadataContextUrl
 } from './schemas/shared.js'
+import type { LinkedResource } from './schemas/shared.js'
 import { isGeoreferencedMap2 } from './guards.js'
 
 import type {
   GeoreferencedMapAllVersions,
-  GeoreferencedMapsAllVersions,
   ResourceMask,
   GCP,
   Annotation,
@@ -26,10 +26,7 @@ import type {
   SvgSelector,
   Target,
   Source,
-  PartOf,
-  ImageService,
-  Projection,
-  Provider
+  Projection
 } from './types.js'
 
 function generateSvgSelector(
@@ -62,51 +59,15 @@ function generateSvgSelector(
   }
 }
 
-function generateSource(georeferencedMap: GeoreferencedMapAllVersions): Source {
-  let id: string
-  let type: ImageService
-
-  let width: number | undefined
-  let height: number | undefined
-
-  let partOf: PartOf | undefined
-  let provider: Provider | undefined
-
-  if (isGeoreferencedMap2(georeferencedMap)) {
-    if (georeferencedMap.resource.type === 'Canvas') {
-      // TODO: Don't know why TypeScript complains if I don't do this
-      const source: Source = {
-        id: georeferencedMap.resource.id,
-        type: georeferencedMap.resource.type,
-        height: georeferencedMap.resource.height,
-        width: georeferencedMap.resource.width,
-        partOf: georeferencedMap.resource.partOf,
-        provider: georeferencedMap.resource.provider
-      }
-
-      return source
-    } else {
-      id = georeferencedMap.resource.id
-      type = georeferencedMap.resource.type
-      width = georeferencedMap.resource.width
-      height = georeferencedMap.resource.height
-      partOf = georeferencedMap.resource.partOf
-      provider = georeferencedMap.resource.provider
-    }
-  } else {
-    id = georeferencedMap.image.uri
-    type = georeferencedMap.image.type
-    width = georeferencedMap.image.width
-    height = georeferencedMap.image.height
-  }
-
+function generateSource(map: GeoreferencedMapAllVersions) {
+  // The target schema splits this same resource shape by Canvas vs. image service.
+  if (isGeoreferencedMap2(map))
+    return map.resource as Extract<Source, { id: string }>
   return {
-    id,
-    type,
-    height,
-    width,
-    partOf,
-    provider
+    id: map.image.uri,
+    type: map.image.type,
+    width: map.image.width,
+    height: map.image.height
   }
 }
 
@@ -151,16 +112,29 @@ function generateFeature(gcp: GCP) {
   }
 }
 
-function generateGeoreferenceAnnotation(
-  georeferencedMap: GeoreferencedMapAllVersions,
-  metadata?: AnnotationMetadata
-): Annotation {
-  const hasMetadata = Object.values(metadata ?? {}).some(
-    (value) => value !== undefined
+const Map1WithAllmapsSchema = GeoreferencedMap1Schema.extend(
+  AnnotationMetadataSchema.shape
+)
+const Map2WithAllmapsSchema = GeoreferencedMap2Schema.extend({
+  ...AnnotationMetadataSchema.shape,
+  resource: GeoreferencedMap2ResourceSchema.extend(resourceLinks)
+})
+
+function hasVersionedLink(resource: LinkedResource): boolean {
+  return !!(
+    resource.seeAlso?.some((link) => link.hasVersion) ||
+    resource.partOf?.some(hasVersionedLink)
   )
+}
+
+function generateGeoreferenceAnnotation(
+  georeferencedMap: GeoreferencedMapAllVersions & AnnotationMetadata
+): Annotation {
+  const { hasVersion, allmapsAnalysis } = georeferencedMap
+  const source = generateSource(georeferencedMap)
   const target: Target = {
-    type: 'SpecificResource' as const,
-    source: generateSource(georeferencedMap),
+    type: 'SpecificResource',
+    source,
     selector: generateSvgSelector(georeferencedMap)
   }
 
@@ -173,18 +147,30 @@ function generateGeoreferenceAnnotation(
     type: 'FeatureCollection' as const,
     transformation: georeferencedMap.transformation,
     resourceCrs,
+    ...(allmapsAnalysis && { allmapsAnalysis }),
     features: georeferencedMap.gcps.map((gcp) => generateFeature(gcp))
   }
 
   return {
     id: georeferencedMap.id,
     type: 'Annotation',
-    '@context': generateContext(hasMetadata),
-    ...(hasMetadata && metadata),
+    '@context': generateContext(
+      !!(hasVersion || allmapsAnalysis || hasVersionedLink(source))
+    ),
+    ...(hasVersion && { hasVersion }),
     ...generateDates(georeferencedMap),
     motivation: 'georeferencing' as const,
     target,
     body
+  }
+}
+
+/** Wraps generated annotations in an Annotation Page. */
+export function generateAnnotationPage(items: Annotation[]): AnnotationPage {
+  return {
+    type: 'AnnotationPage',
+    '@context': 'http://www.w3.org/ns/anno.jsonld',
+    items
   }
 }
 
@@ -208,38 +194,27 @@ export function generateAnnotation(
   options: { allmaps?: boolean } = {}
 ): Annotation | AnnotationPage {
   if (isGeoreferencedMapsBeforeParse(mapOrMaps)) {
-    // Seperate .parse for different versions for better Zod errors
-    let parsedGeoreferencedMaps: GeoreferencedMapsAllVersions
-    if (isGeoreferencedMap2BeforeParse(mapOrMaps[0])) {
-      parsedGeoreferencedMaps = GeoreferencedMaps2Schema.parse(mapOrMaps)
-    } else {
-      parsedGeoreferencedMaps = GeoreferencedMaps1Schema.parse(mapOrMaps)
-    }
-
-    const metadata = options.allmaps
-      ? AnnotationMetadataSchema.array().parse(mapOrMaps)
-      : undefined
-    const annotations = parsedGeoreferencedMaps.map((map, index) =>
-      generateGeoreferenceAnnotation(map, metadata?.[index])
-    )
-
-    return {
-      type: 'AnnotationPage',
-      '@context': 'http://www.w3.org/ns/anno.jsonld',
-      items: annotations
-    }
-  } else {
-    // Seperate .parse for different versions for better Zod errors
-    let parsedGeoreferencedMap: GeoreferencedMapAllVersions
-    if (isGeoreferencedMap2BeforeParse(mapOrMaps)) {
-      parsedGeoreferencedMap = GeoreferencedMap2Schema.parse(mapOrMaps)
-    } else {
-      parsedGeoreferencedMap = GeoreferencedMap1Schema.parse(mapOrMaps)
-    }
-
-    return generateGeoreferenceAnnotation(
-      parsedGeoreferencedMap,
-      options.allmaps ? AnnotationMetadataSchema.parse(mapOrMaps) : undefined
+    const schema = schemaForMap(mapOrMaps[0], options.allmaps)
+    return generateAnnotationPage(
+      schema.array().parse(mapOrMaps).map(generateGeoreferenceAnnotation)
     )
   }
+  return generateSingleAnnotation(mapOrMaps, options)
+}
+
+/** Generates one Georeference Annotation from a single Georeferenced Map. */
+export function generateSingleAnnotation(
+  map: unknown,
+  options: { allmaps?: boolean } = {}
+): Annotation {
+  return generateGeoreferenceAnnotation(
+    schemaForMap(map, options.allmaps).parse(map)
+  )
+}
+
+function schemaForMap(map: unknown, allmaps = false) {
+  if (isGeoreferencedMap2BeforeParse(map)) {
+    return allmaps ? Map2WithAllmapsSchema : GeoreferencedMap2Schema
+  }
+  return allmaps ? Map1WithAllmapsSchema : GeoreferencedMap1Schema
 }

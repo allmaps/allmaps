@@ -22,9 +22,9 @@ A **Georeferenced Map** is the format Allmaps uses internally to describe a map 
 
 This module allows **parsing** Georeference Annotations to Georeferenced Maps and **generating** Georeference Annotations from Georeferenced Maps.
 
-By default, `generateAnnotation(map)` emits the georeferencing data. Use `generateAnnotation(map, { allmaps: true })` to include available `hasVersion`, `annotationPages` and `allmapsAnalysis` fields. The same option works for arrays. Only items with extension data receive the [Allmaps metadata context](https://schemas.allmaps.org/annotation-metadata/1/context.json).
+By default, `generateAnnotation(map)` emits the georeferencing data. Use `generateAnnotation(map, { allmaps: true })` to include the map’s `hasVersion`, `seeAlso` links on the corresponding target resources, and `body.allmapsAnalysis` when available. The same option works for arrays. Only items with extension data receive the [Allmaps metadata context](https://schemas.allmaps.org/annotation-metadata/1/context.json).
 
-`parseAnnotation` reads the georeferencing data from v1 and legacy v0 annotations. To read the optional Allmaps fields, apply `AnnotationMetadataSchema` to the original annotation.
+`parseAnnotation` reads the georeferencing data from v1 and legacy v0 annotations. To read the optional Allmaps fields, apply `AnnotationWithAllmapsSchema` to the original annotation.
 
 This module is written in TypeScript and is built using Zod.
 
@@ -84,7 +84,7 @@ MIT
 ###### Type
 
 ```ts
-{ hasVersion?: string | undefined; annotationPages?: Array<{ id: string; type: "AnnotationPage"; hasVersion?: string | undefined; about: { id: string; type: "Canvas" | "ImageService1" | "ImageService2" | "ImageService3" | "Manifest"; }; }> | undefined; ... 8 more ...; body: { ...; }; }
+{ id?: string | undefined; type: "Annotation"; '@context'?: string | Array<string> | undefined; motivation?: string | undefined; created?: string | undefined; modified?: string | undefined; hasVersion?: string | undefined; body: { ...; }; target: { ...; }; }
 ```
 
 ### `AnnotationMetadata`
@@ -92,7 +92,17 @@ MIT
 ###### Type
 
 ```ts
-{ hasVersion?: string | undefined; annotationPages?: Array<{ id: string; type: "AnnotationPage"; hasVersion?: string | undefined; about: { id: string; type: "Canvas" | "ImageService1" | "ImageService2" | "ImageService3" | "Manifest"; }; }> | undefined; allmapsAnalysis?: { ...; } | undefined; }
+{
+  hasVersion?: string | undefined
+  allmapsAnalysis?:
+    | {
+        [x: string]: unknown
+        year?: number | undefined
+        scale?: number | undefined
+        area?: number | undefined
+      }
+    | undefined
+}
 ```
 
 ### `AnnotationPage`
@@ -100,7 +110,7 @@ MIT
 ###### Type
 
 ```ts
-{ id?: string | undefined; type: "AnnotationPage"; '@context'?: string | Array<string> | undefined; items: Array<{ hasVersion?: string | undefined; annotationPages?: Array<{ id: string; type: "AnnotationPage"; hasVersion?: string | undefined; about: { ...; }; }> | undefined; ... 8 more ...; body: { ...; }; }>; }
+{ id?: string | undefined; type: "AnnotationPage"; '@context'?: string | Array<string> | undefined; items: Array<{ id?: string | undefined; type: "Annotation"; '@context'?: string | Array<string> | undefined; motivation?: string | undefined; ... 4 more ...; target: { ...; }; }>; }
 ```
 
 ### `GCPSchema`
@@ -134,6 +144,19 @@ GeoreferencedMap2Schema
 ```ts
 GeoreferencedMaps2Schema
 ```
+
+### `LinkedResource`
+
+###### Fields
+
+* `id` (`string`)
+* `partOf?` (`Array<PartOfItemType & LinkedResource>`)
+* `seeAlso?` (`  | Array<{       [x: string]: unknown
+        id: string
+        type: string
+        hasVersion?: string | undefined
+      }>
+    | undefined`)
 
 ### `PartOf`
 
@@ -178,7 +201,7 @@ an Annotation Page containing multiple Georeference Annotations from an array of
 
 ###### Returns
 
-Georeference Annotation or Annotation Page (`{ hasVersion?: string | undefined; annotationPages?: Array<{ id: string; type: "AnnotationPage"; hasVersion?: string | undefined; about: { id: string; type: "Canvas" | "ImageService1" | "ImageService2" | "ImageService3" | "Manifest"; }; }> | undefined; ... 8 more ...; body: { ...; }; } | { ...; }`).
+Georeference Annotation or Annotation Page (`{ id?: string | undefined; type: "Annotation"; '@context'?: string | Array<string> | undefined; motivation?: string | undefined; created?: string | undefined; modified?: string | undefined; hasVersion?: string | undefined; body: { ...; }; target: { ...; }; } | { ...; }`).
 
 ###### Examples
 
@@ -189,6 +212,31 @@ import { generateAnnotation } from '@allmaps/annotation'
 const map = JSON.parse(fs.readFileSync('./examples/map.example.json'))
 const annotation = generateAnnotation(map)
 ```
+
+### `generateAnnotationPage(items)`
+
+Wraps generated annotations in an Annotation Page.
+
+###### Parameters
+
+* `items` (`Array<{ id?: string | undefined; type: "Annotation"; '@context'?: string | Array<string> | undefined; motivation?: string | undefined; created?: string | undefined; modified?: string | undefined; hasVersion?: string | undefined; body: { ...; }; target: { ...; }; }>`)
+
+###### Returns
+
+`{ id?: string | undefined; type: "AnnotationPage"; '@context'?: string | Array<string> | undefined; items: Array<{ id?: string | undefined; type: "Annotation"; '@context'?: string | Array<string> | undefined; motivation?: string | undefined; ... 4 more ...; target: { ...; }; }>; }`.
+
+### `generateSingleAnnotation(map, options)`
+
+Generates one Georeference Annotation from a single Georeferenced Map.
+
+###### Parameters
+
+* `map` (`unknown`)
+* `options` (`{allmaps?: boolean} | undefined`)
+
+###### Returns
+
+`{ id?: string | undefined; type: "Annotation"; '@context'?: string | Array<string> | undefined; motivation?: string | undefined; created?: string | undefined; modified?: string | undefined; hasVersion?: string | undefined; body: { ...; }; target: { ...; }; }`.
 
 ### `parseAnnotation(annotation)`
 
@@ -222,7 +270,7 @@ const maps = parseAnnotation(annotation)
 
 ###### Returns
 
-`{ hasVersion?: string | undefined; annotationPages?: Array<{ id: string; type: "AnnotationPage"; hasVersion?: string | undefined; about: { id: string; type: "Canvas" | "ImageService1" | "ImageService2" | "ImageService3" | "Manifest"; }; }> | undefined; ... 8 more ...; body: { ...; }; } | { ...; }`.
+`{ id?: string | undefined; type: "Annotation"; '@context'?: string | Array<string> | undefined; motivation?: string | undefined; created?: string | undefined; modified?: string | undefined; hasVersion?: string | undefined; body: { ...; }; target: { ...; }; } | { ...; }`.
 
 ### `validateGeoreferencedMap(mapOrMaps)`
 

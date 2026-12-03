@@ -39,10 +39,13 @@ annotate(
   {
     width: { '@id': exif + 'width', '@type': 'xsd:integer' },
     height: { '@id': exif + 'height', '@type': 'xsd:integer' },
+    seeAlso: 'http://www.w3.org/2000/01/rdf-schema#seeAlso',
     partOf: 'dcterms:isPartOf',
     provider: 'https://schema.org/provider'
   },
   {
+    AnnotationPage:
+      'http://www.w3.org/ns/activitystreams#OrderedCollectionPage',
     Canvas: iiifPresentation + 'Canvas',
     Manifest: iiifPresentation + 'Manifest',
     Collection: iiifPresentation + 'Collection',

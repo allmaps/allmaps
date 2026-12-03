@@ -5,9 +5,14 @@ export {
   queryRandomImagesByOrganizationIds,
   queryCanvases,
   queryManifests,
-  createImage,
   createImageFromUrl,
+  createParsedManifest,
+  fetchIiifResource,
+  fetchIiifDocument,
+  describeIiifResponse,
+  looksLikeHtml,
   resolveImageServices,
+  querySavedImageInfo,
   getSavedImageResource,
   createManifest,
   createManifestFromUrl
@@ -79,3 +84,12 @@ export {
 } from './queries/organizations.js'
 export { normalizeDomain } from './shared/urls.js'
 export { changeOrganizationMember } from './queries/members.js'
+
+export { findMatchingSource } from './queries/freshness.js'
+export { manifestNeedsYears } from './queries/missing-years.js'
+export { missingThumbnails, thumbnailEligible } from './queries/thumbnails.js'
+
+export {
+  backfillDailyStatistics,
+  refreshDailyStatistics
+} from './queries/daily-domain-statistics.js'

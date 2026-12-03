@@ -10,6 +10,7 @@ import type { SchemaObject } from 'ajv'
 import map1 from '../../annotation/test/input/map.nagwjzJ6qURmPEHV-with-id.json' with { type: 'json' }
 import map2 from '../../annotation/test/input/map.projection.json' with { type: 'json' }
 
+import { generateSingleAnnotation } from '@allmaps/annotation'
 import { z } from 'zod'
 import {
   SerializedGeoreferencedMap1Schema,
@@ -35,6 +36,18 @@ const contexts = new Map([
     await readJson<NodeObject>(
       '../dist/site/annotation-metadata/1/context.json'
     )
+  ],
+  [
+    'http://iiif.io/api/extension/georef/1/context.json',
+    await readJson<NodeObject>('./fixtures/georef.jsonld')
+  ],
+  [
+    'http://iiif.io/api/presentation/3/context.json',
+    await readJson<NodeObject>('./fixtures/presentation-subset.jsonld')
+  ],
+  [
+    'https://geojson.org/geojson-ld/geojson-context.jsonld',
+    await readJson<NodeObject>('./fixtures/geojson.jsonld')
   ],
   [mapContext, await readJson<NodeObject>('../dist/site/map/2/context.json')],
   [
@@ -172,57 +185,55 @@ test('map expansion preserves IIIF identities, ordered coordinates and CRS', asy
   ])
 })
 
-test('annotations and maps expand version links, page subjects and analysis consistently', async () => {
-  const dcterms = 'http://purl.org/dc/terms/'
-  const terms = origin + '/terms/'
-  const pages = [
-    { type: 'ImageService2', iri: 'http://iiif.io/api/image/2#ImageService' },
-    { type: 'Canvas', iri: 'http://iiif.io/api/presentation/3#Canvas' },
-    { type: 'Manifest', iri: 'http://iiif.io/api/presentation/3#Manifest' }
-  ]
-  const metadata = {
-    hasVersion: '/maps/a@1',
-    annotationPages: pages.map(({ type }) => ({
-      id: '/pages/' + type,
-      type: 'AnnotationPage',
-      about: { id: 'https://iiif.example/' + type, type },
-      ...(type === 'ImageService2' && { hasVersion: '/images/a@2' })
-    })),
-    allmapsAnalysis: { scale: 0.06, area: 0, estimatedDepictionYear: 1890 }
+test('version links, resource pages and body analysis expand in generated annotations', async () => {
+  const seeAlso = 'http://www.w3.org/2000/01/rdf-schema#seeAlso'
+  const hasVersion = 'http://purl.org/dc/terms/hasVersion'
+  const analysis = origin + '/terms/analysis'
+  const imagePage = {
+    id: 'https://example.org/images/a',
+    type: 'AnnotationPage',
+    hasVersion: 'https://example.org/images/a@1'
   }
-  for (const context of [
-    mapContext,
-    [metadataContext, 'http://www.w3.org/ns/anno.jsonld']
-  ]) {
-    const [expanded] = await jsonld.expand(
-      { '@context': context, ...metadata },
-      options
-    )
-    assert.partialDeepStrictEqual(expanded, {
-      [dcterms + 'hasVersion']: [
-        { '@id': 'https://annotations.allmaps.org/maps/a@1' }
-      ],
-      [dcterms + 'isPartOf']: pages.map(({ type, iri }) => ({
-        '@id': 'https://annotations.allmaps.org/pages/' + type,
+  const map = {
+    ...map2,
+    hasVersion: 'https://example.org/maps/a@1',
+    resource: { ...map2.resource, seeAlso: [imagePage] },
+    allmapsAnalysis: { area: 0, scale: 0.06, year: 1890 }
+  }
+  const annotation = generateSingleAnnotation(map, { allmaps: true })
+  const assertLinks = {
+    [seeAlso]: [
+      {
+        '@id': imagePage.id,
         '@type': ['http://www.w3.org/ns/activitystreams#OrderedCollectionPage'],
-        [dcterms + 'subject']: [
-          { '@id': 'https://iiif.example/' + type, '@type': [iri] }
-        ],
-        ...(type === 'ImageService2' && {
-          [dcterms + 'hasVersion']: [
-            { '@id': 'https://annotations.allmaps.org/images/a@2' }
-          ]
-        })
-      })),
-      [terms + 'analysis']: [
-        {
-          [terms + 'resourcePixelsPerGroundMetre']: [{ '@value': 0.06 }],
-          [terms + 'maskAreaSquareMetres']: [{ '@value': 0 }],
-          [terms + 'estimatedDepictionYear']: [{ '@value': 1890 }]
-        }
-      ]
-    })
+        [hasVersion]: [{ '@id': imagePage.hasVersion }]
+      }
+    ]
   }
+  const assertAnalysis = {
+    [analysis]: [
+      {
+        [origin + '/terms/resourcePixelsPerGroundMetre']: [{ '@value': 0.06 }],
+        [origin + '/terms/maskAreaSquareMetres']: [{ '@value': 0 }],
+        [origin + '/terms/year']: [{ '@value': 1890 }]
+      }
+    ]
+  }
+  const [expanded] = await jsonld.expand(annotation as NodeObject, options)
+  const oa = 'http://www.w3.org/ns/oa#'
+  assert.partialDeepStrictEqual(expanded, {
+    [hasVersion]: [{ '@id': map.hasVersion }],
+    [oa + 'hasTarget']: [{ [oa + 'hasSource']: [assertLinks] }],
+    [oa + 'hasBody']: [assertAnalysis]
+  })
+  const [expandedMap] = await jsonld.expand(
+    map as unknown as NodeObject,
+    options
+  )
+  assert.partialDeepStrictEqual(expandedMap, {
+    [mapTerms + 'resource']: [assertLinks],
+    ...assertAnalysis
+  })
 })
 
 test('map v2 expands timestamps and keeps extension metadata as JSON', async () => {

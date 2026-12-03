@@ -104,7 +104,8 @@ export async function importIiifResource(
   async function worker() {
     while (!summary.stopped && cursor < selected.length) {
       const url = selected[cursor++]
-      if (state?.results[url]?.status === 'success') {
+      const previous = state?.results[url]?.status
+      if (previous === 'success' || previous === 'queued') {
         summary.skipped++
         options.onProgress?.({
           type: 'manifest',
@@ -116,21 +117,20 @@ export async function importIiifResource(
 
       let result: ImportResult
       try {
-        const response = responseSchema.parse(
-          await requestJson(
-            endpoint,
-            {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`
-              },
-              body: JSON.stringify({ url })
+        const response = await requestJson(
+          endpoint,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`
             },
-            options
-          )
+            body: JSON.stringify({ url })
+          },
+          options
         )
-        result = { status: 'success', id: response.id, uri: response.uri }
+        if (response === undefined) result = { status: 'queued' }
+        else result = { status: 'success', ...responseSchema.parse(response) }
         summary.successful++
       } catch (error) {
         result = {

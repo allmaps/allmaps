@@ -15,6 +15,8 @@ until it has an explicit cache decision. Mutation routes are enumerated too.
 - CORS reflects the Origin without `Vary: *`. Public representations vary on
   Origin, Cookie and Authorization, preventing anonymous cached responses from
   being reused for credential-bearing requests.
+- An anonymous first page requested with `cursor=*` retains its route TTL. Following a
+  pagination cursor uses `private, no-store`.
 - Elevated limits and organization member/admin representations retain their
   existing private policies, in addition to the credential safeguard.
 
@@ -87,7 +89,7 @@ headers, errors, and request cache-bypass directives also prevent shared reuse.
 
 Cache keys preserve the exact path and complete query string, representation,
 Origin, Accept and Accept-Encoding headers, host, and API/version namespace. The namespaces are
-`rest-v5` and `annotations-v4`; bump them if response semantics or visibility
+`rest-v7` and `annotations-v6`; bump them if response semantics or visibility
 rules change. Cache failures fall back to the handler. Writes and socket cleanup
 run through `waitUntil`. Responses report `X-Allmaps-Cache: HIT|MISS|BYPASS`.
 

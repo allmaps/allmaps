@@ -1,6 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { generateChecksum } from '@allmaps/id'
-import { Image, Manifest } from '@allmaps/iiif-parser'
+import { Image, Manifest, generateIiifChecksum } from '@allmaps/iiif-parser'
 import { schema } from '@allmaps/db/schema'
 import type { PgDb, PgliteDb } from '@allmaps/db'
 import type { AllmapsShareDB } from '@allmaps/api-live'
@@ -111,7 +110,7 @@ async function seedRecords(db: SeedDatabase, fixtures: SeedFixtures) {
           width: image.width,
           height: image.height,
           data: resource.imageData,
-          checksum: await generateChecksum(resource.imageData),
+          checksum: await generateIiifChecksum('image', resource.imageData),
           embedded: false,
           createdAt: seedCreatedAt,
           updatedAt: seedCreatedAt
@@ -146,7 +145,7 @@ async function seedRecords(db: SeedDatabase, fixtures: SeedFixtures) {
           uri: parsed.uri,
           label: parsed.label,
           data: manifest.data,
-          checksum: await generateChecksum(manifest.data),
+          checksum: await generateIiifChecksum('manifest', manifest.data),
           createdAt: seedCreatedAt,
           updatedAt: seedCreatedAt
         })

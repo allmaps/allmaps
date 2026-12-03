@@ -12,20 +12,25 @@ import { createAuth } from '@allmaps/db/auth'
 import { parseRestEnv } from '@allmaps/env/rest'
 import { createApp as createRestApp } from '@allmaps/api-rest'
 import { createApp as createAnnotationsApp } from '@allmaps/api-annotations'
-import { AllmapsShareDB } from '@allmaps/api-live'
+import { AllmapsShareDB, createSavedEditPublisher } from '@allmaps/api-live'
 
 import { initializePglite, checkMigrations } from './migrations.ts'
 import { seedDemoData, getSeedSummary } from '@allmaps/tools-seed'
 import { loginSeedUser } from './local-auth.ts'
 
+import {
+  httpProcessingQueue,
+  type ProcessingQueue
+} from '@allmaps/api-shared/processing'
+
 type ApiEnvironment = ReturnType<typeof parseRestEnv>
 
-function createApps(db: Db, env: ApiEnvironment) {
+function createApps(db: Db, env: ApiEnvironment, queue?: ProcessingQueue) {
   const betterAuth = createAuth(env, db)
   const rest = createElysia<ApiEnvironment>({ adapter: nodeAdapter() })
     .decorate('env', env)
     .decorate('db', db)
-    .use(createRestApp(env, betterAuth))
+    .use(createRestApp(env, betterAuth, queue))
   const annotations = createElysia<ApiEnvironment>({ adapter: nodeAdapter() })
     .decorate('env', env)
     .decorate('db', db)
@@ -44,6 +49,7 @@ async function closeShareDb(shareDb: AllmapsShareDB) {
 export async function createPgliteContext(options: {
   dataDir?: string
   seed?: 'demo'
+  processingQueue?: ProcessingQueue
   socketPort?: number
   fixturePort?: number
   environment: Record<string, string | undefined>
@@ -91,8 +97,16 @@ export async function createPgliteContext(options: {
     const seedClient = connection?.pool ?? client
 
     const env = parseRestEnv(options.environment)
-    const { betterAuth, rest, annotations } = createApps(db, env)
-    const shareDb = new AllmapsShareDB({ db })
+    const { betterAuth, rest, annotations } = createApps(
+      db,
+      env,
+      options.processingQueue
+    )
+    const shareDb = new AllmapsShareDB(
+      { db },
+      undefined,
+      createSavedEditPublisher(env, (req) => rest.handle(req))
+    )
     resources.defer(() => closeShareDb(shareDb))
 
     const seedCatalog =
@@ -156,8 +170,12 @@ export async function createPostgresContext(
     await checkMigrations({
       query: async (query, values) => (await pool.query(query, values)).rows
     })
-    const apps = createApps(db, env)
-    shareDb = new AllmapsShareDB({ db })
+    const apps = createApps(db, env, httpProcessingQueue(environment))
+    shareDb = new AllmapsShareDB(
+      { db },
+      undefined,
+      createSavedEditPublisher(env, (req) => apps.rest.handle(req))
+    )
     const sharedDatabase = shareDb
     return {
       ...apps,

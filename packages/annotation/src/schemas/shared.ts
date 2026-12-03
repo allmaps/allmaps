@@ -48,21 +48,9 @@ export const annotationMetadataContextUrl =
 
 export const AnnotationMetadataSchema = z.object({
   hasVersion: z.url().optional(),
-  annotationPages: z
-    .array(
-      z.object({
-        id: z.url(),
-        type: z.literal('AnnotationPage'),
-        hasVersion: z.url().optional(),
-        about: z.object({
-          id: z.url(),
-          type: z.enum([...ResourceTypes, 'Manifest'])
-        })
-      })
-    )
-    .optional(),
   allmapsAnalysis: z
     .looseObject({
+      year: z.number().optional(),
       scale: z.number().optional(),
       area: z.number().optional()
     })
@@ -76,14 +64,49 @@ export type PartOfItemType = {
   partOf?: PartOfItemType[]
 }
 
-export const PartOfItemSchema: z.ZodType<PartOfItemType> = z.object({
+const PartOfResourceSchema = z.object({
   id: z.string().url(),
   type: z.string(),
-  label: LanguageValueSchema.optional(),
+  label: LanguageValueSchema.optional()
+})
+
+export const PartOfItemSchema: z.ZodType<PartOfItemType> =
+  PartOfResourceSchema.extend({
+    get partOf() {
+      return z.array(PartOfItemSchema).optional()
+    }
+  })
+
+// IIIF seeAlso can also link to other machine-readable resources.
+const SeeAlsoSchema = z
+  .array(
+    z.looseObject({
+      id: z.url(),
+      type: z.string(),
+      hasVersion: z.url().optional()
+    })
+  )
+  .optional()
+
+export type LinkedResource = {
+  id: string
+  seeAlso?: z.infer<typeof SeeAlsoSchema>
+  partOf?: (PartOfItemType & LinkedResource)[]
+}
+
+export const LinkedPartOfItemSchema: z.ZodType<
+  PartOfItemType & LinkedResource
+> = PartOfResourceSchema.extend({
+  seeAlso: SeeAlsoSchema,
   get partOf() {
-    return z.array(PartOfItemSchema).optional()
+    return LinkedPartOfItemSchema.array().optional()
   }
 })
+
+export const resourceLinks = {
+  seeAlso: SeeAlsoSchema,
+  partOf: oneOrMany(LinkedPartOfItemSchema).optional()
+}
 
 export const PartOfSchema = oneOrMany(PartOfItemSchema)
 

@@ -353,8 +353,11 @@ function getFirstImageAnnotationId(annotation: unknown) {
 }
 
 function getAllmapsImageId(map: JsonObject) {
-  const imagePage = Array.isArray(map.annotationPages)
-    ? map.annotationPages.find((page) => getId(page)?.includes('/images/'))
+  const imagePage = Array.isArray(map.target?.source?.seeAlso)
+    ? map.target.source.seeAlso.find(
+        (page: JsonObject) =>
+          page?.type === 'AnnotationPage' && getId(page)?.includes('/images/')
+      )
     : undefined
   const imageId = getId(imagePage) ?? getId(map.body?._allmaps?.image)
   const match = imageId?.match(/\/images\/([^/@.]+)(?:\.json)?/)
@@ -576,18 +579,20 @@ function createLocalMap(
 
   // The resized fixture has its own identity and a single local annotation page.
   delete localMap.hasVersion
-  if (Array.isArray(localMap.annotationPages)) {
-    localMap.annotationPages = [
-      {
-        id: `${localBaseUrl}/annotations/images/${imageId}.json`,
-        type: 'AnnotationPage',
-        about: { id: localSource.id, type: localSource.type }
-      }
-    ]
+  if (Array.isArray(localSource.seeAlso)) {
+    localSource.seeAlso = localSource.seeAlso.map((link: JsonObject) =>
+      getId(link)?.includes('/images/') && link.type === 'AnnotationPage'
+        ? {
+            id: `${localBaseUrl}/annotations/images/${imageId}.json`,
+            type: 'AnnotationPage'
+          }
+        : link
+    )
   }
-  if (typeof localMap.allmapsAnalysis?.scale === 'number') {
-    localMap.allmapsAnalysis.scale = Number(
-      (localMap.allmapsAnalysis.scale * Math.sqrt(scaleX * scaleY)).toFixed(6)
+  const analysis = localMap.body?.allmapsAnalysis
+  if (typeof analysis?.scale === 'number') {
+    analysis.scale = Number(
+      (analysis.scale * Math.sqrt(scaleX * scaleY)).toFixed(6)
     )
   }
 

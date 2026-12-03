@@ -42,10 +42,20 @@ export async function fetchLatestMaps(
       Array.isArray(data.items)
         ? data.items
         : [data]
-    return maps.map((map, index) => ({
-      ...map,
-      ...AnnotationMetadataSchema.safeParse(items[index]).data
-    }))
+    return maps.map((map, index) => {
+      const item = items[index]
+      const metadata = AnnotationMetadataSchema.safeParse({
+        hasVersion: item?.hasVersion,
+        allmapsAnalysis: item?.body?.allmapsAnalysis
+      }).data
+      return {
+        ...map,
+        ...(metadata?.hasVersion && { hasVersion: metadata.hasVersion }),
+        ...(metadata?.allmapsAnalysis && {
+          allmapsAnalysis: metadata.allmapsAnalysis
+        })
+      }
+    })
   }
   if (!Array.isArray(data)) {
     throw new Error('Invalid response')

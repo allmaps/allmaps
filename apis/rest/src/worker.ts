@@ -19,7 +19,7 @@ const app = new Elysia({ adapter: CloudflareAdapter })
   .decorate('env', env)
   .derive(() => ({ db: database.db }))
   .onError(handleApiError)
-  .use(createApp(env, betterAuth))
+  .use(createApp(env, betterAuth, cfEnv.IIIF_QUEUE))
   .compile()
 
 export default {
@@ -28,7 +28,7 @@ export default {
       request,
       {
         cache: caches.default,
-        namespace: 'rest-v5',
+        namespace: 'rest-v7',
         waitUntil: (promise) => executionContext.waitUntil(promise)
       },
       async () => {

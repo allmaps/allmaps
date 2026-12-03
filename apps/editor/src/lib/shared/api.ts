@@ -1,7 +1,8 @@
-import { generateChecksum, generateId } from '@allmaps/id'
+import { generateId } from '@allmaps/id'
 import { fetchJson } from '@allmaps/stdlib'
 
-import type { Manifest } from '@allmaps/iiif-parser'
+import { Image } from '@allmaps/iiif-parser'
+import { superFetch } from './fetch.js'
 import type { Source } from '../types/shared.js'
 
 export async function fetchMaps(apiBaseUrl: string, source: Source) {
@@ -9,88 +10,64 @@ export async function fetchMaps(apiBaseUrl: string, source: Source) {
   return await fetchJson(url)
 }
 
-export async function checkSource(apiBaseUrl: string, source: Source) {
-  const url = `${apiBaseUrl}/${source.type}s/${source.allmapsId}`
-  return await fetchJson(url)
-}
+type ImageRecord = { uri: string; hasEdits: boolean }
 
-export async function createSource(apiBaseUrl: string, source: Source) {
-  if (source.type === 'collection') {
-    console.warn("Don't create collection sources via API.")
-    return
-  }
-
-  const apiUrl = `${apiBaseUrl}/${source.type}s/${source.allmapsId}`
-  const response = await putSource(apiUrl, source.url, source.sourceIiif)
-  return await response.json()
-}
-
-async function putSource(apiUrl: string, url: string, sourceIiif: unknown) {
-  const checksum = await generateChecksum(sourceIiif)
-  return fetch(apiUrl, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url, checksum })
-  })
-}
-
-type ManifestRecord = {
-  canvases: {
-    uri: string
-    images: { uri: string }[]
-    imageServicesIndexed?: boolean
-  }[]
-}
-
-function readManifestRecord(response: Response): Promise<ManifestRecord> {
-  if (!response.ok)
-    throw new Error(`Could not resolve manifest (${response.status})`)
-  return response.json()
-}
-
-export async function fetchManifestRecord(
-  apiBaseUrl: string,
-  manifest: Manifest,
-  sourceUrl = manifest.uri
-) {
-  const apiUrl = `${apiBaseUrl}/manifests/${await generateId(manifest.uri)}`
-  const multiServiceCanvases = manifest.canvases.filter(
-    (canvas) => canvas.image.serviceUris.length > 1
-  )
-  const response = await fetch(
-    apiUrl,
-    multiServiceCanvases.length ? { cache: 'no-store' } : undefined
-  )
-  if (response.status !== 404) {
-    const record = await readManifestRecord(response)
-    if (!multiServiceCanvases.length) return record
-    const indexed = new Set(
-      record.canvases
-        .filter((canvas) => canvas.imageServicesIndexed)
-        .map((canvas) => canvas.uri)
-    )
-    if (multiServiceCanvases.every((canvas) => indexed.has(canvas.uri)))
-      return record
-  }
-  return readManifestRecord(await putSource(apiUrl, sourceUrl, manifest.source))
-}
-
-export async function resolveEditorImage(
+export async function lookupImage(
   apiBaseUrl: string,
   uri: string,
   signal?: AbortSignal
+): Promise<ImageRecord | undefined> {
+  const response = await fetch(
+    `${apiBaseUrl}/images/${await generateId(uri)}`,
+    { signal, cache: 'no-store' }
+  )
+  if (response.status === 404) return
+  if (!response.ok) throw new Error(`Image lookup failed (${response.status})`)
+  return response.json()
+}
+
+// Prefer the requested editing document when multiple services already have edits.
+export async function readEditorImage(
+  apiBaseUrl: string,
+  requested: string,
+  alternatives: readonly string[] = [],
+  signal?: AbortSignal
 ) {
-  const url = `${uri}/info.json`
-  const endpoint = `${apiBaseUrl}/images/${await generateId(uri)}`
-  const response = await fetch(endpoint, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url, resolve: true }),
-    signal
-  })
-  if (!response.ok) {
-    const message = (await response.json().catch(() => undefined))?.error
-    throw new Error(message ?? `Image resolution failed (${response.status})`)
+  const candidates = [...new Set([requested, ...alternatives])]
+  const records = await Promise.all(
+    candidates.map((uri) => lookupImage(apiBaseUrl, uri, signal))
+  )
+  const selected = records.find((record) => record?.hasEdits) ?? records[0]
+  return readImageInfo(apiBaseUrl, requested, selected, signal)
+}
+
+export async function readImageInfo(
+  apiBaseUrl: string,
+  requested: string,
+  selected: ImageRecord | undefined,
+  signal?: AbortSignal
+) {
+  const uri = selected?.uri ?? requested
+  async function read(uri: string) {
+    try {
+      return await superFetch(uri.replace(/\/$/, '') + '/info.json', { signal })
+    } catch (error) {
+      if (!selected || signal?.aborted) throw error
+      const cached = await fetch(
+        `${apiBaseUrl}/images/${await generateId(uri)}/info.json`,
+        { signal }
+      )
+      if (!cached.ok) throw error
+      return cached.json()
+    }
   }
-  return (await response.json()) as { uri: string; data: unknown }
+  let data = await read(uri)
+  const declared = Image.parse(data).uri
+  let canonical = selected?.hasEdits ? selected.uri : declared
+  if (declared !== uri && !selected?.hasEdits) {
+    canonical =
+      (await lookupImage(apiBaseUrl, declared, signal))?.uri ?? declared
+  }
+  if (canonical !== uri) data = await read(canonical)
+  return { uri: canonical, data }
 }

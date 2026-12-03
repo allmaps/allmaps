@@ -116,12 +116,13 @@ requires a Contributor, Supporter, or Innovator plan.
 
 Use `--dry-run` to list manifest URLs on stdout without signing in. Use
 `--limit <n>` to select the first **n** manifests or `--concurrency <n>` to
-import several at a time (the default is one). Progress and errors go to stderr.
-The command exits with a nonzero status if an import fails.
+submit several at a time (the default is one). Progress and errors go to stderr.
+The command exits with a nonzero status if discovery or submission fails.
 
 For long imports, use a checkpoint. Rerunning the same command skips successful
-manifests and retries failures. Use a separate checkpoint for each source, API,
-and organization, and run one process per checkpoint. Version 1 checkpoints
+submissions and retries failures. A `queued` entry means the API accepted the manifest
+for background processing. Use a separate checkpoint for each source, API and
+organization, and run one process per checkpoint. Version 1 checkpoints
 from the standalone importer work for global imports.
 
 ```bash

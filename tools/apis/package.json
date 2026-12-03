@@ -6,6 +6,7 @@
   "exports": "./src/index.ts",
   "scripts": {
     "dev:apis": "pnpm -w build:apis && node src/cli.ts",
+    "statistics": "node src/statistics.ts",
     "db:migrate": "node src/cli.ts migrate",
     "seed:pglite": "node src/cli.ts seed --db=pglite",
     "types": "tsc --noEmit",

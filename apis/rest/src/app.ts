@@ -1,9 +1,14 @@
+import {
+  ResponseError,
+  paginationHeaders,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { cors } from '@elysiajs/cors'
 import { openapi } from '@elysiajs/openapi'
 
-import { setCacheControl } from '@allmaps/api-shared'
 import {
   createCachePolicy,
+  documentMapQueryParameters,
   getLoginProviders
 } from '@allmaps/api-shared/elysia'
 
@@ -16,6 +21,9 @@ import {
   createBetterAuthRoutes as createSharedBetterAuthRoutes
 } from './elysia.js'
 
+import type { ProcessingQueue } from '@allmaps/api-shared/processing'
+import { createIiifImportRoutes } from './routes/internal/iiif-imports.js'
+import { createThumbnailRoutes } from './routes/thumbnails.js'
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { RestEnv } from '@allmaps/env/rest'
 
@@ -36,18 +44,6 @@ const allmapsAppOrigin =
 const localhostOrigin = /^http:\/\/localhost(?::[0-9]+)?$/
 const readMethods = ['GET', 'HEAD', 'OPTIONS']
 
-function isEditorRegistration(request: Request) {
-  // Editor registers one source as it opens, without using a session.
-  return (
-    request.method === 'PUT' &&
-    !request.headers.has('cookie') &&
-    !request.headers.has('authorization') &&
-    /^\/(images|manifests)\/[0-9a-f]{16}\/?$/.test(
-      new URL(request.url).pathname
-    )
-  )
-}
-
 const openApiTags = [
   { name: 'API' },
   { name: 'Maps' },
@@ -60,7 +56,18 @@ const openApiTags = [
   { name: 'Authentication' }
 ]
 
-export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
+const browseRoutes = new Set([
+  '/users',
+  '/organizations',
+  '/organizations/:organizationId/images',
+  '/maps'
+])
+
+export function createApp(
+  env: RestEnv,
+  betterAuth: BetterAuthContext,
+  queue?: ProcessingQueue
+) {
   const apiDocsUrl = new URL('/apis', env.PUBLIC_DOCS_BASE_URL).href
   const termsUrl = new URL(
     '/terms#hosted-allmaps-services',
@@ -95,17 +102,32 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
       const browserRequest =
         origin !== null ||
         request.headers.get('sec-fetch-site') === 'cross-site'
-      if (
-        browserRequest &&
-        !readMethods.includes(request.method) &&
-        !isEditorRegistration(request)
-      ) {
+      if (browserRequest && !readMethods.includes(request.method)) {
         setCacheControl(set, 'private-no-store')
         return status(403, { error: 'Untrusted origin' })
       }
     })
-    .use(cors({ origin: () => true, credentials: false }))
+    .use(
+      cors({
+        origin: () => true,
+        credentials: false,
+        exposeHeaders: paginationHeaders
+      })
+    )
+    .onTransform(({ query, request, route }) => {
+      if (
+        request.method === 'GET' &&
+        query.cursor !== undefined &&
+        !browseRoutes.has(route)
+      ) {
+        throw new ResponseError(
+          'Cursor pagination is unavailable for this endpoint',
+          400
+        )
+      }
+    })
     .use(createCachePolicy())
+    .onAfterHandle(documentMapQueryParameters)
     .use(
       openapi({
         provider: null,
@@ -147,10 +169,12 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
     .use(createAuthRoutes(env, betterAuth))
     .use(createMapsRoutes(betterAuth))
     .use(createListsRoutes(betterAuth))
-    .use(createOrganizationsRoutes(env, betterAuth))
-    .use(createManifestsRoutes(env, betterAuth))
+    .use(createOrganizationsRoutes(env, betterAuth, queue))
+    .use(createManifestsRoutes(env, betterAuth, queue))
     .use(createCanvasesRoutes(env, betterAuth))
-    .use(createImagesRoutes(env, betterAuth))
+    .use(createImagesRoutes(env, betterAuth, queue))
+    .use(createThumbnailRoutes(queue))
+    .use(createIiifImportRoutes(queue))
     .use(projections)
     .get(
       '/',

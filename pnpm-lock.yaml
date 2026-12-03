@@ -461,6 +461,9 @@ importers:
       husky:
         specifier: 'catalog:'
         version: 8.0.3
+      minimatch:
+        specifier: 10.2.5
+        version: 10.2.5
       prettier:
         specifier: 'catalog:'
         version: 3.9.5
@@ -476,6 +479,9 @@ importers:
       wrangler:
         specifier: 'catalog:'
         version: 4.151.1(@types/node@24.13.3)
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
   apis/annotations:
     dependencies:
@@ -2040,6 +2046,9 @@ importers:
       '@allmaps/id':
         specifier: workspace:^
         version: link:../id
+      '@allmaps/iiif-inspector':
+        specifier: workspace:^
+        version: link:../iiif-inspector
       '@allmaps/iiif-parser':
         specifier: workspace:^
         version: link:../iiif-parser
@@ -2484,6 +2493,9 @@ importers:
 
   packages/iiif-parser:
     dependencies:
+      '@allmaps/id':
+        specifier: workspace:^
+        version: link:../id
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -3427,6 +3439,9 @@ importers:
       commander:
         specifier: 'catalog:'
         version: 13.1.0
+      sharp:
+        specifier: 'catalog:'
+        version: 0.35.5(@types/node@24.13.3)
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -3879,6 +3894,52 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.0.2
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+
+  workers/iiif-processing:
+    dependencies:
+      '@allmaps/api-shared':
+        specifier: workspace:^
+        version: link:../../packages/api-shared
+      '@allmaps/db':
+        specifier: workspace:^
+        version: link:../../packages/db
+      '@allmaps/id':
+        specifier: workspace:^
+        version: link:../../packages/id
+      '@allmaps/iiif-inspector':
+        specifier: workspace:^
+        version: link:../../packages/iiif-inspector
+      '@allmaps/iiif-parser':
+        specifier: workspace:^
+        version: link:../../packages/iiif-parser
+      '@allmaps/stdlib':
+        specifier: workspace:^
+        version: link:../../packages/stdlib
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 1.0.0-rc.4-5d5b77c(@cloudflare/workers-types@4.20260702.1)(@electric-sql/pglite@0.5.8)(@sinclair/typebox@0.34.52)(@types/pg@8.23.1)(bun-types@1.4.2)(pg@8.23.1)(postgres@3.4.9)(zod@4.6.7)
+      jpeg-js:
+        specifier: 'catalog:'
+        version: 0.4.4
+      upng-js:
+        specifier: 'catalog:'
+        version: 2.1.0
+      wrangler:
+        specifier: 'catalog:'
+        version: 4.151.1(@types/node@24.13.3)
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.13.3
+      '@types/upng-js':
+        specifier: 'catalog:'
+        version: 2.1.5
       '@typescript/native':
         specifier: 'catalog:'
         version: typescript@7.0.2
@@ -14467,8 +14528,7 @@ snapshots:
   '@esbuild/aix-ppc64@0.25.12':
     optional: true
 
-  '@esbuild/aix-ppc64@0.27.7':
-    optional: true
+  '@esbuild/aix-ppc64@0.27.7': {}
 
   '@esbuild/aix-ppc64@0.28.1':
     optional: true
@@ -14479,8 +14539,7 @@ snapshots:
   '@esbuild/android-arm64@0.25.12':
     optional: true
 
-  '@esbuild/android-arm64@0.27.7':
-    optional: true
+  '@esbuild/android-arm64@0.27.7': {}
 
   '@esbuild/android-arm64@0.28.1':
     optional: true
@@ -14491,8 +14550,7 @@ snapshots:
   '@esbuild/android-arm@0.25.12':
     optional: true
 
-  '@esbuild/android-arm@0.27.7':
-    optional: true
+  '@esbuild/android-arm@0.27.7': {}
 
   '@esbuild/android-arm@0.28.1':
     optional: true
@@ -14503,8 +14561,7 @@ snapshots:
   '@esbuild/android-x64@0.25.12':
     optional: true
 
-  '@esbuild/android-x64@0.27.7':
-    optional: true
+  '@esbuild/android-x64@0.27.7': {}
 
   '@esbuild/android-x64@0.28.1':
     optional: true
@@ -14515,8 +14572,7 @@ snapshots:
   '@esbuild/darwin-arm64@0.25.12':
     optional: true
 
-  '@esbuild/darwin-arm64@0.27.7':
-    optional: true
+  '@esbuild/darwin-arm64@0.27.7': {}
 
   '@esbuild/darwin-arm64@0.28.1':
     optional: true
@@ -14527,8 +14583,7 @@ snapshots:
   '@esbuild/darwin-x64@0.25.12':
     optional: true
 
-  '@esbuild/darwin-x64@0.27.7':
-    optional: true
+  '@esbuild/darwin-x64@0.27.7': {}
 
   '@esbuild/darwin-x64@0.28.1':
     optional: true
@@ -14539,8 +14594,7 @@ snapshots:
   '@esbuild/freebsd-arm64@0.25.12':
     optional: true
 
-  '@esbuild/freebsd-arm64@0.27.7':
-    optional: true
+  '@esbuild/freebsd-arm64@0.27.7': {}
 
   '@esbuild/freebsd-arm64@0.28.1':
     optional: true
@@ -14551,8 +14605,7 @@ snapshots:
   '@esbuild/freebsd-x64@0.25.12':
     optional: true
 
-  '@esbuild/freebsd-x64@0.27.7':
-    optional: true
+  '@esbuild/freebsd-x64@0.27.7': {}
 
   '@esbuild/freebsd-x64@0.28.1':
     optional: true
@@ -14563,8 +14616,7 @@ snapshots:
   '@esbuild/linux-arm64@0.25.12':
     optional: true
 
-  '@esbuild/linux-arm64@0.27.7':
-    optional: true
+  '@esbuild/linux-arm64@0.27.7': {}
 
   '@esbuild/linux-arm64@0.28.1':
     optional: true
@@ -14575,8 +14627,7 @@ snapshots:
   '@esbuild/linux-arm@0.25.12':
     optional: true
 
-  '@esbuild/linux-arm@0.27.7':
-    optional: true
+  '@esbuild/linux-arm@0.27.7': {}
 
   '@esbuild/linux-arm@0.28.1':
     optional: true
@@ -14587,8 +14638,7 @@ snapshots:
   '@esbuild/linux-ia32@0.25.12':
     optional: true
 
-  '@esbuild/linux-ia32@0.27.7':
-    optional: true
+  '@esbuild/linux-ia32@0.27.7': {}
 
   '@esbuild/linux-ia32@0.28.1':
     optional: true
@@ -14599,8 +14649,7 @@ snapshots:
   '@esbuild/linux-loong64@0.25.12':
     optional: true
 
-  '@esbuild/linux-loong64@0.27.7':
-    optional: true
+  '@esbuild/linux-loong64@0.27.7': {}
 
   '@esbuild/linux-loong64@0.28.1':
     optional: true
@@ -14611,8 +14660,7 @@ snapshots:
   '@esbuild/linux-mips64el@0.25.12':
     optional: true
 
-  '@esbuild/linux-mips64el@0.27.7':
-    optional: true
+  '@esbuild/linux-mips64el@0.27.7': {}
 
   '@esbuild/linux-mips64el@0.28.1':
     optional: true
@@ -14623,8 +14671,7 @@ snapshots:
   '@esbuild/linux-ppc64@0.25.12':
     optional: true
 
-  '@esbuild/linux-ppc64@0.27.7':
-    optional: true
+  '@esbuild/linux-ppc64@0.27.7': {}
 
   '@esbuild/linux-ppc64@0.28.1':
     optional: true
@@ -14635,8 +14682,7 @@ snapshots:
   '@esbuild/linux-riscv64@0.25.12':
     optional: true
 
-  '@esbuild/linux-riscv64@0.27.7':
-    optional: true
+  '@esbuild/linux-riscv64@0.27.7': {}
 
   '@esbuild/linux-riscv64@0.28.1':
     optional: true
@@ -14647,8 +14693,7 @@ snapshots:
   '@esbuild/linux-s390x@0.25.12':
     optional: true
 
-  '@esbuild/linux-s390x@0.27.7':
-    optional: true
+  '@esbuild/linux-s390x@0.27.7': {}
 
   '@esbuild/linux-s390x@0.28.1':
     optional: true
@@ -14659,8 +14704,7 @@ snapshots:
   '@esbuild/linux-x64@0.25.12':
     optional: true
 
-  '@esbuild/linux-x64@0.27.7':
-    optional: true
+  '@esbuild/linux-x64@0.27.7': {}
 
   '@esbuild/linux-x64@0.28.1':
     optional: true
@@ -14671,8 +14715,7 @@ snapshots:
   '@esbuild/netbsd-arm64@0.25.12':
     optional: true
 
-  '@esbuild/netbsd-arm64@0.27.7':
-    optional: true
+  '@esbuild/netbsd-arm64@0.27.7': {}
 
   '@esbuild/netbsd-arm64@0.28.1':
     optional: true
@@ -14683,8 +14726,7 @@ snapshots:
   '@esbuild/netbsd-x64@0.25.12':
     optional: true
 
-  '@esbuild/netbsd-x64@0.27.7':
-    optional: true
+  '@esbuild/netbsd-x64@0.27.7': {}
 
   '@esbuild/netbsd-x64@0.28.1':
     optional: true
@@ -14695,8 +14737,7 @@ snapshots:
   '@esbuild/openbsd-arm64@0.25.12':
     optional: true
 
-  '@esbuild/openbsd-arm64@0.27.7':
-    optional: true
+  '@esbuild/openbsd-arm64@0.27.7': {}
 
   '@esbuild/openbsd-arm64@0.28.1':
     optional: true
@@ -14707,8 +14748,7 @@ snapshots:
   '@esbuild/openbsd-x64@0.25.12':
     optional: true
 
-  '@esbuild/openbsd-x64@0.27.7':
-    optional: true
+  '@esbuild/openbsd-x64@0.27.7': {}
 
   '@esbuild/openbsd-x64@0.28.1':
     optional: true
@@ -14719,8 +14759,7 @@ snapshots:
   '@esbuild/openharmony-arm64@0.25.12':
     optional: true
 
-  '@esbuild/openharmony-arm64@0.27.7':
-    optional: true
+  '@esbuild/openharmony-arm64@0.27.7': {}
 
   '@esbuild/openharmony-arm64@0.28.1':
     optional: true
@@ -14731,8 +14770,7 @@ snapshots:
   '@esbuild/sunos-x64@0.25.12':
     optional: true
 
-  '@esbuild/sunos-x64@0.27.7':
-    optional: true
+  '@esbuild/sunos-x64@0.27.7': {}
 
   '@esbuild/sunos-x64@0.28.1':
     optional: true
@@ -14743,8 +14781,7 @@ snapshots:
   '@esbuild/win32-arm64@0.25.12':
     optional: true
 
-  '@esbuild/win32-arm64@0.27.7':
-    optional: true
+  '@esbuild/win32-arm64@0.27.7': {}
 
   '@esbuild/win32-arm64@0.28.1':
     optional: true
@@ -14755,8 +14792,7 @@ snapshots:
   '@esbuild/win32-ia32@0.25.12':
     optional: true
 
-  '@esbuild/win32-ia32@0.27.7':
-    optional: true
+  '@esbuild/win32-ia32@0.27.7': {}
 
   '@esbuild/win32-ia32@0.28.1':
     optional: true
@@ -14767,8 +14803,7 @@ snapshots:
   '@esbuild/win32-x64@0.25.12':
     optional: true
 
-  '@esbuild/win32-x64@0.27.7':
-    optional: true
+  '@esbuild/win32-x64@0.27.7': {}
 
   '@esbuild/win32-x64@0.28.1':
     optional: true
@@ -14894,7 +14929,6 @@ snapshots:
   '@img/sharp-darwin-arm64@0.34.5':
     optionalDependencies:
       '@img/sharp-libvips-darwin-arm64': 1.2.4
-    optional: true
 
   '@img/sharp-darwin-arm64@0.35.3':
     optionalDependencies:
@@ -14909,7 +14943,6 @@ snapshots:
   '@img/sharp-darwin-x64@0.34.5':
     optionalDependencies:
       '@img/sharp-libvips-darwin-x64': 1.2.4
-    optional: true
 
   '@img/sharp-darwin-x64@0.35.3':
     optionalDependencies:
@@ -14931,8 +14964,7 @@ snapshots:
       '@img/sharp-wasm32': 0.35.5
     optional: true
 
-  '@img/sharp-libvips-darwin-arm64@1.2.4':
-    optional: true
+  '@img/sharp-libvips-darwin-arm64@1.2.4': {}
 
   '@img/sharp-libvips-darwin-arm64@1.3.2':
     optional: true
@@ -14940,8 +14972,7 @@ snapshots:
   '@img/sharp-libvips-darwin-arm64@1.3.4':
     optional: true
 
-  '@img/sharp-libvips-darwin-x64@1.2.4':
-    optional: true
+  '@img/sharp-libvips-darwin-x64@1.2.4': {}
 
   '@img/sharp-libvips-darwin-x64@1.3.2':
     optional: true
@@ -14949,8 +14980,7 @@ snapshots:
   '@img/sharp-libvips-darwin-x64@1.3.4':
     optional: true
 
-  '@img/sharp-libvips-linux-arm64@1.2.4':
-    optional: true
+  '@img/sharp-libvips-linux-arm64@1.2.4': {}
 
   '@img/sharp-libvips-linux-arm64@1.3.2':
     optional: true
@@ -14958,8 +14988,7 @@ snapshots:
   '@img/sharp-libvips-linux-arm64@1.3.4':
     optional: true
 
-  '@img/sharp-libvips-linux-arm@1.2.4':
-    optional: true
+  '@img/sharp-libvips-linux-arm@1.2.4': {}
 
   '@img/sharp-libvips-linux-arm@1.3.2':
     optional: true
@@ -14967,8 +14996,7 @@ snapshots:
   '@img/sharp-libvips-linux-arm@1.3.4':
     optional: true
 
-  '@img/sharp-libvips-linux-ppc64@1.2.4':
-    optional: true
+  '@img/sharp-libvips-linux-ppc64@1.2.4': {}
 
   '@img/sharp-libvips-linux-ppc64@1.3.2':
     optional: true
@@ -14976,8 +15004,7 @@ snapshots:
   '@img/sharp-libvips-linux-ppc64@1.3.4':
     optional: true
 
-  '@img/sharp-libvips-linux-riscv64@1.2.4':
-    optional: true
+  '@img/sharp-libvips-linux-riscv64@1.2.4': {}
 
   '@img/sharp-libvips-linux-riscv64@1.3.2':
     optional: true
@@ -14985,8 +15012,7 @@ snapshots:
   '@img/sharp-libvips-linux-riscv64@1.3.4':
     optional: true
 
-  '@img/sharp-libvips-linux-s390x@1.2.4':
-    optional: true
+  '@img/sharp-libvips-linux-s390x@1.2.4': {}
 
   '@img/sharp-libvips-linux-s390x@1.3.2':
     optional: true
@@ -14994,8 +15020,7 @@ snapshots:
   '@img/sharp-libvips-linux-s390x@1.3.4':
     optional: true
 
-  '@img/sharp-libvips-linux-x64@1.2.4':
-    optional: true
+  '@img/sharp-libvips-linux-x64@1.2.4': {}
 
   '@img/sharp-libvips-linux-x64@1.3.2':
     optional: true
@@ -15003,8 +15028,7 @@ snapshots:
   '@img/sharp-libvips-linux-x64@1.3.4':
     optional: true
 
-  '@img/sharp-libvips-linuxmusl-arm64@1.2.4':
-    optional: true
+  '@img/sharp-libvips-linuxmusl-arm64@1.2.4': {}
 
   '@img/sharp-libvips-linuxmusl-arm64@1.3.2':
     optional: true
@@ -15012,8 +15036,7 @@ snapshots:
   '@img/sharp-libvips-linuxmusl-arm64@1.3.4':
     optional: true
 
-  '@img/sharp-libvips-linuxmusl-x64@1.2.4':
-    optional: true
+  '@img/sharp-libvips-linuxmusl-x64@1.2.4': {}
 
   '@img/sharp-libvips-linuxmusl-x64@1.3.2':
     optional: true
@@ -15024,7 +15047,6 @@ snapshots:
   '@img/sharp-linux-arm64@0.34.5':
     optionalDependencies:
       '@img/sharp-libvips-linux-arm64': 1.2.4
-    optional: true
 
   '@img/sharp-linux-arm64@0.35.3':
     optionalDependencies:
@@ -15039,7 +15061,6 @@ snapshots:
   '@img/sharp-linux-arm@0.34.5':
     optionalDependencies:
       '@img/sharp-libvips-linux-arm': 1.2.4
-    optional: true
 
   '@img/sharp-linux-arm@0.35.3':
     optionalDependencies:
@@ -15054,7 +15075,6 @@ snapshots:
   '@img/sharp-linux-ppc64@0.34.5':
     optionalDependencies:
       '@img/sharp-libvips-linux-ppc64': 1.2.4
-    optional: true
 
   '@img/sharp-linux-ppc64@0.35.3':
     optionalDependencies:
@@ -15069,7 +15089,6 @@ snapshots:
   '@img/sharp-linux-riscv64@0.34.5':
     optionalDependencies:
       '@img/sharp-libvips-linux-riscv64': 1.2.4
-    optional: true
 
   '@img/sharp-linux-riscv64@0.35.3':
     optionalDependencies:
@@ -15084,7 +15103,6 @@ snapshots:
   '@img/sharp-linux-s390x@0.34.5':
     optionalDependencies:
       '@img/sharp-libvips-linux-s390x': 1.2.4
-    optional: true
 
   '@img/sharp-linux-s390x@0.35.3':
     optionalDependencies:
@@ -15099,7 +15117,6 @@ snapshots:
   '@img/sharp-linux-x64@0.34.5':
     optionalDependencies:
       '@img/sharp-libvips-linux-x64': 1.2.4
-    optional: true
 
   '@img/sharp-linux-x64@0.35.3':
     optionalDependencies:
@@ -15114,7 +15131,6 @@ snapshots:
   '@img/sharp-linuxmusl-arm64@0.34.5':
     optionalDependencies:
       '@img/sharp-libvips-linuxmusl-arm64': 1.2.4
-    optional: true
 
   '@img/sharp-linuxmusl-arm64@0.35.3':
     optionalDependencies:
@@ -15129,7 +15145,6 @@ snapshots:
   '@img/sharp-linuxmusl-x64@0.34.5':
     optionalDependencies:
       '@img/sharp-libvips-linuxmusl-x64': 1.2.4
-    optional: true
 
   '@img/sharp-linuxmusl-x64@0.35.3':
     optionalDependencies:
@@ -15144,7 +15159,6 @@ snapshots:
   '@img/sharp-wasm32@0.34.5':
     dependencies:
       '@emnapi/runtime': 1.11.2
-    optional: true
 
   '@img/sharp-wasm32@0.35.3':
     dependencies:
@@ -15166,8 +15180,7 @@ snapshots:
       '@img/sharp-wasm32': 0.35.5
     optional: true
 
-  '@img/sharp-win32-arm64@0.34.5':
-    optional: true
+  '@img/sharp-win32-arm64@0.34.5': {}
 
   '@img/sharp-win32-arm64@0.35.3':
     optional: true
@@ -15175,8 +15188,7 @@ snapshots:
   '@img/sharp-win32-arm64@0.35.5':
     optional: true
 
-  '@img/sharp-win32-ia32@0.34.5':
-    optional: true
+  '@img/sharp-win32-ia32@0.34.5': {}
 
   '@img/sharp-win32-ia32@0.35.3':
     optional: true
@@ -15184,8 +15196,7 @@ snapshots:
   '@img/sharp-win32-ia32@0.35.5':
     optional: true
 
-  '@img/sharp-win32-x64@0.34.5':
-    optional: true
+  '@img/sharp-win32-x64@0.34.5': {}
 
   '@img/sharp-win32-x64@0.35.3':
     optional: true
@@ -16696,7 +16707,6 @@ snapshots:
       vite: 8.1.4(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.1)(yaml@2.9.0)
     optionalDependencies:
       typescript: '@typescript/typescript6@6.0.2'
-    optional: true
 
   '@sveltejs/kit@2.69.2(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.4(@typescript-eslint/types@8.63.0))(vite@8.0.16(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.1)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.56.4(@typescript-eslint/types@8.63.0))(vite@8.0.16(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.1)(yaml@2.9.0))':
     dependencies:
@@ -16737,7 +16747,6 @@ snapshots:
       vite: 8.1.4(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.1)(yaml@2.9.0)
     optionalDependencies:
       typescript: '@typescript/typescript6@6.0.2'
-    optional: true
 
   '@sveltejs/kit@2.69.2(@sveltejs/vite-plugin-svelte@7.3.1(svelte@5.56.4(@typescript-eslint/types@8.63.0))(vite@8.0.16(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.1)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.56.4(@typescript-eslint/types@8.63.0))(vite@8.0.16(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.1)(yaml@2.9.0))':
     dependencies:
@@ -16832,7 +16841,6 @@ snapshots:
       svelte: 5.56.4(@typescript-eslint/types@8.63.0)
       vite: 8.1.4(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.1)(yaml@2.9.0)
       vitefu: 1.1.3(vite@8.1.4(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.1)(yaml@2.9.0))
-    optional: true
 
   '@sveltejs/vite-plugin-svelte@7.3.1(svelte@5.56.4(@typescript-eslint/types@8.63.0))(vite@8.0.16(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.1)(yaml@2.9.0))':
     dependencies:
@@ -17489,6 +17497,7 @@ snapshots:
       magic-string: 0.30.21
     optionalDependencies:
       vite: 8.3.4(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.1)(yaml@2.9.0)
+    optional: true
 
   '@vitest/pretty-format@4.1.10':
     dependencies:
@@ -24034,6 +24043,7 @@ snapshots:
       jiti: 2.7.0
       tsx: 4.23.1
       yaml: 2.9.0
+    optional: true
 
   vite@8.3.4(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.1)(yaml@2.9.1):
     dependencies:
@@ -24061,7 +24071,6 @@ snapshots:
   vitefu@1.1.3(vite@8.1.4(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.1)(yaml@2.9.0)):
     optionalDependencies:
       vite: 8.1.4(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.1)(yaml@2.9.0)
-    optional: true
 
   vitefu@1.1.3(vite@8.3.4(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.1)(yaml@2.9.0)):
     optionalDependencies:
@@ -24152,6 +24161,7 @@ snapshots:
       '@types/node': 24.13.3
     transitivePeerDependencies:
       - msw
+    optional: true
 
   volar-service-css@0.0.71(@volar/language-service@2.4.28(@typescript/typescript6@6.0.2)):
     dependencies:
