@@ -1,5 +1,6 @@
 import { Manifest } from '@allmaps/iiif-parser'
 import { fetchImageInfo, fetchJson } from '@allmaps/stdlib'
+import { getEditorUrl } from '$lib/shared/editor-url.js'
 import type { ListDialogItem } from '@allmaps/ui/list-dialog'
 import type { SavedBookmark, StarredList } from './starred.js'
 
@@ -66,7 +67,7 @@ export function getStarredDialogItems(
       return {
         ...item,
         detail: 'Open in Allmaps Editor to start georeferencing',
-        href: `https://editor.allmaps.org/images?${new URLSearchParams({ url: target.id })}`
+        href: getEditorUrl('/images', { url: target.id })
       }
     }
     return { ...item, detail: 'No georeferenced maps yet' }

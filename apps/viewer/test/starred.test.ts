@@ -14,6 +14,10 @@ import {
   getStarredDialogItems
 } from '../src/lib/shared/starred-dialog.js'
 
+vi.mock('$env/dynamic/public', () => ({
+  env: { PUBLIC_EDITOR_BASE_URL: 'https://dev.editor.allmaps.org' }
+}))
+
 const urls = {
   restBaseUrl: 'https://api.example.test',
   annotationsBaseUrl: 'https://annotations.example.test',
@@ -66,7 +70,7 @@ describe('Viewer Starred lists', () => {
       expect(rows[0]).toMatchObject({
         label: 'Atlas 0',
         detail: 'Open in Allmaps Editor to start georeferencing',
-        href: 'https://editor.allmaps.org/images?url=https%3A%2F%2Fexample.test%2Fmanifest%2F0'
+        href: 'https://dev.editor.allmaps.org/images?url=https%3A%2F%2Fexample.test%2Fmanifest%2F0'
       })
       expect(rows[1]).toMatchObject({
         label: 'Atlas 2',

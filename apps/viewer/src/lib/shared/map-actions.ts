@@ -1,6 +1,8 @@
 import { generateAnnotation } from '@allmaps/annotation'
 import { fetchJson } from '@allmaps/stdlib'
 
+import { env } from '$env/dynamic/public'
+import { getEditorUrl } from '$lib/shared/editor-url.js'
 import { getCanonicalManifest } from '$lib/shared/iiif.js'
 
 import type { GeoreferencedMap } from '@allmaps/annotation'
@@ -8,6 +10,9 @@ import type { GeoreferencedMap } from '@allmaps/annotation'
 export type View = 'map' | 'image'
 
 export type MapAnnotationSource = 'allmaps' | 'embedded' | 'external'
+
+const allmapsMapPathPattern =
+  /(?:^|\/)maps\/([a-zA-Z0-9]{16})(?:@[^/]+)?(?:\.json)?$/
 
 function getImageServiceId(map: GeoreferencedMap) {
   return map.resource.id.replace(/\/info\.json$/, '').replace(/\/$/, '')
@@ -29,36 +34,16 @@ function isHttpUrl(value?: string) {
 export function getMapEditorUrl(map: GeoreferencedMap) {
   const manifest = getCanonicalManifest(map)
   const imageServiceId = getImageServiceId(map)
-  const params = new URLSearchParams()
-
-  if (manifest) {
-    params.set('url', manifest.id)
-    params.set('image', imageServiceId)
-  } else {
-    params.set('url', `${imageServiceId}/info.json`)
-  }
-
-  return `https://editor.allmaps.org/mask?${params.toString()}`
+  return getEditorUrl(
+    '/mask',
+    manifest
+      ? { url: manifest.id, image: imageServiceId }
+      : { url: `${imageServiceId}/info.json` }
+  )
 }
 
 export function getAllmapsAnnotationMapId(mapId?: string) {
-  if (!mapId) {
-    return
-  }
-
-  const match = /(?:^|\/)maps\/([a-zA-Z0-9]{16})(?:@[^/]+)?(?:\.json)?$/.exec(
-    mapId
-  )
-
-  return match?.[1]
-}
-
-export function getAllmapsAnnotationMapUrl(mapId?: string) {
-  const allmapsMapId = getAllmapsAnnotationMapId(mapId)
-
-  if (allmapsMapId) {
-    return `https://annotations.allmaps.org/maps/${allmapsMapId}`
-  }
+  return mapId?.match(allmapsMapPathPattern)?.[1]
 }
 
 export function getMapAnnotationSource(
@@ -73,13 +58,12 @@ export function getMapAnnotationSource(
 }
 
 export function getMapAnnotationUrl(mapId?: string, isEmbedded = false) {
-  if (isEmbedded) {
-    return
-  }
+  if (isEmbedded || !mapId) return
+  if (isHttpUrl(mapId)) return mapId
 
-  return (
-    getAllmapsAnnotationMapUrl(mapId) ?? (isHttpUrl(mapId) ? mapId : undefined)
-  )
+  if (mapId.match(allmapsMapPathPattern)?.index === 0) {
+    return new URL(mapId, env.PUBLIC_ANNOTATIONS_BASE_URL).href
+  }
 }
 
 export function getEditableMapEditorUrl(

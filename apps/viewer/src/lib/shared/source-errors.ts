@@ -1,3 +1,5 @@
+import { getEditorUrl } from '$lib/shared/editor-url.js'
+
 export type SourceLoadErrorCode =
   | 'annotation-without-maps'
   | 'list-without-maps'
@@ -133,7 +135,5 @@ export function getSourceLoadErrorEditorUrl(
     return
   }
 
-  const params = new URLSearchParams({ url: sourceUrl })
-
-  return `https://editor.allmaps.org/images?${params.toString()}`
+  return getEditorUrl('/images', { url: sourceUrl })
 }

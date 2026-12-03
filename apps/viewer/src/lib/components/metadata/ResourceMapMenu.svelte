@@ -6,6 +6,7 @@
   import { generateId } from '@allmaps/id/sync'
   import { Logo } from '@allmaps/ui'
   import AnnotationMenuContent from '$lib/components/menu/AnnotationMenuContent.svelte'
+  import { getEditorUrl } from '$lib/shared/editor-url.js'
   import { copyPublishedAnnotation } from '$lib/shared/map-actions.js'
   import { annotationsBaseUrl } from '$lib/shared/auth.js'
   import { getIiifState } from '$lib/state/iiif.svelte.js'
@@ -22,8 +23,8 @@
 
   let editorHref = $derived(
     kind === 'manifest'
-      ? `https://editor.allmaps.org/images?${new URLSearchParams({ url: uri })}`
-      : `https://editor.allmaps.org/mask?${new URLSearchParams({ url: `${uri}/info.json` })}`
+      ? getEditorUrl('/images', { url: uri })
+      : getEditorUrl('/mask', { url: `${uri}/info.json` })
   )
 
   onMount(() => {
