@@ -143,9 +143,6 @@
         const projectedGeoCenter = warpedMapLayer?.getCenter({
           projection: { definition: 'EPSG:3857' }
         })
-        if (!projectedGeoCenter) {
-          return
-        }
         warpedMapLayer?.setLayerOptions({
           projectedGeoAffineTransform: rebaseOriginAffineTransform(
             [1 / 2, 0, 0, 1 / 2, 0, 0],
@@ -158,7 +155,7 @@
       onclick={() => {
         const projectedGeoCenter = warpedMapLayer?.getCenter({
           projection: { definition: 'EPSG:3857' }
-        }) || [0, 0]
+        })
         warpedMapLayer?.setLayerOptions({
           projectedGeoAffineTransform: rebaseOriginAffineTransform(
             [2, 0, 0, 2, 0, 0],
@@ -171,7 +168,7 @@
       onclick={() => {
         const projectedGeoCenter = warpedMapLayer?.getCenter({
           projection: { definition: 'EPSG:3857' }
-        }) || [0, 0]
+        })
         warpedMapLayer?.setLayerOptions({
           projectedGeoAffineTransform: rebaseOriginAffineTransform(
             rotationAffineTransform(90 * (Math.PI / 80)),

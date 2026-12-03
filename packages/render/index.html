@@ -32,8 +32,7 @@
 
       const mercatorProjection = { definition: 'EPSG:3857'}
       const bonneProjection = { definition: '+proj=bonne +lat_1=60 +lon_0=0 +x_0=0 +y_0=0 +R=6371000 +units=m +no_defs +type=crs'}
-
-      const projection = mercatorProjection
+      const projection = bonneProjection
 
       async function renderCanvasRendererViewportFromSizeAndMaps() {
         const width = 600
@@ -48,9 +47,7 @@
 
         const renderer = new CanvasRenderer(canvas)
 
-        await renderer.addGeoreferenceAnnotation(annotation)
-
-        // renderer.warpedMapList.setMapsInternalProjection(bonneProjection)
+        await renderer.addGeoreferenceAnnotation(annotation, {internalProjection: projection})
 
         const viewport = Viewport.fromSizeAndMaps(
           [width, height],
@@ -78,11 +75,9 @@
 
         const renderer = new CanvasRenderer(canvas)
 
-        await renderer.addGeoreferenceAnnotation(annotation)
+        await renderer.addGeoreferenceAnnotation(annotation, {internalProjection: projection})
 
         const mapId = Array.from(renderer.warpedMapList.getMapIds())[0]
-
-        // renderer.warpedMapList.setMapsInternalProjection(bonneProjection)
 
         const viewport = Viewport.fromScaleAndMaps(
           projectedGeoPerViewportScale,

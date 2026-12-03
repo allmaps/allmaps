@@ -885,6 +885,7 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
         .getWarpedMaps({
           projectedGeoBbox: projectedGeoBufferedViewportRectangleBbox,
           sorted: false,
+          applyMask: false,
           applyAffineTransform: true
         })
         .map((warpedMap) => {
@@ -1128,6 +1129,11 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
             : false)
         // Only consider zoomlevels that don't contain too many pixels
         // and if overviewTilesMaxResolution is undefined also consider the highest one.
+      )
+      .sort(
+        (tileZoomLevel0, tileZoomLevel1) =>
+          tileZoomLevel1.scaleFactor - tileZoomLevel0.scaleFactor
+        // Enforcing default decending order, e.g. from 16 to 1
       )
       .at(
         warpedMap.options.overviewTilesSelection == 'highest' ? 0 : -1

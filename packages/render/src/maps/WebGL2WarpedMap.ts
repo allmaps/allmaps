@@ -99,11 +99,6 @@ const DEFAULT_SHOULD_RENDER_OPTIONS: ShouldRenderOptions = {
 const TEXTURES_MAX_HIGHER_LOG2_SCALE_FACTOR_DIFF = 5
 const TEXTURES_MAX_LOWER_LOG2_SCALE_FACTOR_DIFF = 1
 
-// The tiles texture array depth is allocated in steps of this many layers, so
-// that individual tile arrivals append into pre-allocated headroom instead of
-// triggering a full (immutable) texStorage3D reallocation on every tile.
-const TEXTURE_ARRAY_DEPTH_GROWTH = 8
-
 export function createWebGL2WarpedMapFactory(
   gl: WebGL2RenderingContext,
   mapProgram: WebGLProgram,
@@ -1154,9 +1149,7 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
         // cachedTilesByTextureSlot.set() below this call to preserve that.
         // (Growing for the whole batch even though the deadline may upload only
         // part of it just leaves the rest as headroom, filled on later frames.)
-        const depth =
-          Math.ceil(requiredDepth / TEXTURE_ARRAY_DEPTH_GROWTH) *
-          TEXTURE_ARRAY_DEPTH_GROWTH
+        const depth = 2 ** Math.ceil(Math.log2(requiredDepth))
         this.reallocateTextures(depth)
       }
       for (const cachedTile of cachedTilesToAddNow) {

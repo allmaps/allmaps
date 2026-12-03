@@ -1,6 +1,6 @@
 import proj4 from 'proj4'
 
-import { bboxToLine, computeBbox } from '@allmaps/stdlib'
+import { bboxToRectangle, computeBbox } from '@allmaps/stdlib'
 
 import { isEqualProjection } from './project-functions.js'
 
@@ -36,6 +36,6 @@ export function projectBbox(
   bbox: Bbox
 ): Bbox {
   return computeBbox(
-    projectPoints(projectionFrom, projectionTo, bboxToLine(bbox))
+    projectPoints(projectionFrom, projectionTo, bboxToRectangle(bbox))
   )
 }

@@ -309,11 +309,7 @@ export class WebGL2Renderer
 
   immediateChange(event: Event) {
     if (event instanceof WarpedMapEvent) {
-      if (!event.data?.mapIds) {
-        throw new Error('Event data missing')
-      }
-      const { mapIds } = event.data
-      this.#finishAnimation(mapIds)
+      this.#finishAnimation()
     }
   }
 
@@ -1171,13 +1167,13 @@ export class WebGL2Renderer
       )
     } else {
       // Animation ended
-      this.#finishAnimation(mapIds)
+      this.#finishAnimation()
     }
   }
 
-  #finishAnimation(mapIds: string[]) {
-    this.resetPrevious(mapIds)
-    this.updateVertexBuffers(mapIds)
+  #finishAnimation() {
+    this.resetPrevious()
+    this.updateVertexBuffers()
 
     this.#stopAnimation()
 
