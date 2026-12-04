@@ -2,7 +2,11 @@ import {
   lineStringToLines,
   mergeOptions,
   pointsAndPointsToLines,
-  subSetArray
+  subSetArray,
+  affineTransformPoints,
+  createAffineTransform,
+  invertAffineTransform,
+  multiplyAffineTransform
 } from '@allmaps/stdlib'
 import { GeoreferencedMap } from '@allmaps/annotation'
 import {
@@ -17,23 +21,12 @@ import {
 } from '@allmaps/tailwind'
 
 import { TriangulatedWarpedMap } from './TriangulatedWarpedMap.js'
-import {
-  applyHomogeneousTransform,
-  createHomogeneousTransform,
-  invertHomogeneousTransform
-} from '../shared/homogeneous-transform.js'
 import { createBuffer } from '../shared/webgl2.js'
 import { getTilesAtOtherScaleFactors, tileKey } from '../shared/tiles.js'
 import { getCachedFractionalOpaqueRgba } from '../shared/colors-cache.js'
 
 import type { Image } from '@allmaps/iiif-parser'
-import type {
-  Line,
-  Point,
-  Tile,
-  HomogeneousTransform,
-  Size
-} from '@allmaps/types'
+import type { Tile, AffineTransform, Size } from '@allmaps/types'
 
 import type {
   LineGroup,
@@ -106,11 +99,6 @@ const DEFAULT_SHOULD_RENDER_OPTIONS: ShouldRenderOptions = {
 const TEXTURES_MAX_HIGHER_LOG2_SCALE_FACTOR_DIFF = 5
 const TEXTURES_MAX_LOWER_LOG2_SCALE_FACTOR_DIFF = 1
 
-// The tiles texture array depth is allocated in steps of this many layers, so
-// that individual tile arrivals append into pre-allocated headroom instead of
-// triggering a full (immutable) texStorage3D reallocation on every tile.
-const TEXTURE_ARRAY_DEPTH_GROWTH = 8
-
 export function createWebGL2WarpedMapFactory(
   gl: WebGL2RenderingContext,
   mapProgram: WebGLProgram,
@@ -151,7 +139,10 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
   declare image: Image
   declare tileSize: Size
 
-  gl: WebGL2RenderingContext
+  #buffers = new Map<string, WebGLBuffer>()
+  #destroyed = false
+
+  gl!: WebGL2RenderingContext
   mapProgram!: WebGLProgram
   linesProgram!: WebGLProgram
   pointsProgram!: WebGLProgram
@@ -164,8 +155,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
   pointGroups: PointGroup[] = []
 
   // Consider to store cachedTilesByTileKey as a quadtree for faster lookups
-  cachedTilesByTileKey: Map<string, CachedTile<ImageBitmap>>
-  cachedTilesByTileUrl: Map<string, CachedTile<ImageBitmap>>
+  cachedTilesByTileKey!: Map<string, CachedTile<ImageBitmap>>
+  cachedTilesByTileUrl!: Map<string, CachedTile<ImageBitmap>>
   cachedTilesForTextureByTileUrl: Map<string, CachedTile<ImageBitmap>> =
     new Map()
   previousCachedTilesForTextureByTileUrl: Map<string, CachedTile<ImageBitmap>> =
@@ -188,14 +179,14 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     new Map()
   textureSlotCount = 0
 
-  // About renderHomogeneousTransform and InvertedRenderHomogeneousTransform:
-  // renderHomogeneousTransform is the product of:
+  // About renderAffineTransform and InvertedRenderAffineTransform:
+  // renderAffineTransform is the product of:
   // - the viewport's projectedGeoToClipTransform (projected geo coordinates -> clip coordinates)
-  // - the saved invertedRenderHomogeneousTransform (projected clip coordinates -> geo coordinates)
+  // - the saved invertedRenderAffineTransform (projected clip coordinates -> projected geo coordinates)
   // since updateVertexBuffers ('where to draw triangles') run with possibly a different Viewport then renderInternal ('drawing the triangles'), a difference caused by throttling, there needs to be an adjustment.
-  // this adjustment is minimal: indeed, since invertedRenderHomogeneousTransform is set as the inverse of the viewport's projectedGeoToClipTransform in updateVertexBuffers()
-  // this renderHomogeneousTransform is almost the identity transform [1, 0, 0, 1, 0, 0].
-  invertedRenderHomogeneousTransform: HomogeneousTransform
+  // this adjustment is minimal: indeed, since invertedRenderAffineTransform is set as the inverse of the viewport's projectedGeoToClipTransform in updateVertexBuffers()
+  // this renderAffineTransform is almost the identity transform [1, 0, 0, 1, 0, 0].
+  invertedRenderAffineTransform!: AffineTransform
 
   /**
    * Creates an instance of WebGL2WarpedMap.
@@ -224,38 +215,44 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
       mapOptions
     )
 
-    this.cachedTilesByTileKey = new Map()
-    this.cachedTilesByTileUrl = new Map()
-
-    this.gl = gl
-    this.initializeWebGL(mapProgram, linesProgram, pointsProgram)
-
-    this.invertedRenderHomogeneousTransform = createHomogeneousTransform()
+    this.initializeWebGL(gl, mapProgram, linesProgram, pointsProgram)
   }
 
   initializeWebGL(
+    gl: WebGL2RenderingContext,
     mapProgram: WebGLProgram,
     linesProgram: WebGLProgram,
     pointsProgram: WebGLProgram
   ) {
+    this.gl = gl
+
     this.mapProgram = mapProgram
     this.linesProgram = linesProgram
     this.pointsProgram = pointsProgram
+
+    // Those handles died with the old context (or never existed): don't delete them
+    this.#buffers.clear()
 
     this.mapVao = this.gl.createVertexArray()
     this.linesVao = this.gl.createVertexArray()
     this.pointsVao = this.gl.createVertexArray()
 
+    this.cachedTilesByTileKey = new Map()
+    this.cachedTilesByTileUrl = new Map()
+    this.cachedTilesForTextureByTileUrl = new Map()
+    this.previousCachedTilesForTextureByTileUrl = new Map()
+
     this.cachedTilesTextureArray = this.gl.createTexture()
-    this.cachedTilesScaleFactorsTexture = this.gl.createTexture()
     this.cachedTilesResourceOriginPointsAndSizesTexture =
       this.gl.createTexture()
+    this.cachedTilesScaleFactorsTexture = this.gl.createTexture()
     this.cachedTilesTextureArrayAllocatedDepth = 0
 
-    // The freshly created textures are empty, so reset the slot bookkeeping.
     this.textureSlotsByTileUrl.clear()
     this.cachedTilesByTextureSlot.clear()
     this.textureSlotCount = 0
+
+    this.invertedRenderAffineTransform = createAffineTransform()
   }
 
   /**
@@ -367,26 +364,23 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     )
   }
 
-  /**
-   * Update the vertex buffers of this warped map
-   *
-   * @param projectedGeoToClipHomogeneousTransform - Transform from projected geo coordinates to webgl2 coordinates in the [-1, 1] range. Equivalent to OpenLayers' projectionTransform.
-   */
-  updateVertexBuffers(
-    projectedGeoToClipHomogeneousTransform: HomogeneousTransform
-  ) {
-    this.invertedRenderHomogeneousTransform = invertHomogeneousTransform(
-      projectedGeoToClipHomogeneousTransform
+  updateVertexBuffers(projectedGeoToClipAffineTransform: AffineTransform) {
+    if (this.#destroyed) {
+      return
+    }
+
+    this.invertedRenderAffineTransform = invertAffineTransform(
+      projectedGeoToClipAffineTransform
     )
 
     if (this.shouldRenderMap()) {
-      this.updateVertexBuffersMap(projectedGeoToClipHomogeneousTransform)
+      this.updateVertexBuffersMap(projectedGeoToClipAffineTransform)
     }
     if (this.shouldRenderLines()) {
-      this.updateVertexBuffersLines(projectedGeoToClipHomogeneousTransform)
+      this.updateVertexBuffersLines(projectedGeoToClipAffineTransform)
     }
     if (this.shouldRenderPoints()) {
-      this.updateVertexBuffersPoints(projectedGeoToClipHomogeneousTransform)
+      this.updateVertexBuffersPoints(projectedGeoToClipAffineTransform)
     }
   }
 
@@ -394,6 +388,10 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
    * Clear textures for this map
    */
   clearTextures() {
+    if (this.#destroyed) {
+      return
+    }
+
     const gl = this.gl
 
     gl.deleteTexture(this.cachedTilesTextureArray)
@@ -450,14 +448,53 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
   }
 
   destroy() {
-    this.gl.deleteVertexArray(this.mapVao)
-    this.gl.deleteVertexArray(this.linesVao)
-    this.gl.deleteVertexArray(this.pointsVao)
-    this.gl.deleteTexture(this.cachedTilesTextureArray)
-    this.gl.deleteTexture(this.cachedTilesScaleFactorsTexture)
-    this.gl.deleteTexture(this.cachedTilesResourceOriginPointsAndSizesTexture)
+    if (this.#destroyed) {
+      return
+    }
+    this.#destroyed = true
+    const gl = this.gl
+
+    for (const buffer of this.#buffers.values()) {
+      gl.deleteBuffer(buffer)
+    }
+    this.#buffers.clear()
+    gl.deleteVertexArray(this.mapVao)
+    gl.deleteVertexArray(this.linesVao)
+    gl.deleteVertexArray(this.pointsVao)
+    gl.deleteTexture(this.cachedTilesTextureArray)
+    gl.deleteTexture(this.cachedTilesScaleFactorsTexture)
+    gl.deleteTexture(this.cachedTilesResourceOriginPointsAndSizesTexture)
+
+    this.mapVao = this.linesVao = this.pointsVao = null
+    this.cachedTilesTextureArray = null
+    this.cachedTilesScaleFactorsTexture = null
+    this.cachedTilesResourceOriginPointsAndSizesTexture = null
+
+    this.cachedTilesByTileKey.clear()
+    this.cachedTilesByTileUrl.clear()
+    this.cachedTilesForTextureByTileUrl.clear()
+    this.previousCachedTilesForTextureByTileUrl.clear()
+    this.textureSlotsByTileUrl.clear()
+    this.cachedTilesByTextureSlot.clear()
+    this.textureSlotCount = 0
+    this.lineGroups = []
+    this.pointGroups = []
 
     super.destroy()
+  }
+
+  private uploadBuffer(
+    vao: 'map' | 'lines' | 'points',
+    program: WebGLProgram,
+    data: Float32Array,
+    size: number,
+    name: string
+  ) {
+    const key = `${vao}:${name}`
+    this.#buffers.set(
+      key,
+      createBuffer(this.gl, program, data, size, name, this.#buffers.get(key))
+    )
   }
 
   private setLineGroups() {
@@ -466,10 +503,16 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     if (this.options.renderFullMask) {
       this.lineGroups.push({
         projectedGeoLines: lineStringToLines(
-          this.projectedGeoTriangulationFullMask
+          affineTransformPoints(
+            this.projectedGeoAffineTransform,
+            this.projectedGeoTriangulationFullMask
+          )
         ),
         projectedGeoPreviousLines: lineStringToLines(
-          this.projectedGeoPreviousTriangulationFullMask
+          affineTransformPoints(
+            this.projectedGeoPreviousAffineTransform,
+            this.projectedGeoPreviousTriangulationFullMask
+          )
         ),
         viewportSize: this.options.renderFullMaskSize,
         color: this.options.renderFullMaskColor,
@@ -481,10 +524,16 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     if (this.options.renderAppliedMask) {
       this.lineGroups.push({
         projectedGeoLines: lineStringToLines(
-          this.projectedGeoTriangulationAppliedMask
+          affineTransformPoints(
+            this.projectedGeoAffineTransform,
+            this.projectedGeoTriangulationAppliedMask
+          )
         ),
         projectedGeoPreviousLines: lineStringToLines(
-          this.projectedGeoPreviousTriangulationAppliedMask
+          affineTransformPoints(
+            this.projectedGeoPreviousAffineTransform,
+            this.projectedGeoPreviousTriangulationAppliedMask
+          )
         ),
         viewportSize: this.options.renderAppliedMaskSize,
         color: this.options.renderAppliedMaskColor,
@@ -496,10 +545,16 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     if (this.options.renderMask) {
       this.lineGroups.push({
         projectedGeoLines: lineStringToLines(
-          this.projectedGeoTriangulationMask
+          affineTransformPoints(
+            this.projectedGeoAffineTransform,
+            this.projectedGeoTriangulationMask
+          )
         ),
         projectedGeoPreviousLines: lineStringToLines(
-          this.projectedGeoPreviousTriangulationMask
+          affineTransformPoints(
+            this.projectedGeoPreviousAffineTransform,
+            this.projectedGeoPreviousTriangulationMask
+          )
         ),
         viewportSize: this.options.renderMaskSize,
         color: this.options.renderMaskColor,
@@ -512,11 +567,17 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
       this.lineGroups.push({
         projectedGeoLines: pointsAndPointsToLines(
           this.projectedGeoPoints,
-          this.projectedGeoTransformedResourcePoints
+          affineTransformPoints(
+            this.projectedGeoAffineTransform,
+            this.projectedGeoTransformedResourcePoints
+          )
         ),
         projectedGeoPreviousLines: pointsAndPointsToLines(
           this.projectedGeoPoints,
-          this.projectedGeoPreviousTransformedResourcePoints
+          affineTransformPoints(
+            this.projectedGeoPreviousAffineTransform,
+            this.projectedGeoPreviousTransformedResourcePoints
+          )
         ),
         viewportSize: this.options.renderVectorsSize,
         color: this.options.renderVectorsColor,
@@ -541,9 +602,14 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
 
     if (this.options.renderTransformedGcps) {
       this.pointGroups.push({
-        projectedGeoPoints: this.projectedGeoTransformedResourcePoints,
-        projectedGeoPreviousPoints:
-          this.projectedGeoPreviousTransformedResourcePoints,
+        projectedGeoPoints: affineTransformPoints(
+          this.projectedGeoAffineTransform,
+          this.projectedGeoTransformedResourcePoints
+        ),
+        projectedGeoPreviousPoints: affineTransformPoints(
+          this.projectedGeoPreviousAffineTransform,
+          this.projectedGeoPreviousTransformedResourcePoints
+        ),
         viewportSize: this.options.renderTransformedGcpsSize,
         color: this.options.renderTransformedGcpsColor,
         viewportBorderSize: this.options.renderTransformedGcpsBorderSize,
@@ -553,7 +619,7 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
   }
 
   private updateVertexBuffersMap(
-    projectedGeoToClipHomogeneousTransform: HomogeneousTransform
+    projectedGeoToClipAffineTransform: AffineTransform
   ) {
     if (!this.mapVao) {
       return
@@ -564,67 +630,64 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     gl.bindVertexArray(this.mapVao)
 
     const resourceTrianglePointsFlat = new Float32Array(
-      this.resourceTrianglePoints.length * 2
+      this.resourceTrianglePoints.flat()
     )
-    for (let i = 0; i < this.resourceTrianglePoints.length; i++) {
-      const p = this.resourceTrianglePoints[i]
-      resourceTrianglePointsFlat[i * 2] = p[0]
-      resourceTrianglePointsFlat[i * 2 + 1] = p[1]
-    }
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'map',
       program,
       resourceTrianglePointsFlat,
       2,
       'a_resourceTrianglePoint'
     )
 
-    const clipPreviousTrianglePointsFlat = new Float32Array(
-      this.projectedGeoPreviousTrianglePoints.length * 2
+    const clipTrianglePointsFlat = new Float32Array(
+      affineTransformPoints(
+        multiplyAffineTransform(
+          projectedGeoToClipAffineTransform,
+          this.projectedGeoAffineTransform
+        ),
+        this.projectedGeoTrianglePoints
+      ).flat()
     )
-    for (let i = 0; i < this.projectedGeoPreviousTrianglePoints.length; i++) {
-      const transformed = applyHomogeneousTransform(
-        projectedGeoToClipHomogeneousTransform,
-        this.projectedGeoPreviousTrianglePoints[i]
-      )
-      clipPreviousTrianglePointsFlat[i * 2] = transformed[0]
-      clipPreviousTrianglePointsFlat[i * 2 + 1] = transformed[1]
-    }
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'map',
+      program,
+      clipTrianglePointsFlat,
+      2,
+      'a_clipTrianglePoint'
+    )
+
+    const clipPreviousTrianglePointsFlat = new Float32Array(
+      affineTransformPoints(
+        multiplyAffineTransform(
+          projectedGeoToClipAffineTransform,
+          this.projectedGeoPreviousAffineTransform
+        ),
+        this.projectedGeoPreviousTrianglePoints
+      ).flat()
+    )
+    this.uploadBuffer(
+      'map',
       program,
       clipPreviousTrianglePointsFlat,
       2,
       'a_clipPreviousTrianglePoint'
     )
 
-    const clipTrianglePointsFlat = new Float32Array(
-      this.projectedGeoTrianglePoints.length * 2
-    )
-    for (let i = 0; i < this.projectedGeoTrianglePoints.length; i++) {
-      const transformed = applyHomogeneousTransform(
-        projectedGeoToClipHomogeneousTransform,
-        this.projectedGeoTrianglePoints[i]
-      )
-      clipTrianglePointsFlat[i * 2] = transformed[0]
-      clipTrianglePointsFlat[i * 2 + 1] = transformed[1]
-    }
-    createBuffer(gl, program, clipTrianglePointsFlat, 2, 'a_clipTrianglePoint')
-
-    createBuffer(
-      gl,
-      program,
-      new Float32Array(this.previousTrianglePointsDistortion),
-      1,
-      'a_previousTrianglePointDistortion'
-    )
-
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'map',
       program,
       new Float32Array(this.trianglePointsDistortion),
       1,
       'a_trianglePointDistortion'
+    )
+
+    this.uploadBuffer(
+      'map',
+      program,
+      new Float32Array(this.previousTrianglePointsDistortion),
+      1,
+      'a_previousTrianglePointDistortion'
     )
 
     const trianglePointsTriangleIndex = new Float32Array(
@@ -633,8 +696,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     for (let i = 0; i < this.resourceTrianglePoints.length; i++) {
       trianglePointsTriangleIndex[i] = i
     }
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'map',
       program,
       trianglePointsTriangleIndex,
       1,
@@ -647,8 +710,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     for (let i = 0; i < this.trianglePointsInside.length; i++) {
       trianglePointsInsideFlat[i] = this.trianglePointsInside[i] ? 1 : 0
     }
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'map',
       program,
       trianglePointsInsideFlat,
       1,
@@ -657,7 +720,7 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
   }
 
   private updateVertexBuffersLines(
-    projectedGeoToClipHomogeneousTransform: HomogeneousTransform
+    projectedGeoToClipAffineTransform: AffineTransform
   ) {
     if (!this.linesVao) {
       return
@@ -669,108 +732,84 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
 
     this.setLineGroups()
 
-    const clipSixPoints = this.lineGroups
-      .reduce(
-        (accumulator: Line[], lineGroup) =>
-          accumulator.concat(lineGroup.projectedGeoLines),
-        []
-      )
-      .map((projectedGeoLine) => [
-        projectedGeoLine[0],
-        projectedGeoLine[0],
-        projectedGeoLine[0],
-        projectedGeoLine[1],
-        projectedGeoLine[1],
-        projectedGeoLine[1]
+    const projectedGeoLines = this.lineGroups.flatMap(
+      (lineGroup) => lineGroup.projectedGeoLines
+    )
+    const projectedGeoPreviousLines = this.lineGroups.flatMap(
+      (lineGroup) =>
+        lineGroup.projectedGeoPreviousLines || lineGroup.projectedGeoLines
+    )
+
+    const clipSixPoints = affineTransformPoints(
+      projectedGeoToClipAffineTransform,
+      projectedGeoLines.flatMap(([start, end]) => [
+        start,
+        start,
+        start,
+        end,
+        end,
+        end
       ])
-      .flat()
-      .map((point) =>
-        applyHomogeneousTransform(projectedGeoToClipHomogeneousTransform, point)
-      )
-    createBuffer(
-      gl,
+    )
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(clipSixPoints.flat()),
       2,
       'a_clipPoint'
     )
 
-    const clipSixOtherPoints = this.lineGroups
-      .reduce(
-        (accumulator: Line[], lineGroup) =>
-          accumulator.concat(lineGroup.projectedGeoLines),
-        []
-      )
-      .map((projectedGeoLine) => [
-        projectedGeoLine[1],
-        projectedGeoLine[1],
-        projectedGeoLine[1],
-        projectedGeoLine[0],
-        projectedGeoLine[0],
-        projectedGeoLine[0]
+    const clipSixOtherPoints = affineTransformPoints(
+      projectedGeoToClipAffineTransform,
+      projectedGeoLines.flatMap(([start, end]) => [
+        end,
+        end,
+        end,
+        start,
+        start,
+        start
       ])
-      .flat()
-      .map((point) =>
-        applyHomogeneousTransform(projectedGeoToClipHomogeneousTransform, point)
-      )
-    createBuffer(
-      gl,
+    )
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(clipSixOtherPoints.flat()),
       2,
       'a_clipOtherPoint'
     )
 
-    const clipSixPreviousPoints = this.lineGroups
-      .reduce(
-        (accumulator: Line[], lineGroup) =>
-          accumulator.concat(
-            lineGroup.projectedGeoPreviousLines || lineGroup.projectedGeoLines
-          ),
-        []
-      )
-      .map((projectedGeoLine) => [
-        projectedGeoLine[0],
-        projectedGeoLine[0],
-        projectedGeoLine[0],
-        projectedGeoLine[1],
-        projectedGeoLine[1],
-        projectedGeoLine[1]
+    const clipSixPreviousPoints = affineTransformPoints(
+      projectedGeoToClipAffineTransform,
+      projectedGeoPreviousLines.flatMap(([start, end]) => [
+        start,
+        start,
+        start,
+        end,
+        end,
+        end
       ])
-      .flat()
-      .map((point) =>
-        applyHomogeneousTransform(projectedGeoToClipHomogeneousTransform, point)
-      )
-    createBuffer(
-      gl,
+    )
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(clipSixPreviousPoints.flat()),
       2,
       'a_clipPreviousPoint'
     )
 
-    const clipSixPreviousOtherPoints = this.lineGroups
-      .reduce(
-        (accumulator: Line[], lineGroup) =>
-          accumulator.concat(
-            lineGroup.projectedGeoPreviousLines || lineGroup.projectedGeoLines
-          ),
-        []
-      )
-      .map((projectedGeoLine) => [
-        projectedGeoLine[1],
-        projectedGeoLine[1],
-        projectedGeoLine[1],
-        projectedGeoLine[0],
-        projectedGeoLine[0],
-        projectedGeoLine[0]
+    const clipSixPreviousOtherPoints = affineTransformPoints(
+      projectedGeoToClipAffineTransform,
+      projectedGeoPreviousLines.flatMap(([start, end]) => [
+        end,
+        end,
+        end,
+        start,
+        start,
+        start
       ])
-      .flat()
-      .map((point) =>
-        applyHomogeneousTransform(projectedGeoToClipHomogeneousTransform, point)
-      )
-    createBuffer(
-      gl,
+    )
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(clipSixPreviousOtherPoints.flat()),
       2,
@@ -786,8 +825,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
         ),
       []
     )
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(sixIsOtherPoints),
       1,
@@ -803,8 +842,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
         ),
       []
     )
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(sixNormalSigns),
       1,
@@ -823,8 +862,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
         ),
       []
     )
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(viewportSizes),
       1,
@@ -858,8 +897,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
         ),
       []
     )
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(viewportBorderSizes),
       1,
@@ -879,8 +918,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
       },
       []
     )
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(borderColors.flat()),
       4,
@@ -889,7 +928,7 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
   }
 
   private updateVertexBuffersPoints(
-    projectedGeoToClipHomogeneousTransform: HomogeneousTransform
+    projectedGeoToClipAffineTransform: AffineTransform
   ) {
     if (!this.pointsVao) {
       return
@@ -901,37 +940,32 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
 
     this.setPointGroups()
 
-    const clipPoints = this.pointGroups
-      .reduce(
-        (accumulator: Point[], pointGroup) =>
-          accumulator.concat(pointGroup.projectedGeoPoints),
-        []
-      )
-      .map((point) =>
-        applyHomogeneousTransform(projectedGeoToClipHomogeneousTransform, point)
-      )
-    createBuffer(
-      gl,
+    const projectedGeoPoints = this.pointGroups.flatMap(
+      (pointGroup) => pointGroup.projectedGeoPoints
+    )
+    const projectedGeoPreviousPoints = this.pointGroups.flatMap(
+      (pointGroup) =>
+        pointGroup.projectedGeoPreviousPoints || pointGroup.projectedGeoPoints
+    )
+
+    const clipPoints = affineTransformPoints(
+      projectedGeoToClipAffineTransform,
+      projectedGeoPoints
+    )
+    this.uploadBuffer(
+      'points',
       program,
       new Float32Array(clipPoints.flat()),
       2,
       'a_clipPoint'
     )
 
-    const clipPreviousPoints = this.pointGroups
-      .reduce(
-        (accumulator: Point[], pointGroup) =>
-          accumulator.concat(
-            pointGroup.projectedGeoPreviousPoints ||
-              pointGroup.projectedGeoPoints
-          ),
-        []
-      )
-      .map((point) =>
-        applyHomogeneousTransform(projectedGeoToClipHomogeneousTransform, point)
-      )
-    createBuffer(
-      gl,
+    const clipPreviousPoints = affineTransformPoints(
+      projectedGeoToClipAffineTransform,
+      projectedGeoPreviousPoints
+    )
+    this.uploadBuffer(
+      'points',
       program,
       new Float32Array(clipPreviousPoints.flat()),
       2,
@@ -949,8 +983,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
         ),
       []
     )
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'points',
       program,
       new Float32Array(viewportSizes),
       1,
@@ -981,8 +1015,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
         ),
       []
     )
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'points',
       program,
       new Float32Array(viewportBorderSizes),
       1,
@@ -1001,8 +1035,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
       },
       []
     )
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'points',
       program,
       new Float32Array(borderColors.flat()),
       4,
@@ -1036,7 +1070,7 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     uploadsPerformed: number
     backlog: number
   } {
-    if (!this.image) {
+    if (!this.image || this.#destroyed) {
       return { uploadsPerformed: 0, backlog: 0 }
     }
 
@@ -1115,9 +1149,7 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
         // cachedTilesByTextureSlot.set() below this call to preserve that.
         // (Growing for the whole batch even though the deadline may upload only
         // part of it just leaves the rest as headroom, filled on later frames.)
-        const depth =
-          Math.ceil(requiredDepth / TEXTURE_ARRAY_DEPTH_GROWTH) *
-          TEXTURE_ARRAY_DEPTH_GROWTH
+        const depth = 2 ** Math.ceil(Math.log2(requiredDepth))
         this.reallocateTextures(depth)
       }
       for (const cachedTile of cachedTilesToAddNow) {

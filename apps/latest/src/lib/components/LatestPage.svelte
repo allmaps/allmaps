@@ -3,7 +3,12 @@
   import { Stats } from '@allmaps/ui'
   import { Latest } from '@allmaps/ui/latest'
 
-  import { mapsApiBaseUrl, annotationsApiBaseUrl } from '$lib/config.js'
+  import {
+    mapsApiBaseUrl,
+    annotationsApiBaseUrl,
+    editorBaseUrl,
+    viewerBaseUrl
+  } from '$lib/config.js'
   import type { PartnerOrganization } from '$lib/organization.js'
 
   let { organization }: { organization?: PartnerOrganization } = $props()
@@ -39,6 +44,8 @@
       count={limit}
       {mapsApiBaseUrl}
       {annotationsApiBaseUrl}
+      {editorBaseUrl}
+      {viewerBaseUrl}
       organizationSlug={organization?.slug}
       organizationName={organization?.name}
       showHeader={true}

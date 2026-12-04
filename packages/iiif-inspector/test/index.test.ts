@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
 import {
   findBestYearInIIIFResource,
@@ -125,6 +125,19 @@ describe('find year from IIIF resources', () => {
     expect(findYearInCanvas(canvas)).to.equal(1880)
   })
 
+  test('uses the year of the UTC evidence at a local year boundary', ({
+    onTestFinished
+  }) => {
+    vi.stubEnv('TZ', 'America/Los_Angeles')
+    onTestFinished(() => vi.unstubAllEnvs())
+    const navDate = new Date('1900-01-01T01:30:00+01:00')
+    expect(findBestYearInIIIFResource({ navDate })).toMatchObject({
+      source: 'navDate',
+      value: '1900-01-01T00:30:00.000Z',
+      year: 1900
+    })
+  })
+
   test('keeps navDate as the highest-confidence candidate', () => {
     expect(
       findBestYearInIIIFResource({
@@ -140,6 +153,20 @@ describe('find year from IIIF resources', () => {
       year: 1870,
       source: 'navDate'
     })
+  })
+
+  test.each([
+    ['Date', 'Date of digitisation: 2019', undefined],
+    ['Date Digital', '2013', undefined],
+    ['File Name', 'G4021 .P2 1979 .G6 Side 1.jpg', undefined],
+    ['Date', 'Digitized in 2019 from an 1848 map', 1848],
+    ['Digitized', '2010-2012', undefined],
+    ['Date', 'Published 1848; digitized 2019', 1848],
+    ['Date', 'Digitized in 2010 and published in 2019', 2019],
+    ['Date', 'Published 2019', 2019]
+  ] as const)('inspects %s: %s', (label, value, expected) => {
+    const metadata = [{ label: { en: [label] }, value: { en: [value] } }]
+    expect(findYearInIIIFResource({ metadata })).toBe(expected)
   })
 
   test('prefers date metadata over identifiers and text fields', () => {

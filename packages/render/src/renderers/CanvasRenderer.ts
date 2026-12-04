@@ -56,12 +56,12 @@ export class CanvasRenderer
     )
 
     await renderToIntArray(
+      imageData.data,
       this.warpedMapList,
       this.tileCache,
       this.viewport,
       this.#getTileImageData,
-      this.#getTileSize,
-      imageData.data
+      this.#getTileSize
     )
 
     this.context.putImageData(imageData, 0, 0)

@@ -109,6 +109,8 @@ export class WarpedMapLayer
    * @param gl - The WebGL 2 context for the map.
    */
   onAdd(map: MaplibreMap, gl: WebGL2RenderingContext) {
+    this.onRemove() // guard against a double add; no-op without a renderer
+
     this.map = map
 
     this.renderer = new WebGL2Renderer(gl, this.options)
@@ -123,16 +125,20 @@ export class WarpedMapLayer
    * Method called when the layer has been removed from the Map.
    */
   onRemove(): void {
-    if (!this.renderer) {
+    const renderer = this.renderer
+    if (!renderer) {
       return
     }
 
-    this.removeEventListeners()
+    this.removeEventListeners() // needs this.renderer, so before clearing it
 
     this.map?.off('webglcontextlost', this.onContextLost)
     this.map?.off('webglcontextrestored', this.onContextRestored)
 
-    this.renderer.destroy()
+    renderer.destroy()
+
+    this.renderer = undefined
+    this.map = undefined
   }
 
   /**
@@ -236,7 +242,7 @@ export class WarpedMapLayer
     const options = mergeOptions(DEFAULT_BEARING_OPTIONS, partialOptions)
 
     // Get warped maps
-    const warpedMaps = this.getWarpedMaps(mapIds)
+    const warpedMaps = this.getWarpedMaps({ mapIds })
     if (!(warpedMaps.length > 0)) {
       throw new Error('No warped maps')
     }
@@ -271,7 +277,7 @@ export class WarpedMapLayer
     // Note: bearing is in clockwise direction and rotation functions
     // go in counter-clockwise direction so no minus sign needed.
     const projectedGeoMasks = warpedMaps.map((warpedMap) =>
-      warpedMap.getProjectedGeoAppliedMask(options.applyMask)
+      warpedMap.getProjectedGeoMask(options)
     )
     const rotatedBboxProperties = computeRotatedBboxProperties(
       projectedGeoMasks,

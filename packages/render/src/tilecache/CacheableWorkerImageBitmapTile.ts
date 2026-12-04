@@ -3,7 +3,7 @@ import { proxy as comlinkProxy } from 'comlink'
 import { FetchableTile } from './FetchableTile.js'
 import { CacheableTile, CachedTile } from './CacheableTile.js'
 import { WarpedMapEvent, WarpedMapEventType } from '../shared/events.js'
-import { WorkerPool } from '../workers/PoolWorkers.js'
+import { WorkerPool } from '../workers/WorkerPool.js'
 
 import type { FetchFn } from '@allmaps/types'
 
@@ -32,8 +32,12 @@ export class CacheableWorkerImageBitmapTile extends CacheableTile<ImageBitmap> {
    * @returns
    */
   async fetch() {
-    const { worker, index } = this.#workerPool.acquire()
+    let index: number | undefined
     try {
+      // Throws once the pool is destroyed
+      const { worker, index: acquiredIndex } = this.#workerPool.acquire()
+      index = acquiredIndex
+
       worker
         .getImageBitmap(
           this.fetchableTile.tileUrl,
@@ -43,6 +47,11 @@ export class CacheableWorkerImageBitmapTile extends CacheableTile<ImageBitmap> {
           this.fetchableTile.tile.tileZoomLevel.height
         )
         .then((response) => {
+          // Released while the worker was busy: nobody will ever close this bitmap
+          if (this.released) {
+            response.close()
+            return
+          }
           this.data = response
           this.dispatchEvent(
             new WarpedMapEvent(WarpedMapEventType.TILEFETCHED, {
@@ -59,10 +68,13 @@ export class CacheableWorkerImageBitmapTile extends CacheableTile<ImageBitmap> {
           }
         })
         .finally(() => {
-          this.#workerPool.release(index)
+          this.#workerPool.release(acquiredIndex)
         })
     } catch (err) {
-      this.#workerPool.release(index) // release even if setup itself throws synchronously
+      // Release even if setup itself throws synchronously
+      if (index !== undefined) {
+        this.#workerPool.release(index)
+      }
       if (err instanceof Error && err.name === 'AbortError') {
         // fetchImage was aborted because viewport was moved and tile
         // is no longer needed. This error can be ignored, nothing to do.
@@ -75,6 +87,7 @@ export class CacheableWorkerImageBitmapTile extends CacheableTile<ImageBitmap> {
   }
 
   release() {
+    super.release()
     this.data?.close()
     this.data = undefined
   }

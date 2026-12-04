@@ -29,13 +29,13 @@
   let editUserSlug = $derived(user.slug ?? '')
   let editUserEmail = $derived(user.email ?? '')
   let editUserBanned = $derived(user.banned ?? false)
-  let editUserRole = $derived<'user' | 'admin'>(
-    (user.role as 'user' | 'admin') ?? 'user'
+  let editUserRole = $derived<'user' | 'collaborator' | 'admin'>(
+    (user.role as 'user' | 'collaborator' | 'admin') ?? 'user'
   )
   let isChangingRole = $state(false)
   let selectedOrganizationId = $state('')
   let organizationSearchValue = $state('')
-  let selectedOrganizationRole = $state<'admin' | 'member'>('member')
+  let selectedOrganizationRole = $state<'owner' | 'member'>('member')
   let isAddingToOrganization = $state(false)
   let removingOrganizationId = $state<string | null>(null)
   let error = $state<string | null>(null)

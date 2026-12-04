@@ -15,6 +15,8 @@ until it has an explicit cache decision. Mutation routes are enumerated too.
 - CORS reflects the Origin without `Vary: *`. Public representations vary on
   Origin, Cookie and Authorization, preventing anonymous cached responses from
   being reused for credential-bearing requests.
+- An anonymous first page requested with `cursor=*` retains its route TTL. Following a
+  pagination cursor uses `private, no-store`.
 - Elevated limits and organization member/admin representations retain their
   existing private policies, in addition to the credential safeguard.
 
@@ -61,6 +63,11 @@ served under these public policies.
 | `/maps/random`                                                                                         | private, no-store                   |
 | `/@:username/lists`, `/@:username/lists/:listId`, `/@:username/lists/:listId/georeference-annotations` | private, no-store                   |
 
+An individual list URL publishes an ordered Web Annotation bookmark collection.
+Its `/georeference-annotations` link publishes the drawable map revisions, or returns 204 when there are none.
+Listing a user's lists requires an owner or admin session. All list responses
+use `private, no-store` so changes are visible on the next request.
+
 In both APIs, `/auth` and `/auth/*` (Better Auth), `/login/github`, `/login/google`, `/logout` and
 `/openapi.json` are private/no-store. OPTIONS responses are uncached HTTP
 responses; CORS preflight caching via Access-Control-Max-Age is independent.
@@ -82,7 +89,7 @@ headers, errors, and request cache-bypass directives also prevent shared reuse.
 
 Cache keys preserve the exact path and complete query string, representation,
 Origin, Accept and Accept-Encoding headers, host, and API/version namespace. The namespaces are
-`rest-v3` and `annotations-v3`; bump them if response semantics or visibility
+`rest-v7` and `annotations-v6`; bump them if response semantics or visibility
 rules change. Cache failures fall back to the handler. Writes and socket cleanup
 run through `waitUntil`. Responses report `X-Allmaps-Cache: HIT|MISS|BYPASS`.
 
@@ -101,10 +108,10 @@ a new location can still miss.
 Writes do not purge these public responses immediately. Credentialed reads and
 explicit no-cache requests go to the database, without storing their response.
 
-Here and Latest omit credentials for map searches within the public limit of 200,
+Here and Latest omit credentials for map searches within the public limit of 50,
 including for signed-in visitors. Larger requests retain `credentials: 'include'`
 so the user's tier still applies. The limit is shared by the API and browser
-helper in `@allmaps/stdlib`. Private lists and personalized organization requests
+helper in `@allmaps/stdlib`. List management and personalized organization requests
 retain their existing authentication behavior. Viewer already uses the default
 same-origin credentials mode for arbitrary source URLs; its public image/manifest
 annotation lookups now explicitly omit credentials. External sources retain their

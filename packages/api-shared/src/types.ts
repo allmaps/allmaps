@@ -1,3 +1,5 @@
+import type { Pagination } from './shared/pagination.js'
+
 import type { Polygon } from 'geojson'
 
 import type { GeoreferencedMap } from '@allmaps/annotation'
@@ -26,6 +28,7 @@ export type OrganizationsQueryParams = {
 }
 
 export type MapsQueryParams = {
+  pagination: Pagination
   mapId: string
   imageId: string
   manifestId: string
@@ -118,6 +121,7 @@ export type DbRow = {
   imageChecksum: string
   createdAt: Date
   updatedAt: Date
+  year?: number | null
   scale: number | null
   area: number | null
 }
@@ -141,6 +145,7 @@ export type ApiMap = GeoreferencedMap & {
           }[]
         }
       | undefined
+    year?: number
     scale?: number
     area?: number
   }

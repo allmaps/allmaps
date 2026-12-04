@@ -160,3 +160,29 @@ All PNG and TileJSON URLs are also available in a 512 × 512 pixel retina versio
 | Parameter             | Description         | Allowed values                          | Example                           |
 | :-------------------- | :------------------ | :-------------------------------------- | :-------------------------------- |
 | `transformation.type` | Transformation type | `"polynomial"` \| `"thin-plate-spline"` | `?transformation.type=polynomial` |
+
+### Tile errors
+
+By default, a failed tile request returns HTTP `200` with a diagnostic PNG or
+WebP so map clients can display the error. Add `?error=status` to a tile URL to
+receive the same diagnostic image with an HTTP error status. Use `&error=status`
+if the URL already has query parameters. You can also add it to a TileJSON URL
+to include it in the generated tile URLs. Successful tiles still return HTTP
+`200`.
+
+Diagnostic tiles include these headers in both modes. Browser JavaScript can
+read them on cross-origin responses.
+
+- `X-Allmaps-Error` gives a machine-readable error code, such as `source-info`
+  or `source-image`.
+- `X-Allmaps-Error-Message` gives a human-readable description.
+- `X-Allmaps-Error-Status` gives the HTTP status assigned by Allmaps. This is
+  the response status with `error=status`.
+- `X-Allmaps-Upstream-Status` gives the HTTP status returned by the source
+  server, when available.
+
+For example, if a IIIF server returns `403`, a tile requested with `error=status`
+returns HTTP `502`, with `403` in `X-Allmaps-Upstream-Status`. Diagnostic tiles
+use `Cache-Control: no-store` in both modes. Some map clients discard images
+with HTTP error statuses, so use the default mode if the diagnostic image needs
+to appear in those clients.

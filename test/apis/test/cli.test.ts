@@ -45,6 +45,7 @@ describe('API command arguments', () => {
   )
 
   it.each([
+    ['--db=postgres', '--pglite-socket'],
     ['migrate'],
     ['migrate', '--db=postgres'],
     ['migrate', '--db=sqlite'],

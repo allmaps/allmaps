@@ -290,14 +290,18 @@ describe('Null values in Image information', () => {
 })
 
 describe('Navigation dates', () => {
-  test.each([null, undefined, 'not-a-date'])('treats %s as absent', (value) => {
-    expect(NavDateSchema.parse(value)).toBeUndefined()
-  })
-
-  test.each(['2026-10-19T00:00:00Z', '1970-01-01T00:00:00Z', 0])(
-    'preserves valid date %s',
+  test.each([null, undefined, 'not-a-date', false, true, 0])(
+    'treats %s as absent',
     (value) => {
-      expect(NavDateSchema.parse(value)).toEqual(new Date(value))
+      expect(NavDateSchema.parse(value)).toBeUndefined()
     }
   )
+
+  test.each([
+    '2026-10-19T00:00:00Z',
+    '1970-01-01T00:00:00Z',
+    '1900-01-01T01:30:00+01:00'
+  ])('preserves valid date %s', (value) => {
+    expect(NavDateSchema.parse(value)).toEqual(new Date(value))
+  })
 })

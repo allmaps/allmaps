@@ -1,6 +1,11 @@
 import { execFile } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { setTimeout } from 'node:timers/promises'
+import { minimatch } from 'minimatch'
+import { parse } from 'yaml'
 import {
   hyperdriveTarget,
   readWorkerConfiguration,
@@ -13,11 +18,14 @@ type Environment = Record<string, string | undefined>
 type Command = (args: string[], environment: Environment) => Promise<string>
 type Request = typeof fetch
 type WorkerConfigReader = (
-  api: 'rest' | 'annotations'
+  api: 'rest' | 'annotations' | 'iiif-processing'
 ) => ReturnType<typeof readWorkerConfiguration>
 const readConfig: WorkerConfigReader = (api) =>
   readWorkerConfiguration(
-    new URL(`../apis/${api}/wrangler.jsonc`, import.meta.url)
+    new URL(
+      `../${api === 'iiif-processing' ? 'workers' : 'apis'}/${api}/wrangler.jsonc`,
+      import.meta.url
+    )
   )
 
 function required(environment: Environment, name: string) {
@@ -43,8 +51,8 @@ export function releaseTarget(environment: Environment) {
     branch: development ? 'develop' : 'main',
     sha,
     workers: development
-      ? ['rest-develop', 'annotations-develop']
-      : ['rest', 'annotations'],
+      ? ['rest-develop', 'annotations-develop', 'iiif-processing-develop']
+      : ['rest', 'annotations', 'iiif-processing'],
     wranglerArguments: ['--env', development ? 'dev' : ''],
     healthUrls: [
       `https://${development ? 'dev.' : ''}api.allmaps.org/`,
@@ -59,18 +67,20 @@ function releaseConfiguration(
   configuration: WorkerConfigReader
 ) {
   const target = releaseTarget(environment)
-  const workers = (['rest', 'annotations'] as const).map((api, index) => {
-    const worker = hyperdriveTarget(
-      configuration(api),
-      target.branch === 'develop' ? 'dev' : undefined
-    )
-    if (worker.workerName !== target.workers[index]) {
-      throw new Error(
-        'Configured Worker name does not match the release environment.'
+  const workers = (['rest', 'annotations', 'iiif-processing'] as const).map(
+    (api, index) => {
+      const worker = hyperdriveTarget(
+        configuration(api),
+        target.branch === 'develop' ? 'dev' : undefined
       )
+      if (worker.workerName !== target.workers[index]) {
+        throw new Error(
+          'Configured Worker name does not match the release environment.'
+        )
+      }
+      return worker
     }
-    return worker
-  })
+  )
   return {
     target,
     workers,
@@ -182,23 +192,73 @@ export async function preflight(
   }
 
   // Check last, immediately before migration, after waiting for the release lock.
-  const head = await jsonResponse(
-    await request(
-      `https://api.github.com/repos/${repository}/git/ref/heads/${target.branch}`,
-      {
+  async function github(path: string) {
+    return jsonResponse(
+      await request(`https://api.github.com/repos/${repository}/${path}`, {
         headers: {
           Authorization: `Bearer ${githubToken}`,
           Accept: 'application/vnd.github+json'
         },
         signal: AbortSignal.timeout(30_000)
-      }
-    ),
-    'GitHub'
-  )
-  if (head.object?.sha !== target.sha)
-    throw new Error(
-      'This release is stale. Run the workflow for the current branch head.'
+      }),
+      'GitHub'
     )
+  }
+  const head = await github(`git/ref/heads/${target.branch}`)
+  const headSha = head.object?.sha
+  if (headSha === target.sha) return
+  if (typeof headSha !== 'string' || !/^[a-f0-9]{40}$/.test(headSha))
+    throw new Error('GitHub returned an invalid branch head')
+
+  const comparison = await github(
+    `compare/${target.sha}...${headSha}?per_page=1`
+  )
+  // GitHub returns at most 300 files on the first comparison page.
+  if (
+    comparison.status !== 'ahead' ||
+    comparison.merge_base_commit?.sha !== target.sha ||
+    !Array.isArray(comparison.files) ||
+    comparison.files.length >= 300
+  )
+    throw new Error(
+      'This release is stale or the comparison is incomplete. Run the workflow for the current branch head.'
+    )
+
+  const workflow = parse(
+    readFileSync(
+      new URL('../.github/workflows/api-release.yml', import.meta.url),
+      'utf8'
+    )
+  )
+  const paths: string[] = workflow.on.push.paths
+  if (
+    !Array.isArray(paths) ||
+    !paths.length ||
+    !paths.every(
+      (pattern) =>
+        typeof pattern === 'string' &&
+        pattern.length &&
+        !pattern.startsWith('!')
+    )
+  )
+    throw new Error(
+      'Expected a list of included API release paths in the workflow'
+    )
+
+  for (const file of comparison.files) {
+    const filenames =
+      file.status === 'renamed'
+        ? [file.filename, file.previous_filename]
+        : [file.filename]
+    for (const filename of filenames) {
+      if (typeof filename !== 'string' || !filename)
+        throw new Error('GitHub returned an incomplete file comparison')
+      if (paths.some((pattern) => minimatch(filename, pattern, { dot: true })))
+        throw new Error(
+          `This release is stale. API release input changed: ${filename}`
+        )
+    }
+  }
 }
 
 export async function waitForRailway(
@@ -270,6 +330,24 @@ export async function runCommand(args: string[], environment: Environment) {
   return stdout
 }
 
+function uploadedVersionId(outputFile: string): string {
+  const uploads = readFileSync(outputFile, 'utf8')
+    .trim()
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter((record) => record?.type === 'version-upload')
+  const id = uploads[0]?.version_id
+  if (
+    uploads.length !== 1 ||
+    typeof id !== 'string' ||
+    !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)
+  ) {
+    throw new Error('Expected one uploaded Worker version ID from Wrangler')
+  }
+  return id
+}
+
 export async function deploy(
   environment: Environment,
   command: Command = runCommand,
@@ -289,24 +367,53 @@ export async function deploy(
     },
     request
   )
-  for (const api of ['rest', 'annotations']) {
+  const deployWorker = async (
+    workspace: string,
+    args: string[],
+    extraEnvironment: Environment = {}
+  ) => {
     console.log(
       await command(
         [
           '--filter',
-          `@allmaps/api-${api}`,
+          workspace,
           'exec',
           'wrangler',
-          'deploy',
-          '--keep-vars',
+          ...args,
           ...target.wranglerArguments
         ],
         {
           CLOUDFLARE_ACCOUNT_ID: configuration.cloudflareAccountId,
-          CLOUDFLARE_API_TOKEN: configuration.cloudflareApiToken
+          CLOUDFLARE_API_TOKEN: configuration.cloudflareApiToken,
+          ...extraEnvironment
         }
       )
     )
+  }
+  const runId = required(environment, 'GITHUB_RUN_ID')
+  const attempt = required(environment, 'GITHUB_RUN_ATTEMPT')
+  const tag = `ci-${runId}-${attempt}`
+  const directory = mkdtempSync(join(tmpdir(), 'allmaps-worker-upload-'))
+  let versionId: string
+  try {
+    const outputFile = join(directory, 'wrangler.jsonl')
+    await deployWorker(
+      '@allmaps/iiif-processing',
+      ['versions', 'upload', '--keep-vars', '--tag', tag],
+      { WRANGLER_OUTPUT_FILE_PATH: outputFile }
+    )
+    versionId = uploadedVersionId(outputFile)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+  await deployWorker('@allmaps/iiif-processing', [
+    'versions',
+    'deploy',
+    `${versionId}@100%`,
+    '--yes'
+  ])
+  for (const workspace of ['@allmaps/api-rest', '@allmaps/api-annotations']) {
+    await deployWorker(workspace, ['deploy', '--keep-vars'])
   }
   // Upload this checkout, never "deploy latest commit" from a moving Git branch.
   const output = await command(

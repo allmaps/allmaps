@@ -1,5 +1,8 @@
+import { getEditorUrl } from '$lib/shared/editor-url.js'
+
 export type SourceLoadErrorCode =
   | 'annotation-without-maps'
+  | 'list-without-maps'
   // TODO: add `canvas-without-maps` once Viewer and Editor can load IIIF Canvas resources directly.
   | 'image-without-maps'
   | 'manifest-without-maps'
@@ -10,6 +13,10 @@ type SourceLoadErrorInfo = {
 }
 
 const sourceLoadErrors: Record<SourceLoadErrorCode, SourceLoadErrorInfo> = {
+  'list-without-maps': {
+    title: 'No georeferenced maps found',
+    message: 'This list has no georeferenced maps.'
+  },
   'annotation-without-maps': {
     title: 'Annotation contains no maps',
     message:
@@ -128,7 +135,5 @@ export function getSourceLoadErrorEditorUrl(
     return
   }
 
-  const params = new URLSearchParams({ url: sourceUrl })
-
-  return `https://editor.allmaps.org/images?${params.toString()}`
+  return getEditorUrl('/images', { url: sourceUrl })
 }

@@ -1,5 +1,9 @@
 export { parseAnnotation } from './parser.js'
-export { generateAnnotation } from './generator.js'
+export {
+  generateAnnotation,
+  generateAnnotationPage,
+  generateSingleAnnotation
+} from './generator.js'
 export { validateAnnotation, validateGeoreferencedMap } from './validator.js'
 
 export {

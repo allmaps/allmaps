@@ -1,0 +1,79 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "name": "iiif-processing",
+  "queues": {
+    "producers": [{ "binding": "IIIF_QUEUE", "queue": "iiif-processing" }],
+    "consumers": [
+      {
+        "queue": "iiif-processing",
+        "dead_letter_queue": "iiif-processing-dead",
+        "max_batch_size": 10,
+        "max_retries": 6,
+        "max_concurrency": 4
+      }
+    ]
+  },
+  "workflows": [
+    {
+      "name": "iiif-processing",
+      "binding": "PROCESS",
+      "class_name": "IiifProcessing"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "THUMBNAILS", "bucket_name": "allmaps-thumbnails" }
+  ],
+  "images": { "binding": "IMAGES" },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "90d27742a8a74d57a6fc301ad1f2bc98"
+    }
+  ],
+  "env": {
+    "dev": {
+      "name": "iiif-processing-develop",
+      "r2_buckets": [
+        { "binding": "THUMBNAILS", "bucket_name": "allmaps-thumbnails-dev" }
+      ],
+      "images": { "binding": "IMAGES" },
+      "queues": {
+        "producers": [
+          {
+            "binding": "IIIF_QUEUE",
+            "queue": "iiif-processing-dev"
+          }
+        ],
+        "consumers": [
+          {
+            "queue": "iiif-processing-dev",
+            "dead_letter_queue": "iiif-processing-dev-dead",
+            "max_batch_size": 10,
+            "max_retries": 6,
+            "max_concurrency": 4
+          }
+        ]
+      },
+      "workflows": [
+        {
+          "name": "iiif-processing-dev",
+          "binding": "PROCESS",
+          "class_name": "IiifProcessing"
+        }
+      ],
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "d0b30a925f434ccfbd8c15279e7071df",
+          "localConnectionString": "postgresql://postgres:postgres@127.0.0.1/postgres"
+        }
+      ]
+    }
+  }
+}

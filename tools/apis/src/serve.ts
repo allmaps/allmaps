@@ -1,5 +1,6 @@
 import { createPgliteContext, createPostgresContext } from './context.ts'
 import type { RunningContext } from './context.ts'
+import type { ProcessingQueue } from '@allmaps/api-shared/processing'
 import { openServers, assertAvailable, fixtureAvailable } from './servers.ts'
 
 export type RunnerConfiguration = {
@@ -7,12 +8,16 @@ export type RunnerConfiguration = {
   dataDir?: string
   environment: Record<string, string | undefined>
   seedOnly?: boolean
+  socketPort?: number
   fixturePort?: number
   reuseFixtureServer?: boolean
   migrationsDirectory?: string
 }
 
-export async function runApis(configuration: RunnerConfiguration) {
+export async function runApis(
+  configuration: RunnerConfiguration,
+  processingQueue?: ProcessingQueue
+) {
   const { environment } = configuration
   let context: RunningContext | undefined
   let servers: Awaited<ReturnType<typeof openServers>> | undefined
@@ -39,6 +44,8 @@ export async function runApis(configuration: RunnerConfiguration) {
           url.hostname.replace(/^\[|\]$/g, '')
         )
       }
+      if (configuration.socketPort !== undefined)
+        await assertAvailable(configuration.socketPort, '127.0.0.1')
       if (configuration.fixturePort !== undefined) {
         if (configuration.reuseFixtureServer === false) {
           for (const hostname of ['localhost', '127.0.0.1'])
@@ -53,6 +60,10 @@ export async function runApis(configuration: RunnerConfiguration) {
         ? await createPgliteContext({
             dataDir: configuration.dataDir,
             environment,
+            socketPort: configuration.seedOnly
+              ? undefined
+              : configuration.socketPort,
+            processingQueue,
             seed: 'demo',
             fixturePort: configuration.fixturePort,
             migrationsDirectory: configuration.migrationsDirectory

@@ -1,3 +1,5 @@
+import { t } from 'elysia'
+
 import {
   getProjectionByDbId,
   getProjectionsByDbId,
@@ -23,6 +25,8 @@ export const projections = createElysia({ name: 'projections' })
     {
       detail: {
         summary: 'Get all projections',
+        description:
+          'Use `GET /projections` to list coordinate reference systems supported by Allmaps, including their Allmaps IDs, EPSG codes, projection definitions, and bounding boxes.',
         tags: ['Projections']
       }
     }
@@ -42,8 +46,17 @@ export const projections = createElysia({ name: 'projections' })
       }
     },
     {
+      params: t.Object({
+        projectionId: t.String({
+          description:
+            'Allmaps projection ID. The example is Amersfoort / RD New (EPSG:28992).',
+          examples: ['de58a8fba8a3b9d6']
+        })
+      }),
       detail: {
         summary: 'Get a single projection',
+        description:
+          'Retrieve one projection by its Allmaps projection ID. The response includes the associated EPSG code and projection definition.',
         tags: ['Projections']
       }
     }

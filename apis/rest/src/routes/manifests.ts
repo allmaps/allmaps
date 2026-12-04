@@ -1,16 +1,21 @@
+import { submit, type ImportQueue } from '../imports.js'
 import { t } from 'elysia'
 
+import { apiExamples } from '@allmaps/api-shared/elysia'
+
 import type { BetterAuthContext } from '@allmaps/db/auth'
-import type { Db } from '@allmaps/db'
 import type { RestEnv } from '@allmaps/env/rest'
 
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
-import { adminDetail } from '../openapi.js'
+import {
+  iiifImportDetail,
+  manifestImportBodySchema,
+  resourceLimitSchema,
+  resourceMapsQuerySchema
+} from '../openapi.js'
 import {
   queryManifests,
   queryManifestCoverage,
-  createManifest,
-  createManifestFromUrl,
   queryMaps
 } from '@allmaps/api-shared/db'
 import {
@@ -21,37 +26,17 @@ import {
   setCacheControl
 } from '@allmaps/api-shared'
 
-const mapsQuerySchema = t.Object({
-  imageServiceDomain: t.Optional(t.String()),
-  manifestDomain: t.Optional(t.String()),
-  intersects: t.Optional(t.Array(t.Number())),
-  containedBy: t.Optional(t.Array(t.Number())),
-  minScale: t.Optional(t.Number()),
-  maxScale: t.Optional(t.Number()),
-  minArea: t.Optional(t.Number()),
-  maxArea: t.Optional(t.Number()),
-  modifiedAfter: t.Optional(t.String()),
-  modifiedBefore: t.Optional(t.String())
+const manifestParams = t.Object({
+  manifestId: t.String({
+    description: 'Allmaps manifest ID.',
+    examples: [apiExamples.lynnManifestId]
+  })
 })
-
-const createManifestBodySchema = t.Union([
-  t.Object({ url: t.String() }),
-  t.Array(t.Object({ url: t.String() }))
-])
-
-type CreateManifestBody = { url: string } | { url: string }[]
-
-async function createManifestsFromBody(db: Db, body: CreateManifestBody) {
-  if (Array.isArray(body)) {
-    return Promise.all(body.map(({ url }) => createManifestFromUrl(db, url)))
-  }
-
-  return createManifestFromUrl(db, body.url)
-}
 
 export function createManifestsRoutes(
   env: RestEnv,
-  betterAuth: BetterAuthContext
+  betterAuth: BetterAuthContext,
+  queue?: ImportQueue
 ) {
   return createElysia({ name: 'manifests' })
     .use(createBetterAuthPlugin(betterAuth))
@@ -74,10 +59,20 @@ export function createManifestsRoutes(
       },
       {
         query: t.Object({
-          georeferenced: t.Optional(t.Boolean()),
-          limit: t.Optional(t.Number())
+          georeferenced: t.Optional(
+            t.Boolean({
+              description:
+                'Filter by whether any indexed canvas has an image with a current map record. Unfinished maps also count.'
+            })
+          ),
+          limit: resourceLimitSchema
         }),
-        detail: { summary: 'Get IIIF Manifests', tags: ['Manifests'] }
+        detail: {
+          summary: 'Get IIIF Manifests',
+          description:
+            'List indexed IIIF Manifest records with links to their canvases and images. Use `georeferenced=true` to select manifests with at least one current map record on a linked image. For example, `GET /manifests?georeferenced=true&limit=10`.',
+          tags: ['Manifests']
+        }
       }
     )
     .get(
@@ -87,7 +82,7 @@ export function createManifestsRoutes(
           ? await getLimitRole()
           : 'public'
         setCacheControl(set, 'private-no-store')
-        const limit = clampLimit(query.limit ?? 100, userRole)
+        const limit = clampLimit(query.limit, userRole)
         return queryRandom(
           limit,
           async (op, randomId, queryLimit) => {
@@ -111,10 +106,20 @@ export function createManifestsRoutes(
       },
       {
         query: t.Object({
-          georeferenced: t.Optional(t.Boolean()),
-          limit: t.Optional(t.Number())
+          georeferenced: t.Optional(
+            t.Boolean({
+              description:
+                'Filter by whether any indexed canvas has an image with a current map record. Unfinished maps also count.'
+            })
+          ),
+          limit: resourceLimitSchema
         }),
-        detail: { summary: 'Get a random IIIF Manifest', tags: ['Manifests'] }
+        detail: {
+          summary: 'Sample IIIF manifests',
+          description:
+            'Return an array of randomly selected indexed manifests. Use `limit` to set the maximum sample size and `georeferenced` to filter by the presence of current map records. For example, `GET /manifests/random?georeferenced=true&limit=3`.',
+          tags: ['Manifests']
+        }
       }
     )
     .get(
@@ -129,9 +134,21 @@ export function createManifestsRoutes(
         )
       },
       {
-        params: t.Object({ manifestId: t.String() }),
-        query: t.Object({ georeferenced: t.Optional(t.Boolean()) }),
-        detail: { summary: 'Get a single IIIF Manifest', tags: ['Manifests'] }
+        params: manifestParams,
+        query: t.Object({
+          georeferenced: t.Optional(
+            t.Boolean({
+              description:
+                'Filter by whether any indexed canvas has an image with a current map record. Unfinished maps also count.'
+            })
+          )
+        }),
+        detail: {
+          summary: 'Get a single IIIF Manifest',
+          description:
+            'Retrieve the Allmaps manifest record, including the source IIIF URI and indexed canvases. An optional `georeferenced` filter can exclude the record and produce `404`.',
+          tags: ['Manifests']
+        }
       }
     )
     .get(
@@ -141,39 +158,54 @@ export function createManifestsRoutes(
         return queryManifestCoverage(db, params.manifestId)
       },
       {
-        params: t.Object({ manifestId: t.String() }),
-        response: t.Object({
-          georeferencingUpdatedAt: t.Nullable(
-            t.String({
-              format: 'date-time',
-              description: 'Latest update to a currently published map'
-            })
-          ),
-          mapCount: t.Integer({
-            minimum: 0,
-            description:
-              'Distinct current unarchived maps on indexed manifest images, including unfinished maps'
-          }),
-          georeferencedMapCount: t.Integer({
-            minimum: 0,
-            description:
-              'Distinct current unarchived maps on indexed manifest images published in the Annotations API'
-          }),
-          canvasCount: t.Nullable(
-            t.Integer({
+        params: manifestParams,
+        response: t.Object(
+          {
+            georeferencingUpdatedAt: t.Nullable(
+              t.String({
+                format: 'date-time',
+                description: 'Latest update to a currently published map'
+              })
+            ),
+            mapCount: t.Integer({
               minimum: 0,
               description:
-                'Indexed canvases linked to the manifest. Null for an absent manifest.'
+                'Distinct current unarchived maps on indexed manifest images, including unfinished maps'
+            }),
+            georeferencedMapCount: t.Integer({
+              minimum: 0,
+              description:
+                'Distinct current unarchived maps on indexed manifest images published in the Annotations API'
+            }),
+            canvasCount: t.Nullable(
+              t.Integer({
+                minimum: 0,
+                description:
+                  'Indexed canvases linked to the manifest. Null for an absent manifest.'
+              })
+            ),
+            georeferencedCanvasCount: t.Integer({
+              minimum: 0,
+              description: 'Indexed canvases with at least one published map'
             })
-          ),
-          georeferencedCanvasCount: t.Integer({
-            minimum: 0,
-            description: 'Indexed canvases with at least one published map'
-          })
-        }),
+          },
+          {
+            examples: [
+              {
+                mapCount: 31,
+                georeferencedMapCount: 31,
+                canvasCount: 31,
+                georeferencedCanvasCount: 23,
+                georeferencingUpdatedAt: '2026-07-28T14:38:08.114Z'
+              }
+            ]
+          }
+        ),
         detail: {
           summary:
             'Get published georeferencing coverage for the indexed IIIF Manifest',
+          description:
+            'Report published coverage across the manifest’s indexed canvases. Compare `georeferencedCanvasCount` with `canvasCount` to measure coverage. An unindexed manifest returns `canvasCount: null`.',
           tags: ['Manifests']
         }
       }
@@ -199,10 +231,12 @@ export function createManifestsRoutes(
         )
       },
       {
-        params: t.Object({ manifestId: t.String() }),
-        query: mapsQuerySchema,
+        params: manifestParams,
+        query: resourceMapsQuerySchema,
         detail: {
           summary: 'Get maps for a single IIIF Manifest',
+          description:
+            'Return all matching current georeferenced map records across the manifest’s indexed canvases. Returns `404` when no maps match.',
           tags: ['Manifests']
         }
       }
@@ -228,10 +262,12 @@ export function createManifestsRoutes(
         )
       },
       {
-        params: t.Object({ manifestId: t.String() }),
-        query: mapsQuerySchema,
+        params: manifestParams,
+        query: resourceMapsQuerySchema,
         detail: {
           summary: 'Get maps for a single IIIF Manifest as GeoJSON',
+          description:
+            'Return all matching map footprints across the manifest as a GeoJSON `FeatureCollection`. Returns `404` when no maps match.',
           tags: ['Manifests']
         }
       }
@@ -240,31 +276,16 @@ export function createManifestsRoutes(
       '/manifests',
       ({ db, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return createManifestsFromBody(db, body)
+        return submit(db, queue, 'manifest', body)
       },
       {
-        admin: true,
-        body: createManifestBodySchema,
+        importIiif: true,
+        body: manifestImportBodySchema,
         detail: {
-          summary: 'Create a IIIF Manifest from a IIIF URL',
-          tags: ['Manifests'],
-          ...adminDetail
-        }
-      }
-    )
-    .put(
-      '/manifests/:manifestId',
-      async ({ db, params, body, set }) => {
-        setCacheControl(set, 'private-no-store')
-        // TODO: add checkseum and check checksum matches manifest at URL before creating/updating
-        return createManifest(db, params.manifestId, body.url)
-      },
-      {
-        params: t.Object({ manifestId: t.String() }),
-        body: t.Object({ url: t.String(), checksum: t.String() }),
-        detail: {
-          hide: true,
-          summary: 'Create or update a IIIF Manifest from a IIIF URL',
+          ...iiifImportDetail,
+          summary: 'Import IIIF manifests',
+          description:
+            'Import one or more IIIF Presentation Manifests by URL. Returns HTTP 202 after the queue accepts the submission. The Worker indexes the canvases and their image links. Send one object with a `url` property or an array of them. Allmaps admins and collaborators only.',
           tags: ['Manifests']
         }
       }

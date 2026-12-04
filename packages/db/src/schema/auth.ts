@@ -3,6 +3,7 @@ import {
   pgTable,
   text,
   timestamp,
+  integer,
   boolean,
   jsonb,
   index,
@@ -36,6 +37,9 @@ export const users = pgTable(
     slug: text('slug')
   },
   (table) => [
+    index('users_created_at_id_idx')
+      .on(table.createdAt, table.id)
+      .where(sql`${table.isAnonymous} = false`),
     uniqueIndex('users_slug_uidx')
       .on(table.slug)
       .where(sql`${table.slug} IS NOT NULL`),
@@ -62,9 +66,33 @@ export const sessions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     impersonatedBy: text('impersonated_by'),
-    activeOrganizationId: text('active_organization_id')
+    activeOrganizationId: text('active_organization_id'),
+    cliExpiresAt: timestamp('cli_expires_at')
   },
-  (table) => [index('sessions_userId_idx').on(table.userId)]
+  (table) => [
+    index('sessions_userId_idx').on(table.userId),
+    check(
+      'sessions_cli_expiry',
+      sql`${table.cliExpiresAt} IS NULL OR ${table.expiresAt} <= ${table.cliExpiresAt}`
+    )
+  ]
+)
+
+export const deviceCodes = pgTable(
+  'device_codes',
+  {
+    id: text('id').primaryKey(),
+    deviceCode: text('device_code').notNull().unique(),
+    userCode: text('user_code').notNull().unique(),
+    userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at').notNull(),
+    status: text('status').notNull(),
+    lastPolledAt: timestamp('last_polled_at'),
+    pollingInterval: integer('polling_interval'),
+    clientId: text('client_id'),
+    scope: text('scope')
+  },
+  (table) => [index('device_codes_expires_at_idx').on(table.expiresAt)]
 )
 
 export const accounts = pgTable(
@@ -107,6 +135,8 @@ export const verifications = pgTable(
   (table) => [index('verifications_identifier_idx').on(table.identifier)]
 )
 
+export const MAX_ORGANIZATION_NAME_LENGTH = 255
+
 export const organizations = pgTable(
   'organizations',
   {
@@ -122,6 +152,11 @@ export const organizations = pgTable(
     location: jsonb('location').$type<OrganizationLocation>()
   },
   (table) => [
+    check(
+      'organizations_name_length',
+      sql`char_length(${table.name}) <= ${MAX_ORGANIZATION_NAME_LENGTH}`.inlineParams()
+    ),
+    index('organizations_name_id_idx').on(table.name, table.id),
     uniqueIndex('organizations_slug_uidx').on(table.slug),
     check(
       'organizations_slug_format',

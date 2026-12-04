@@ -1,3 +1,8 @@
+import {
+  ResponseError,
+  paginationHeaders,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
 
 import { cors } from '@elysiajs/cors'
@@ -6,9 +11,10 @@ import { openapi } from '@elysiajs/openapi'
 import { IIIF } from '@allmaps/iiif-parser'
 import { fetchJson } from '@allmaps/stdlib'
 import { generateId } from '@allmaps/id'
-import { setCacheControl } from '@allmaps/api-shared'
 import {
+  apiExamples,
   createCachePolicy,
+  documentMapQueryParameters,
   getLoginProviders,
   mapsQuerySchema
 } from '@allmaps/api-shared/elysia'
@@ -48,6 +54,8 @@ const openApiTags = [
   { name: 'Authentication' }
 ]
 
+const browseRoutes = new Set(['/maps', '/organizations/:organizationSlug'])
+
 export function createApp(env: AnnotationsEnv, betterAuth: BetterAuthContext) {
   const apiDocsUrl = new URL('/apis', env.PUBLIC_DOCS_BASE_URL).href
   const termsUrl = new URL(
@@ -59,9 +67,22 @@ export function createApp(env: AnnotationsEnv, betterAuth: BetterAuthContext) {
     .decorate('error', error)
     .decorate('redirect', redirect)
     .onError(handleApiError)
-    .use(cors({ origin: () => true }))
+    .use(cors({ origin: () => true, exposeHeaders: paginationHeaders }))
+    .onTransform(({ query, request, route }) => {
+      if (
+        request.method === 'GET' &&
+        query.cursor !== undefined &&
+        !browseRoutes.has(route)
+      ) {
+        throw new ResponseError(
+          'Cursor pagination is unavailable for this endpoint',
+          400
+        )
+      }
+    })
     .use(createCachePolicy())
     .use(createBetterAuthRoutes(betterAuth))
+    .onAfterHandle(documentMapQueryParameters)
     .use(
       openapi({
         provider: null,
@@ -153,9 +174,20 @@ export function createApp(env: AnnotationsEnv, betterAuth: BetterAuthContext) {
       {
         query: t.Object({
           ...mapsQuerySchema.properties,
-          url: t.Optional(t.String())
+          url: t.Optional(
+            t.String({
+              description:
+                'Public IIIF Manifest URL or IIIF Image Service info.json URL.',
+              examples: [apiExamples.lynnManifestUrl]
+            })
+          )
         }),
-        detail: { summary: 'Allmaps Annotations API', tags: ['API'] }
+        detail: {
+          summary: 'Allmaps Annotations API',
+          description:
+            'Use `GET /` for the API version and documentation links. With a `url` parameter, Allmaps reads the public IIIF document and returns a `301` redirect to its annotations endpoint, preserving the map filters. For example, `GET /?url=https%3A%2F%2Fark.digitalcommonwealth.org%2Fark%3A%2F50959%2Fdj530101x%2Fmanifest&limit=3`.',
+          tags: ['API']
+        }
       }
     )
 }

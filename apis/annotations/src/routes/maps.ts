@@ -1,23 +1,34 @@
-import { mapsQuerySchema } from '@allmaps/api-shared/elysia'
-import { generateAnnotation, type GeoreferencedMap } from '@allmaps/annotation'
-import { queryMaps } from '@allmaps/api-shared/db'
+import { readAnnotationQuery } from '../query.js'
+import { apiExamples, mapsQuerySchema } from '@allmaps/api-shared/elysia'
 import {
+  readBrowsePage,
+  paginationQueryProperties,
+  paginationDetail,
   normalizeMapsQueryParams,
   queryRandom,
   setCacheControl
 } from '@allmaps/api-shared'
+import { t } from 'elysia'
+
+import { generateAnnotation, type GeoreferencedMap } from '@allmaps/annotation'
+import { queryMaps } from '@allmaps/api-shared/db'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { AnnotationsEnv } from '@allmaps/env/annotations'
 
 import { createElysia, createBetterAuthPlugin, RegExpRoute } from '../elysia.js'
-import { readAnnotationQuery } from '../query.js'
 
 const mapRoute = new RegExpRoute<{
   mapId: string
   checksum?: string
   ext?: string
-}>('mapId', /^(?<mapId>[0-9a-f]+)(@(?<checksum>[0-9a-f]+))?(\.(?<ext>\w+))?$/)
+}>('mapId', /^(?<mapId>[0-9a-f]+)(@(?<checksum>[0-9a-f]+))?(\.(?<ext>\w+))?$/, {
+  description: 'Allmaps map ID with an optional @version and .geojson suffix.',
+  examples: [
+    apiExamples.saigonMapId,
+    `${apiExamples.saigonMapId}@${apiExamples.saigonMapVersion}`
+  ]
+})
 
 export function createMapsRoutes(
   env: AnnotationsEnv,
@@ -27,19 +38,27 @@ export function createMapsRoutes(
     .use(createBetterAuthPlugin(betterAuth))
     .get(
       '/maps',
-      async ({ request, env, db, set, getLimitRole }) => {
-        const { filters, userRole } = await readAnnotationQuery(
+      async ({ request, query, env, db, set, getLimitRole }) => {
+        const queryParams = normalizeMapsQueryParams(request)
+        const { userRole, pagination } = await readBrowsePage(
           request,
-          getLimitRole
-        )
-        setCacheControl(
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          {
+            cursor: query.cursor,
+            limit: queryParams.limit,
+            getRole: getLimitRole,
+            order: queryParams.intersectsWith
+              ? queryParams.intersectsWith.length === 2
+                ? 'maps:scale:v1'
+                : undefined
+              : 'maps:updated:v1'
+          }
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
           db,
-          { ...filters, userRole },
+          { ...queryParams, userRole, pagination },
           {
             id: request.url,
             format: 'annotation',
@@ -50,9 +69,15 @@ export function createMapsRoutes(
         )
       },
       {
-        query: mapsQuerySchema,
+        query: t.Object({
+          ...mapsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get Georeference Annotations',
+          description:
+            'Search current georeferenced maps and return an `AnnotationPage`. Filter by location, source domain, scale, area, or modification date. Each annotation identifies the IIIF resource and includes ground control points and a mask where available. Cursor browsing supports recent edits with optional modifiedAfter, or a point intersection with optional maxArea. For example, `GET /maps?intersects=52.01,4.36&limit=10`.',
           tags: ['Maps']
         }
       }
@@ -84,7 +109,9 @@ export function createMapsRoutes(
       {
         query: mapsQuerySchema,
         detail: {
-          summary: 'Get Georeference Annotations as GeoJSON',
+          summary: 'Get map footprints as GeoJSON',
+          description:
+            'Return a GeoJSON `FeatureCollection` with one geographic footprint per matching map. Each feature includes the map record in `properties`. For example, `GET /maps.geojson?containedBy=51.98,4.30,52.05,4.42&limit=10`.',
           tags: ['Maps']
         }
       }
@@ -124,7 +151,9 @@ export function createMapsRoutes(
       {
         query: mapsQuerySchema,
         detail: {
-          summary: 'Get random Georeference Annotations',
+          summary: 'Get one random Georeference Annotation',
+          description:
+            'Pick one current georeferenced map that matches the search filters and return its `Annotation`. Returns `404` when nothing matches. For example, `GET /maps/random?manifestDomain=gallica.bnf.fr`.',
           tags: ['Maps']
         }
       }
@@ -150,8 +179,9 @@ export function createMapsRoutes(
         params: mapRoute.params,
         query: mapsQuerySchema,
         detail: {
-          summary:
-            'Get a single Georeference Annotation (with optional version)',
+          summary: 'Get a Georeference Annotation',
+          description:
+            'Retrieve a single `Annotation` by Allmaps map ID. Append `@{version}` to retrieve a saved version, `.geojson` to return a GeoJSON `Feature`, or both. For example, `GET /maps/1bfb1eb4198e7240@c83337fa4b8051c9`.',
           tags: ['Maps']
         }
       }
