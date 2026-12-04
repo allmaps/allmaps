@@ -165,14 +165,12 @@ export class WarpedMapList<W extends WarpedMap> extends EventTarget {
 
     const validatedGeoreferencedMap = validatedGeoreferencedMapOrMaps
 
-    const mapId = this.#getOrComputeMapId(validatedGeoreferencedMap)
-    this.#addGeoreferencedMapInternal(
-      mapId,
+    const results = this.#addGeoreferencedMapInternal(
       validatedGeoreferencedMap,
       mapOptions
     )
 
-    return mapId
+    return results
   }
 
   /**
@@ -1179,10 +1177,10 @@ export class WarpedMapList<W extends WarpedMap> extends EventTarget {
   }
 
   #addGeoreferencedMapInternal(
-    mapId: string,
     georeferencedMap: GeoreferencedMap,
     mapOptions?: Partial<GetWarpedMapOptions<W>>
-  ): void {
+  ): string {
+    const mapId = this.#getOrComputeMapId(georeferencedMap)
     if (this.warpedMapsById.has(mapId)) {
       throw new Error(`A map with ID ${mapId} is already in the list`)
     }
@@ -1201,6 +1199,7 @@ export class WarpedMapList<W extends WarpedMap> extends EventTarget {
     this.dispatchEvent(
       new WarpedMapEvent(WarpedMapEventType.WARPEDMAPADDED, { mapIds: [mapId] })
     )
+    return mapId
   }
 
   #addGeoreferencedMapsInternal(
@@ -1212,8 +1211,7 @@ export class WarpedMapList<W extends WarpedMap> extends EventTarget {
     for (const [index, georeferencedMap] of georeferencedMaps.entries()) {
       let mapId: string | undefined
       try {
-        mapId = this.#getOrComputeMapId(georeferencedMap)
-        this.#addGeoreferencedMapInternal(mapId, georeferencedMap, mapOptions)
+        mapId = this.#addGeoreferencedMapInternal(georeferencedMap, mapOptions)
         results.push({ ok: true, mapId, index })
       } catch (error) {
         const batchError = ensureError(error)
