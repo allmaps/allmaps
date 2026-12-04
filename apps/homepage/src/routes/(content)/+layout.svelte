@@ -12,7 +12,7 @@
 
   <section
     class:mask-hero-content={Boolean(data.metadata.hero)}
-    class="copy-width flow-root prose max-w-none prose-a:font-bold prose-a:text-pink prose-headings:text-black pt-10 pb-16 has-[>.page-intro:first-child]:pt-0"
+    class="copy-width flow-root prose max-w-none prose-a:font-normal prose-a:text-pink prose-headings:text-black pt-10 pb-16 has-[>.page-intro:first-child]:pt-0"
   >
     {@render children()}
   </section>
