@@ -129,7 +129,7 @@
             <p class="mt-0 mb-4">{point.detail}</p>
           {/if}
           <ul
-            class="mt-6 mb-0 grid list-none gap-2.5 p-0 [&_a]:font-bold [&_a]:text-(--accent) [&_a]:no-underline"
+            class="mt-6 mb-0 grid list-none gap-2.5 p-0 [&_a]:text-(--accent) [&_a]:no-underline"
           >
             {#each point.links as link (link.href)}
               <li>

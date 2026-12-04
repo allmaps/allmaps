@@ -36,7 +36,7 @@
               {#each project.links ?? [{ title: 'website', url: project.url }] as link (link.url)}
                 <li>
                   <a
-                    class="focus-visible:outline-3 focus-visible:outline-offset-5 focus-visible:outline-pink group inline-flex items-center gap-3 text-sm font-bold text-pink no-underline"
+                    class="focus-visible:outline-3 focus-visible:outline-offset-5 focus-visible:outline-pink group inline-flex items-center gap-3 text-sm text-pink no-underline"
                     href={link.url}
                     rel="external"
                   >
