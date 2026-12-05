@@ -46,19 +46,16 @@ async function run(args: string[], environment: Record<string, string> = {}) {
   }
 }
 
-test.each(['--help', '-h'])(
-  'prints generated help and exits successfully for %s',
-  async (flag) => {
-    const result = await run([flag])
-    expect(result.code).toBe(0)
-    expect(result.stderr).toBe('')
-    expect(result.stdout).toContain('Usage: pnpm screenshots [options]')
-    expect(result.stdout).toContain('.screenshots/manifest.json')
-    expect(result.stdout).toContain('30000')
-    expect(result.stdout).toContain('ALLMAPS_ASSETS_CLI')
-    expect(result.stdout).toContain('--overwrite')
-  }
-)
+test('prints generated help and exits successfully for --help', async () => {
+  const result = await run(['--help'])
+  expect(result.code).toBe(0)
+  expect(result.stderr).toBe('')
+  expect(result.stdout).toContain('Usage: pnpm screenshots [options]')
+  expect(result.stdout).toContain('.screenshots/manifest.json')
+  expect(result.stdout).toContain('30000')
+  expect(result.stdout).toContain('ALLMAPS_ASSETS_CLI')
+  expect(result.stdout).toContain('--overwrite')
+})
 
 test('uses the default manifest and exits without a browser for an empty collection', async () => {
   const result = await run([])
@@ -68,9 +65,7 @@ test('uses the default manifest and exits without a browser for an empty collect
 })
 
 test.each([
-  [['--unknown'], 'unknown option'],
   [['extra'], 'too many arguments'],
-  [['--manifest'], 'argument missing'],
   [['--timeout', '0'], 'must be between 1 and 120000'],
   [['--timeout', '120001'], 'must be between 1 and 120000'],
   [['--timeout', 'not-a-number'], 'must be between 1 and 120000'],

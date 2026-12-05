@@ -274,9 +274,24 @@ describe.skipIf(process.env.ALLMAPS_SCREENSHOT_BROWSER_TEST !== '1')(
           })
           return bytes
         })
-        await expect(captureStableFrame(page, options, 700)).rejects.toThrow(
-          'target bounds did not settle'
-        )
+        // Advance time between attempts so the deadline cannot interrupt a measurement.
+        let now = Date.now()
+        const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+        const wait = vi
+          .spyOn(page, 'waitForTimeout')
+          .mockImplementation(async () => {
+            now += 1000
+          })
+        try {
+          capture.mockClear()
+          await expect(captureStableFrame(page, options, 2000)).rejects.toThrow(
+            'target bounds did not settle'
+          )
+          expect(capture).toHaveBeenCalledTimes(2)
+        } finally {
+          wait.mockRestore()
+          clock.mockRestore()
+        }
       } finally {
         await page.close()
       }

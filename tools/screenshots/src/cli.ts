@@ -6,8 +6,7 @@ import {
   Option
 } from '@commander-js/extra-typings'
 import path from 'node:path'
-
-import { chromium } from 'playwright'
+import type { Browser } from 'playwright'
 
 import { captureScreenshot } from './capture.ts'
 import { readManifest } from './manifest.ts'
@@ -91,12 +90,14 @@ async function main() {
     await access(path.resolve(assetsCli))
   }
   const directory = path.resolve(values.output)
-  const browser = values.variantsOnly
-    ? undefined
-    : await chromium.launch({
-        headless: !values.headed,
-        ...(values.chrome ? { channel: 'chrome' } : {})
-      })
+  let browser: Browser | undefined
+  if (!values.variantsOnly) {
+    const { chromium } = await import('playwright')
+    browser = await chromium.launch({
+      headless: !values.headed,
+      ...(values.chrome ? { channel: 'chrome' } : {})
+    })
+  }
   const results: {
     slug: string
     filename?: string

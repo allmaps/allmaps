@@ -4,40 +4,65 @@
     "build": {
       "inputs": [
         "src/**",
+        "!src/lib/paraglide/**",
+        "static/**",
+        "public/**",
+        "messages/**",
+        "paraglide.config.ts",
+        "project.inlang/settings.json",
+        "Cargo.toml",
+        "Cargo.lock",
         "package.json",
         "tsconfig.json",
         "vite.config.ts",
         "svelte.config.js"
       ],
-      "outputs": ["dist/**", "build/**", ".screenshots/manifest.json"],
+      "outputs": [
+        "dist/**",
+        "build/**",
+        "pkg/**",
+        "src/lib/paraglide/**",
+        ".svelte-kit/output/**",
+        ".svelte-kit/cloudflare/**",
+        ".svelte-kit/cloudflare-tmp/**",
+        ".screenshots/manifest.json"
+      ],
       "dependsOn": ["^build", "copy-between"]
     },
     "types": {
-      "inputs": ["src/**", "package.json", "tsconfig.json"],
+      "inputs": [
+        "src/**",
+        "package.json",
+        "tsconfig.json",
+        "worker-configuration.d.ts",
+        "wrangler.jsonc"
+      ],
       "outputs": [],
       "dependsOn": ["^types", "^build"]
     },
     "lint": {
       "inputs": [
-        "src/**",
-        "package.json",
-        "eslint.config.js",
+        "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/eslint.config.js",
         "$TURBO_ROOT$/.gitignore",
-        ".prettierrc",
-        "tsconfig.json",
-        ".prettierignore"
+        "$TURBO_ROOT$/.prettierignore"
       ],
       "outputs": [],
       "dependsOn": ["^lint"]
     },
     "test": {
-      "inputs": ["src/**", "test/**", "package.json"],
+      "inputs": ["src/**", "test/**", "package.json", "vitest.config.ts"],
       "outputs": [],
       "dependsOn": ["build"]
     },
     "check": {
-      "inputs": ["src/**", "package.json", "tsconfig.json"],
+      "inputs": [
+        "src/**",
+        "package.json",
+        "tsconfig.json",
+        "worker-configuration.d.ts",
+        "wrangler.jsonc"
+      ],
       "outputs": [],
       "dependsOn": ["^check"]
     },

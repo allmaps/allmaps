@@ -74,6 +74,10 @@ async function checkDns(url: URL, requestSignal?: AbortSignal | null) {
     const response = await fetch(checkDnsUrl, { signal })
     const data = await response.json()
 
+    if (!data || typeof data !== 'object' || !('Status' in data)) {
+      return 'unknown'
+    }
+
     if (data.Status === 0) {
       return 'valid'
     } else {
