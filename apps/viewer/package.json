@@ -22,12 +22,13 @@
     "deploy:dev": "node ../../scripts/wrangler-deploy.ts --cwd . --wrangler-env dev --dotenv-file ../../.env.dev --dotenv-file ../../.env.dev.local",
     "tail": "wrangler tail",
     "preview": "vite preview",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "cf-typegen": "wrangler types --include-main-module=false",
+    "check": "wrangler types --check --include-main-module=false && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "types": "tsc --noEmit",
     "test": "vitest run",
-    "lint": "prettier --ignore-path ../../.gitignore --check . && eslint .",
-    "format": "prettier --ignore-path ../../.gitignore --write ."
+    "lint": "prettier --ignore-path ../../.gitignore --ignore-path ../../.prettierignore --check . && eslint .",
+    "format": "prettier --ignore-path ../../.gitignore --ignore-path ../../.prettierignore --write ."
   },
   "dependencies": {
     "@allmaps/annotation": "workspace:^",

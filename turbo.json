@@ -13,7 +13,13 @@
       "dependsOn": ["^build", "copy-between"]
     },
     "types": {
-      "inputs": ["src/**", "package.json", "tsconfig.json"],
+      "inputs": [
+        "src/**",
+        "package.json",
+        "tsconfig.json",
+        "worker-configuration.d.ts",
+        "wrangler.jsonc"
+      ],
       "outputs": [],
       "dependsOn": ["^types", "^build"]
     },
@@ -24,6 +30,7 @@
         "eslint.config.js",
         "$TURBO_ROOT$/eslint.config.js",
         "$TURBO_ROOT$/.gitignore",
+        "$TURBO_ROOT$/.prettierignore",
         ".prettierrc",
         "tsconfig.json",
         ".prettierignore"
@@ -37,7 +44,13 @@
       "dependsOn": ["build"]
     },
     "check": {
-      "inputs": ["src/**", "package.json", "tsconfig.json"],
+      "inputs": [
+        "src/**",
+        "package.json",
+        "tsconfig.json",
+        "worker-configuration.d.ts",
+        "wrangler.jsonc"
+      ],
       "outputs": [],
       "dependsOn": ["^check"]
     },
