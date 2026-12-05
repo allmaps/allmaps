@@ -28,7 +28,13 @@ import {
 import { isGcpsValid, isResourceMaskValid } from '../shared/validate.ts'
 import ShareDbPostgresDb from './postgres.ts'
 
-import { DbMap3Schema, DbMaps3Schema, DbMapsSchema } from '@allmaps/db/maps'
+import {
+  DbMap3Schema,
+  DbMaps3Schema,
+  DbImageDocumentSchema,
+  getImageDocumentMaps,
+  getImageDocumentContainsMaps
+} from '@allmaps/db/maps'
 
 import type { Polygon } from 'geojson'
 import type { PublishEdit } from '../saved-edit.ts'
@@ -45,6 +51,7 @@ const debug = debuglog('allmaps:sharedb')
 
 type PersistEntry = {
   debouncedPersist: DebouncedFunc<() => Promise<void>>
+  persisting: Promise<void>
   idleTimer: ReturnType<typeof setTimeout>
 }
 
@@ -105,6 +112,13 @@ export default class AllmapsShareDB {
       this.pendingSubmissions.delete(request)
     })
 
+    this.shareDb.use('commit', (context, callback) => {
+      if (context.collection !== 'images') return callback()
+      void this.validateSnapshot(context.snapshot).then(
+        () => callback(),
+        (error) => callback(error)
+      )
+    })
     // A competing migration can win the database write after commit middleware runs.
     this.shareDb.use(
       'afterWrite',
@@ -112,6 +126,7 @@ export default class AllmapsShareDB {
         // Editor initializes an empty ShareDB document on subscription.
         // Opening that document must not materialize maps or start processors.
         if (
+          collection === 'images' &&
           snapshot &&
           !(
             'create' in op &&
@@ -119,11 +134,7 @@ export default class AllmapsShareDB {
             Object.keys(snapshot.data ?? {}).length === 0
           )
         ) {
-          console.log('Received ShareDB commit for document', snapshot.id)
-          this.commitsReceived += 1
-          this.latestSnapshotByImageId.set(snapshot.id, snapshot)
-          this.getOrCreatePersistEntry(snapshot.id).debouncedPersist()
-          this.logSnapshotMetrics()
+          this.onWrite(snapshot)
         }
         // ShareDB has committed the edit. Document creates and automatic schema
         // upgrades carry no Editor source and do not request an import.
@@ -155,44 +166,82 @@ export default class AllmapsShareDB {
     )
   }
 
+  private async validateSnapshot(snapshot: ShareDB.Snapshot | null) {
+    if (!snapshot?.type) return
+    const document = DbImageDocumentSchema.parse(snapshot.data)
+    if (getImageDocumentContainsMaps(document) === false) {
+      const image = await this.db.query.images.findFirst({
+        columns: { id: true },
+        where: { id: snapshot.id }
+      })
+      if (!image) {
+        throw new Error(
+          'Register the IIIF image before marking it as containing no maps'
+        )
+      }
+    }
+  }
+
+  private onWrite(snapshot: ShareDB.Snapshot | null) {
+    console.log(
+      'Received ShareDB commit for document',
+      snapshot ? snapshot.id : null
+    )
+    if (!snapshot) {
+      return
+    }
+
+    this.commitsReceived += 1
+    this.latestSnapshotByImageId.set(snapshot.id, structuredClone(snapshot))
+
+    const persistEntry = this.getOrCreatePersistEntry(snapshot.id)
+    persistEntry.debouncedPersist()
+
+    this.logSnapshotMetrics()
+  }
+
   private getOrCreatePersistEntry(imageId: string) {
     let persistEntry = this.persistEntries.get(imageId)
 
     if (!persistEntry) {
-      const debouncedPersist = debounce(
-        async () => {
-          const latestSnapshot = this.latestSnapshotByImageId.get(imageId)
+      const entry: PersistEntry = {
+        persisting: Promise.resolve(),
+        debouncedPersist: debounce(
+          () => {
+            const latestSnapshot = this.latestSnapshotByImageId.get(imageId)
 
-          if (!latestSnapshot) {
-            return
+            if (!latestSnapshot) {
+              return entry.persisting
+            }
+
+            // Serialize projections so an older transaction cannot finish last.
+            entry.persisting = entry.persisting.then(async () => {
+              try {
+                await this.processSnapshot(latestSnapshot)
+                this.persistExecutions += 1
+              } catch (err) {
+                this.persistErrors += 1
+                console.error(
+                  'Failed to persist debounced ShareDB snapshot for document',
+                  imageId,
+                  err
+                )
+              }
+            })
+            return entry.persisting
+          },
+          this.SNAPSHOT_DEBOUNCE_MS,
+          {
+            trailing: true,
+            leading: false,
+            maxWait: this.SNAPSHOT_MAX_WAIT_MS
           }
-
-          try {
-            await this.processSnapshot(latestSnapshot)
-            this.persistExecutions += 1
-          } catch (err) {
-            this.persistErrors += 1
-            console.error(
-              'Failed to persist debounced ShareDB snapshot for document',
-              imageId,
-              err
-            )
-          }
-        },
-        this.SNAPSHOT_DEBOUNCE_MS,
-        {
-          trailing: true,
-          leading: false,
-          maxWait: this.SNAPSHOT_MAX_WAIT_MS
-        }
-      )
-
-      persistEntry = {
-        debouncedPersist,
+        ),
         idleTimer: setTimeout(() => {
           void this.cleanupPersistEntry(imageId)
         }, this.SNAPSHOT_IDLE_TTL_MS)
       }
+      persistEntry = entry
       this.persistEntries.set(imageId, persistEntry)
     }
 
@@ -218,7 +267,15 @@ export default class AllmapsShareDB {
     clearTimeout(persistEntry.idleTimer)
 
     try {
-      await Promise.resolve(persistEntry.debouncedPersist.flush())
+      let snapshot
+      do {
+        snapshot = this.latestSnapshotByImageId.get(imageId)
+        await Promise.resolve(persistEntry.debouncedPersist.flush())
+        await persistEntry.persisting
+      } while (
+        this.persistEntries.get(imageId) === persistEntry &&
+        this.latestSnapshotByImageId.get(imageId) !== snapshot
+      )
     } catch (err) {
       this.persistErrors += 1
       console.error(
@@ -228,6 +285,8 @@ export default class AllmapsShareDB {
       )
     }
 
+    if (this.persistEntries.get(imageId) !== persistEntry) return
+    clearTimeout(persistEntry.idleTimer)
     persistEntry.debouncedPersist.cancel()
     this.persistEntries.delete(imageId)
     this.latestSnapshotByImageId.delete(imageId)
@@ -285,14 +344,9 @@ export default class AllmapsShareDB {
 
     console.log('Processing ShareDB snapshot for document', snapshot.id)
 
-    const maps = snapshot.data
-
-    let dbMaps: DbMaps
-    try {
-      dbMaps = DbMapsSchema.parse(maps)
-    } catch {
-      return
-    }
+    const document = DbImageDocumentSchema.parse(snapshot.data)
+    const dbMaps = getImageDocumentMaps(document)
+    const containsMaps = getImageDocumentContainsMaps(document)
 
     const dbMaps3 = Object.values(dbMaps).map((map) => dbMapToDbMap3(map))
     const firstDbMap3 = dbMaps3[0]
@@ -300,7 +354,7 @@ export default class AllmapsShareDB {
     const imageId = snapshot.id
     const version = snapshot.v
 
-    const imageChecksum = await generateChecksum(maps)
+    const imageChecksum = await generateChecksum(snapshot.data)
 
     const saved = await this.db.transaction(async (tx) => {
       await lockImageIds(tx, [imageId])
@@ -327,17 +381,18 @@ export default class AllmapsShareDB {
           .values({
             id: imageId,
             uri: firstDbMap3.resource.uri,
+            containsMaps,
             width: firstDbMap3.resource.width || 0,
             height: firstDbMap3.resource.height || 0
           })
           .onConflictDoUpdate({
             target: schema.images.id,
-            set: { archived: false }
+            set: { archived: false, containsMaps }
           })
       } else {
         await tx
           .update(schema.images)
-          .set({ archived: false })
+          .set({ archived: false, containsMaps })
           .where(eq(schema.images.id, imageId))
       }
 
@@ -544,7 +599,7 @@ export default class AllmapsShareDB {
 
         let dbMaps: DbMaps
         try {
-          dbMaps = DbMapsSchema.parse(doc.data)
+          dbMaps = getImageDocumentMaps(DbImageDocumentSchema.parse(doc.data))
         } catch {
           throw new Error(`Invalid ShareDB document for imageId ${imageId}`)
         }

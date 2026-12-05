@@ -68,6 +68,7 @@ type DbManifest = {
     images: {
       id: string
       uri: string
+      containsMaps: boolean | null
       maps: {
         id: string
       }[]
@@ -91,6 +92,7 @@ type DbCanvas = {
   images: {
     id: string
     uri: string
+    containsMaps: boolean | null
     maps: {
       id: string
     }[]
@@ -109,6 +111,7 @@ type DbImage = {
   height: number | null
   embedded: boolean
   thumbnailUpdatedAt: Date | null
+  containsMaps: boolean | null
   updatedAt: Date
   createdAt: Date
   fetched: boolean
@@ -342,6 +345,7 @@ export async function queryImage(restBaseUrl: string, db: Db, imageId: string) {
       height: true,
       embedded: true,
       thumbnailUpdatedAt: true,
+      containsMaps: true,
       updatedAt: true,
       createdAt: true
     },
@@ -460,6 +464,7 @@ export async function queryImages(
       height: true,
       embedded: true,
       thumbnailUpdatedAt: true,
+      containsMaps: true,
       updatedAt: true,
       createdAt: true
     },
@@ -476,6 +481,9 @@ export async function queryImages(
           )`,
           pagination
             ? paginationWhere(pagination, [image.id], 'asc')
+            : undefined,
+          params.georeferenced === false
+            ? sql`${image.containsMaps} IS NOT FALSE`
             : undefined
         )!,
       id: {
@@ -624,7 +632,7 @@ export async function queryRandomImagesByOrganizationIds(
       ? undefined
       : params.georeferenced
         ? exists(latestMaps)
-        : notExists(latestMaps)
+        : and(notExists(latestMaps), sql`${images.containsMaps} IS NOT FALSE`)
 
   const manifestOrganizationUrls = alias(
     organizationUrls,
@@ -801,7 +809,8 @@ export async function queryCanvases(
       images: {
         columns: {
           id: true,
-          uri: true
+          uri: true,
+          containsMaps: true
         },
         with: {
           maps: {
@@ -942,7 +951,8 @@ export async function queryManifests(
           images: {
             columns: {
               id: true,
-              uri: true
+              uri: true,
+              containsMaps: true
             },
             with: {
               maps: {

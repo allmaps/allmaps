@@ -39,6 +39,7 @@ export const images = iiifSchema.table(
     }),
     embedded: boolean('embedded').notNull().default(true),
     archived: boolean('archived').notNull().default(false),
+    containsMaps: boolean('contains_maps'),
     checksum: text('checksum'),
     createdAt: createTimestamp('created_at'),
     updatedAt: createTimestamp('updated_at')

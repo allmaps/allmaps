@@ -66,3 +66,13 @@ and use its data directory:
 pnpm --filter @allmaps/tools-apis run statistics --mode backfill --db pglite --data-dir /path/to/pglite --from 2026-11-01 --through 2026-11-30
 pnpm --filter @allmaps/tools-apis run statistics --mode refresh --db pglite --data-dir /path/to/pglite
 ```
+
+## Image classification deployment
+
+The migration adds `iiif.images.contains_maps` and backfills `true` for images
+with current maps. Other images remain unknown (`null`). It uses the maps table
+without querying ShareDB snapshots.
+
+Stop old Live writers before applying the migration, then deploy the updated
+APIs. This prevents old writers from adding maps without updating the new column
+after the backfill.
