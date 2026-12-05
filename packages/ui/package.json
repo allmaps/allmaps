@@ -167,6 +167,7 @@
     "@astrojs/starlight-tailwind": "^4.0.0",
     "@astrojs/svelte": "^9.0.1",
     "@eslint/js": "catalog:",
+    "@happy-dom/global-registrator": "^21.0.4",
     "@sveltejs/package": "catalog:",
     "@sveltejs/vite-plugin-svelte": "catalog:",
     "@tailwindcss/vite": "catalog:",
