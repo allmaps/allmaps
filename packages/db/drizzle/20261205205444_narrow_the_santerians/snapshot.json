@@ -1,9 +1,9 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "4f005259-4d3f-4ba0-bef6-cefd38858cf6",
+  "id": "9c2e7a1a-8cbb-465d-929d-30e086be5092",
   "prevIds": [
-    "a2d20ec7-aafc-439e-9614-6e793342ce06"
+    "3913000e-bd9b-471a-b3d6-ecb5c6b24a31"
   ],
   "ddl": [
     {
@@ -57,6 +57,12 @@
       "name": "verifications",
       "entityType": "tables",
       "schema": "public"
+    },
+    {
+      "isRlsEnabled": false,
+      "name": "derived_metadata",
+      "entityType": "tables",
+      "schema": "iiif"
     },
     {
       "isRlsEnabled": false,
@@ -127,6 +133,12 @@
     {
       "isRlsEnabled": false,
       "name": "snapshots",
+      "entityType": "tables",
+      "schema": "public"
+    },
+    {
+      "isRlsEnabled": false,
+      "name": "statistics_daily",
       "entityType": "tables",
       "schema": "public"
     },
@@ -1119,6 +1131,136 @@
       "table": "verifications"
     },
     {
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "canvas_processor_version",
+      "entityType": "columns",
+      "schema": "iiif",
+      "table": "derived_metadata"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "manifest_id",
+      "entityType": "columns",
+      "schema": "iiif",
+      "table": "derived_metadata"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "canvas_id",
+      "entityType": "columns",
+      "schema": "iiif",
+      "table": "derived_metadata"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "image_id",
+      "entityType": "columns",
+      "schema": "iiif",
+      "table": "derived_metadata"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "kind",
+      "entityType": "columns",
+      "schema": "iiif",
+      "table": "derived_metadata"
+    },
+    {
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "value",
+      "entityType": "columns",
+      "schema": "iiif",
+      "table": "derived_metadata"
+    },
+    {
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "details",
+      "entityType": "columns",
+      "schema": "iiif",
+      "table": "derived_metadata"
+    },
+    {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "source_checksum",
+      "entityType": "columns",
+      "schema": "iiif",
+      "table": "derived_metadata"
+    },
+    {
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "processor_version",
+      "entityType": "columns",
+      "schema": "iiif",
+      "table": "derived_metadata"
+    },
+    {
+      "type": "timestamp(6) with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "name": "computed_at",
+      "entityType": "columns",
+      "schema": "iiif",
+      "table": "derived_metadata"
+    },
+    {
       "type": "text",
       "typeSchema": null,
       "notNull": true,
@@ -1354,6 +1496,19 @@
       "generated": null,
       "identity": null,
       "name": "data",
+      "entityType": "columns",
+      "schema": "iiif",
+      "table": "images"
+    },
+    {
+      "type": "timestamp(6) with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "thumbnail_updated_at",
       "entityType": "columns",
       "schema": "iiif",
       "table": "images"
@@ -2148,6 +2303,175 @@
       "table": "snapshots"
     },
     {
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "domain",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "statistics_daily"
+    },
+    {
+      "type": "date",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "day",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "statistics_daily"
+    },
+    {
+      "type": "bigint",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "name": "images_added",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "statistics_daily"
+    },
+    {
+      "type": "bigint",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "name": "maps_added",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "statistics_daily"
+    },
+    {
+      "type": "bigint",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "name": "manifests_added",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "statistics_daily"
+    },
+    {
+      "type": "bigint",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "name": "images_first_georeferenced",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "statistics_daily"
+    },
+    {
+      "type": "bigint",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "images",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "statistics_daily"
+    },
+    {
+      "type": "bigint",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "maps",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "statistics_daily"
+    },
+    {
+      "type": "bigint",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "manifests",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "statistics_daily"
+    },
+    {
+      "type": "bigint",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "images_without_manifest",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "statistics_daily"
+    },
+    {
+      "type": "bigint",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "georeferenced_images",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "statistics_daily"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "snapshot_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "statistics_daily"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "name": "activity_updated_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "statistics_daily"
+    },
+    {
       "nameExplicit": true,
       "columns": [
         {
@@ -2412,6 +2736,118 @@
       "entityType": "indexes",
       "schema": "public",
       "table": "verifications"
+    },
+    {
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "manifest_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "kind",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": "\"manifest_id\" IS NOT NULL AND \"canvas_id\" IS NULL",
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "name": "derived_metadata_manifest_kind",
+      "entityType": "indexes",
+      "schema": "iiif",
+      "table": "derived_metadata"
+    },
+    {
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "manifest_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "canvas_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "kind",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": "\"canvas_id\" IS NOT NULL",
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "name": "derived_metadata_canvas_kind",
+      "entityType": "indexes",
+      "schema": "iiif",
+      "table": "derived_metadata"
+    },
+    {
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "image_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "kind",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": "\"image_id\" IS NOT NULL",
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "name": "derived_metadata_image_kind",
+      "entityType": "indexes",
+      "schema": "iiif",
+      "table": "derived_metadata"
+    },
+    {
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "value",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": "\"kind\" = 'year'",
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "name": "derived_metadata_year_idx",
+      "entityType": "indexes",
+      "schema": "iiif",
+      "table": "derived_metadata"
     },
     {
       "nameExplicit": true,
@@ -3016,6 +3452,27 @@
       "table": "organization_urls"
     },
     {
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "day",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "name": "statistics_daily_day_idx",
+      "entityType": "indexes",
+      "schema": "public",
+      "table": "statistics_daily"
+    },
+    {
       "nameExplicit": false,
       "columns": [
         "user_id"
@@ -3133,6 +3590,59 @@
       "entityType": "fks",
       "schema": "public",
       "table": "sessions"
+    },
+    {
+      "nameExplicit": false,
+      "columns": [
+        "manifest_id"
+      ],
+      "schemaTo": "iiif",
+      "tableTo": "manifests",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "name": "derived_metadata_manifest_id_manifests_id_fkey",
+      "entityType": "fks",
+      "schema": "iiif",
+      "table": "derived_metadata"
+    },
+    {
+      "nameExplicit": false,
+      "columns": [
+        "image_id"
+      ],
+      "schemaTo": "iiif",
+      "tableTo": "images",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "name": "derived_metadata_image_id_images_id_fkey",
+      "entityType": "fks",
+      "schema": "iiif",
+      "table": "derived_metadata"
+    },
+    {
+      "nameExplicit": false,
+      "columns": [
+        "manifest_id",
+        "canvas_id"
+      ],
+      "schemaTo": "iiif",
+      "tableTo": "manifests_canvases",
+      "columnsTo": [
+        "manifest_id",
+        "canvas_id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "name": "derived_metadata_N0Oa3YemMlsz_fkey",
+      "entityType": "fks",
+      "schema": "iiif",
+      "table": "derived_metadata"
     },
     {
       "nameExplicit": false,
@@ -3432,6 +3942,17 @@
     },
     {
       "columns": [
+        "domain",
+        "day"
+      ],
+      "nameExplicit": false,
+      "name": "statistics_daily_pkey",
+      "entityType": "pks",
+      "schema": "public",
+      "table": "statistics_daily"
+    },
+    {
+      "columns": [
         "id"
       ],
       "nameExplicit": false,
@@ -3653,6 +4174,13 @@
       "entityType": "checks",
       "schema": "public",
       "table": "users"
+    },
+    {
+      "value": "(\"manifest_id\" IS NOT NULL AND \"image_id\" IS NULL)\n          OR (\"manifest_id\" IS NULL AND \"canvas_id\" IS NULL AND \"image_id\" IS NOT NULL)",
+      "name": "derived_metadata_target",
+      "entityType": "checks",
+      "schema": "iiif",
+      "table": "derived_metadata"
     },
     {
       "value": "\n      (\n        num_nonnulls(\"image_id\", \"canvas_id\", \"manifest_id\") = 1\n        AND\n        \"map_id\" IS NULL AND \"map_version\" IS NULL AND \"map_image_id\" IS NULL AND \"map_checksum\" IS NULL\n      ) OR (\n        num_nonnulls(\"image_id\", \"canvas_id\", \"manifest_id\") = 0\n        AND\n        \"map_id\" IS NOT NULL AND \"map_version\" IS NOT NULL AND \"map_image_id\" IS NOT NULL AND \"map_checksum\" IS NOT NULL\n      )",

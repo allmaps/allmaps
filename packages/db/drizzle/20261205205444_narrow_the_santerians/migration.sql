@@ -1,0 +1,1 @@
+ALTER TABLE "iiif"."images" ADD COLUMN "contains_maps" boolean;

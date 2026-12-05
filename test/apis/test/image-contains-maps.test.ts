@@ -14,6 +14,7 @@ import { getIiifFixtureJson } from '@allmaps/tools-iiif-server'
 
 import { createTestContext, type TestContext } from './helpers/context.ts'
 import { fixtureMap } from './fixtures/map.ts'
+import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
 
 describe('image document schema', () => {
   it('distinguishes empty, classified and mapped documents without stripping data', async () => {
@@ -21,7 +22,8 @@ describe('image document schema', () => {
     for (const [document, containsMaps] of [
       [{}, null],
       [{ containsMaps: false }, false],
-      [{ [map.id]: map }, true]
+      [{ [map.id]: map }, true],
+      [{ containsMaps: { ...map, id: 'containsMaps' } }, true]
     ] as const) {
       const parsed = DbImageDocumentSchema.parse(document)
       expect(parsed).toEqual(document)
@@ -37,7 +39,6 @@ describe('image document schema', () => {
       { containsMaps: null },
       { containsMaps: false, extra: true },
       { containsMaps: false, [map.id]: map },
-      { containsMaps: map },
       { invalid: {} }
     ]) {
       expect(DbImageDocumentSchema.safeParse(invalid).success).toBe(false)
@@ -194,10 +195,18 @@ describe('image classification through ShareDB', () => {
         (row: { containsMaps: boolean | null }) => row.containsMaps === false
       )
     ).toBe(true)
+    const mappedResponse = await rest('/images?georeferenced=true')
+    expect(mappedResponse.status).toBe(200)
+    const mappedImages = await mappedResponse.json()
+    expect(mappedImages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: `${context.env.PUBLIC_REST_BASE_URL}/images/${context.seedCatalog!.maps[0].imageId}`
+        })
+      ])
+    )
     expect(
-      (await (await rest('/images?georeferenced=true')).json()).every(
-        (row: { maps: unknown[] }) => row.maps.length > 0
-      )
+      mappedImages.every((row: { maps: unknown[] }) => row.maps.length > 0)
     ).toBe(true)
     const canvas = await (await rest(`/canvases/${image.canvasId}`)).json()
     expect(
@@ -213,6 +222,26 @@ describe('image classification through ShareDB', () => {
     ).toEqual(
       expect.arrayContaining([expect.objectContaining({ containsMaps: false })])
     )
+  })
+
+  it('persists an existing map whose ID is containsMaps', async () => {
+    const image = unmappedImage()
+    const document = await openDocument(image.id)
+    const map = await toDbMap3(fixtureMap)
+    map.id = 'containsMaps'
+    map.resource.id = image.id
+    map.resource.uri = image.uri
+    await submit(document, ['containsMaps', { i: map }])
+    await context.shareDb.flushPendingSnapshots()
+    expect(context.shareDb.persistErrors).toBe(0)
+    expect(
+      (await (await rest(`/images/${image.id}`)).json()).containsMaps
+    ).toBe(true)
+    const [persisted] = await context.db
+      .select()
+      .from(schema.maps)
+      .where(eq(schema.maps.id, map.id))
+    expect(persisted).toMatchObject({ imageId: image.id, latest: true })
   })
 
   it('rejects invalid operations without changing durable data or the projection', async () => {
@@ -448,25 +477,18 @@ describe('image classification through ShareDB', () => {
     const image = unmappedImage()
     const manifest = await imageManifest(image.canvasId)
     await classify(image.id)
-    const login = await rest('/__dev/login/local-admin', { method: 'POST' })
-    expect(login.status).toBe(200)
-    const cookie = login.headers
-      .getSetCookie()
-      .map((value) => value.split(';')[0])
-      .join('; ')
     vi.stubGlobal('fetch', async (url: string) =>
       Response.json(await getIiifFixtureJson(url))
     )
-    for (const [path, url] of [
-      [`/images/${image.id}`, `${image.uri}/info.json`],
-      [`/manifests/${manifest.id}`, manifest.uri]
-    ]) {
-      const response = await rest(path, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Cookie: cookie },
-        body: JSON.stringify({ url, checksum: 'fixture' })
-      })
-      expect(response.status).toBe(200)
+    for (const task of [
+      {
+        resourceType: 'image',
+        expectedId: image.id,
+        url: `${image.uri}/info.json`
+      },
+      { resourceType: 'manifest', expectedId: manifest.id, url: manifest.uri }
+    ] as const) {
+      await importResource(context.db, { type: 'import', ...task })
       expect(
         (await (await rest(`/images/${image.id}`)).json()).containsMaps
       ).toBe(false)
@@ -480,18 +502,53 @@ describe('image classification through ShareDB', () => {
     )
     const migration = await readFile(
       new URL(
-        '../../../packages/db/drizzle/20261202101041_powerful_colleen_wing/migration.sql',
+        '../../../packages/db/drizzle/20261205205444_narrow_the_santerians/migration.sql',
         import.meta.url
       ),
       'utf8'
     )
     await context.client.exec(migration)
+    const beforeBackfill = await context.db.select().from(schema.images)
+    expect(beforeBackfill.every((image) => image.containsMaps === null)).toBe(
+      true
+    )
+    // Simulate a first map saved by an old Live writer after schema deployment.
+    const lateImage = unmappedImage()
+    const [existingMap] = await context.db.select().from(schema.maps).limit(1)
+    await context.db.insert(schema.maps).values({
+      ...existingMap!,
+      id: 'rollout-map',
+      checksum: 'rollout-map',
+      imageId: lateImage.id,
+      latest: true
+    })
+    // Preserve a classification written by a new Live writer before backfill.
+    const classifiedId = context.seedCatalog!.maps[0].imageId
+    await context.db
+      .update(schema.images)
+      .set({ containsMaps: false })
+      .where(eq(schema.images.id, classifiedId))
+    const backfill = await readFile(
+      new URL(
+        '../../../packages/db/scripts/backfill-image-contains-maps.sql',
+        import.meta.url
+      ),
+      'utf8'
+    )
+    await context.client.exec(backfill)
+    await context.client.exec(backfill)
     const images = await context.db.select().from(schema.images)
     for (const image of images) {
       const mapped = context.seedCatalog!.maps.some(
         (map) => map.imageId === image.id
       )
-      expect(image.containsMaps).toBe(mapped ? true : null)
+      expect(image.containsMaps, image.id).toBe(
+        image.id === classifiedId
+          ? false
+          : mapped || image.id === lateImage.id
+            ? true
+            : null
+      )
     }
   })
 })

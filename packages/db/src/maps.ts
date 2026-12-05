@@ -143,9 +143,8 @@ export const DbImageDocumentSchema = z.union([
   z.strictObject({}),
   DbNoMapsSchema,
   DbMapsSchema.refine(
-    (maps) =>
-      Object.keys(maps).length > 0 && !Object.hasOwn(maps, 'containsMaps'),
-    'Expected at least one map and no containsMaps property'
+    (maps) => Object.keys(maps).length > 0,
+    'Expected at least one map'
   )
 ])
 
