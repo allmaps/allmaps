@@ -5,6 +5,8 @@
       "inputs": [
         "src/**",
         "!src/lib/paraglide/**",
+        "static/**",
+        "public/**",
         "messages/**",
         "project.inlang/settings.json",
         "Cargo.toml",
