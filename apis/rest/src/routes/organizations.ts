@@ -1,4 +1,18 @@
+import {
+  createPagination,
+  readBrowsePage,
+  needsElevatedLimitRole,
+  paginationQueryProperties,
+  paginationDetail,
+  ORGANIZATION_PLANS,
+  getUserLimitRole,
+  isOrganizationManager,
+  normalizeOrganizationsQueryParams,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
+
+import { apiExamples } from '@allmaps/api-shared/elysia'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { Db } from '@allmaps/db'
@@ -18,80 +32,131 @@ import {
   createOrganization,
   updateOrganization,
   deleteOrganization,
-  createImageFromUrl,
-  createManifestFromUrl,
   queryImages,
   queryCanvases,
   queryManifests
 } from '@allmaps/api-shared/db'
-import {
-  ORGANIZATION_PLANS,
-  ResponseError,
-  needsElevatedLimitRole,
-  normalizeOrganizationsQueryParams,
-  setCacheControl
-} from '@allmaps/api-shared'
 
+import { submit, type ImportQueue } from '../imports.js'
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
-import { adminDetail } from '../openapi.js'
+import {
+  adminDetail,
+  importResponses,
+  sessionSecurity,
+  organizationOwnerDetail,
+  iiifImportBodySchema,
+  organizationImageImportExample,
+  organizationManifestImportExample,
+  resourceLimitSchema
+} from '../openapi.js'
 
-const OrganizationBody = t.Object({
-  name: t.String(),
-  slug: t.String(),
-  logo: t.Optional(t.Nullable(t.String())),
-  homepage: t.Optional(t.Nullable(t.String())),
-  plan: t.Optional(t.Nullable(t.UnionEnum(ORGANIZATION_PLANS))),
-  displayCollections: t.Optional(t.Boolean()),
-  location: t.Optional(
-    t.Nullable(
-      t.Object({
-        type: t.Literal('Point'),
-        coordinates: t.Tuple([t.Number(), t.Number()])
-      })
-    )
-  ),
-  domains: t.Optional(t.Array(t.String()))
+// Mutation schemas must not add defaults to omitted fields.
+const organizationParams = t.Object({
+  organizationId: t.String({
+    description: 'Allmaps organization ID.',
+    examples: [apiExamples.bnfOrganizationId]
+  })
 })
 
-const UpdateOrganizationBody = t.Object({
-  name: t.Optional(t.String()),
-  slug: t.Optional(t.String()),
-  logo: t.Optional(t.Nullable(t.String())),
-  homepage: t.Optional(t.Nullable(t.String())),
-  plan: t.Optional(t.Nullable(t.UnionEnum(ORGANIZATION_PLANS))),
-  displayCollections: t.Optional(t.Boolean()),
-  location: t.Optional(
-    t.Nullable(
-      t.Object({
-        type: t.Literal('Point'),
-        coordinates: t.Tuple([t.Number(), t.Number()])
-      })
-    )
-  ),
-  domains: t.Optional(t.Array(t.String()))
+const organizationWriteParams = t.Object({
+  organizationId: t.String({
+    description: 'Allmaps organization ID.',
+    examples: [apiExamples.exampleId]
+  })
 })
+
+const OrganizationPlan = t.Union(
+  ORGANIZATION_PLANS.map((plan) => t.Literal(plan))
+)
+
+const OrganizationBody = t.Object(
+  {
+    name: t.String({ description: 'Display name of the organization.' }),
+    slug: t.String({
+      description:
+        'Unique slug using lowercase letters, numbers, and hyphens. It starts with a letter and ends with a letter or number.'
+    }),
+    logo: t.Optional(t.Nullable(t.String())),
+    homepage: t.Optional(t.Nullable(t.String())),
+    plan: t.Optional(t.Nullable(OrganizationPlan)),
+    displayCollections: t.Optional(t.Boolean()),
+    location: t.Optional(
+      t.Nullable(
+        t.Object({
+          type: t.Literal('Point'),
+          coordinates: t.Tuple([t.Number(), t.Number()])
+        })
+      )
+    ),
+    domains: t.Optional(t.Array(t.String()))
+  },
+  {
+    examples: [
+      {
+        name: 'Example Map Library',
+        slug: 'example-map-library',
+        domains: ['maps.example.org'],
+        location: { type: 'Point', coordinates: [4.36, 52.01] }
+      }
+    ]
+  }
+)
+
+const UpdateOrganizationBody = t.Object(
+  {
+    name: t.Optional(t.String()),
+    slug: t.Optional(t.String()),
+    logo: t.Optional(t.Nullable(t.String())),
+    homepage: t.Optional(t.Nullable(t.String())),
+    plan: t.Optional(t.Nullable(OrganizationPlan)),
+    displayCollections: t.Optional(t.Boolean()),
+    location: t.Optional(
+      t.Nullable(
+        t.Object({
+          type: t.Literal('Point'),
+          coordinates: t.Tuple([t.Number(), t.Number()])
+        })
+      )
+    ),
+    domains: t.Optional(t.Array(t.String()))
+  },
+  {
+    examples: [
+      {
+        homepage: 'https://maps.example.org',
+        domains: ['iiif.example.org', 'maps.example.org']
+      }
+    ]
+  }
+)
 
 const querySchema = t.Object({
-  georeferenced: t.Optional(t.Boolean()),
-  limit: t.Optional(t.Number())
+  georeferenced: t.Optional(
+    t.Boolean({
+      description:
+        'Filter by the presence of current map records on the resource or its linked images. Unfinished maps also count.'
+    })
+  ),
+  limit: resourceLimitSchema
 })
 
-const createIiifBodySchema = t.Union([
-  t.Object({ url: t.String() }),
-  t.Array(t.Object({ url: t.String() }))
-])
-
-type CreateIiifBody = { url: string } | { url: string }[]
-
-const organizationMutationDetail = {
-  security: [{ sessionCookie: [] }],
-  'x-badges': [{ name: 'Admin or organization plan member', color: '#df0' }]
+const organizationImportDetail = {
+  responses: importResponses,
+  security: sessionSecurity,
+  'x-badges': [
+    { name: 'Admin, collaborator, or qualifying owner', color: '#df0' }
+  ]
 }
 
 const organizationsQuerySchema = t.Object({
   id: t.Optional(t.Array(t.String())),
-  limit: t.Optional(t.Number()),
-  plan: t.Optional(t.Array(t.UnionEnum(ORGANIZATION_PLANS))),
+  limit: resourceLimitSchema,
+  plan: t.Optional(
+    t.Array(OrganizationPlan, {
+      description:
+        'Match any of these plans. Repeat the parameter to filter by multiple plans.'
+    })
+  ),
   displayCollections: t.Optional(t.Boolean()),
   domain: t.Optional(
     t.String({ description: 'Match a configured organization domain exactly.' })
@@ -99,42 +164,45 @@ const organizationsQuerySchema = t.Object({
   slug: t.Optional(t.Array(t.String()))
 })
 
-async function createIiifFromBody<T>(
-  body: CreateIiifBody,
-  create: (url: string) => Promise<T>
-) {
-  if (Array.isArray(body)) {
-    return Promise.all(body.map(({ url }) => create(url)))
-  }
-
-  return create(body.url)
-}
-
 async function listOrganizationsForRequest({
-  auth,
+  cursor,
+  session,
   db,
   env,
   request,
   set
 }: {
-  auth: BetterAuthContext['auth']
+  cursor?: string
+  session: BetterAuthContext['auth']['$Infer']['Session'] | null
   db: Db
   env: RestEnv
   request: Request
   set: { headers: Record<string, string | number> }
 }) {
   const queryParams = normalizeOrganizationsQueryParams(request)
-  const session = await auth.api.getSession({ headers: request.headers })
+  const userRole = getUserLimitRole(session?.user)
+  const pagination =
+    cursor === undefined
+      ? undefined
+      : await createPagination(
+          request,
+          set,
+          env.BETTER_AUTH_SECRET,
+          userRole,
+          'organizations:name:v1',
+          'public-medium'
+        )
 
-  if (session?.user.role === 'admin') {
+  if (session && isOrganizationManager(session.user.role)) {
     setCacheControl(set, 'private-no-store')
     return listOrganizationsWithUsers(db, env.PUBLIC_REST_BASE_URL, {
       ...queryParams,
-      userRole: 'admin'
+      pagination,
+      userRole
     })
   }
 
-  if (session?.user.id) {
+  if (session) {
     const organizationIds = await queryOrganizationIdsByUserId(
       db,
       session.user.id
@@ -146,13 +214,21 @@ async function listOrganizationsForRequest({
         db,
         env.PUBLIC_REST_BASE_URL,
         organizationIds,
-        { ...queryParams, userRole: 'user' }
+        { ...queryParams, userRole, pagination }
       )
     }
   }
 
-  setCacheControl(set, 'public-medium')
-  return listOrganizations(db, env.PUBLIC_REST_BASE_URL, queryParams)
+  if (!pagination) {
+    const elevated =
+      userRole !== 'public' && needsElevatedLimitRole(queryParams.limit)
+    setCacheControl(set, elevated ? 'private-no-store' : 'public-medium')
+  }
+  return listOrganizations(db, env.PUBLIC_REST_BASE_URL, {
+    ...queryParams,
+    userRole,
+    pagination
+  })
 }
 
 function organizationsToGeojson(
@@ -174,51 +250,74 @@ function organizationsToGeojson(
 
 export function createOrganizationsRoutes(
   env: RestEnv,
-  betterAuth: BetterAuthContext
+  betterAuth: BetterAuthContext,
+  queue?: ImportQueue
 ) {
-  const { auth } = betterAuth
-
   return createElysia({
     name: 'organizations-routes'
   })
     .use(createBetterAuthPlugin(betterAuth))
     .get(
       '/organizations',
-      async ({ db, env, request, set }) =>
-        listOrganizationsForRequest({ auth, db, env, request, set }),
+      async ({ db, env, request, query, set, getCurrentSession }) =>
+        listOrganizationsForRequest({
+          cursor: query.cursor,
+          session: await getCurrentSession(),
+          db,
+          env,
+          request,
+          set
+        }),
       {
-        query: organizationsQuerySchema,
-        detail: { summary: 'Get all organizations', tags: ['Organizations'] }
+        query: t.Object({
+          ...organizationsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
+        detail: {
+          ...paginationDetail,
+          summary: 'List organizations',
+          description:
+            'List organizations in name order. Filter by ID, slug, plan, exact configured domain, or collection visibility. Repeat `plan` to match several plans. For example, `GET /organizations?plan=supporter&plan=innovator&limit=10`.',
+          tags: ['Organizations']
+        }
       }
     )
     .get(
       '/organizations.geojson',
-      async ({ db, env, request, set }) =>
+      async ({ db, env, request, set, getCurrentSession }) =>
         organizationsToGeojson(
-          await listOrganizationsForRequest({ auth, db, env, request, set })
+          await listOrganizationsForRequest({
+            session: await getCurrentSession(),
+            db,
+            env,
+            request,
+            set
+          })
         ),
       {
         query: organizationsQuerySchema,
         detail: {
-          summary: 'Get all organizations as GeoJSON',
+          summary: 'List organizations as GeoJSON',
+          description:
+            'Return the same organization search as GeoJSON. Each organization is a feature with its configured location as a `Point`, or `null` when no location is set. For example, `GET /organizations.geojson?plan=supporter&limit=10`.',
           tags: ['Organizations']
         }
       }
     )
     .get(
       '/organizations/:organizationId',
-      async ({ db, env, params, status, request, set }) => {
-        const session = await auth.api.getSession({ headers: request.headers })
+      async ({ db, env, params, status, getCurrentSession, set }) => {
+        const session = await getCurrentSession()
         let organization
 
-        if (session?.user.role === 'admin') {
+        if (session && isOrganizationManager(session.user.role)) {
           setCacheControl(set, 'private-no-store')
           organization = await queryOrganizationByIdWithUsers(
             db,
             env.PUBLIC_REST_BASE_URL,
             params.organizationId
           )
-        } else if (session?.user.id) {
+        } else if (session) {
           const member = await queryOrganizationMemberByUserId(
             db,
             params.organizationId,
@@ -256,8 +355,34 @@ export function createOrganizationsRoutes(
         return organization
       },
       {
-        params: t.Object({ organizationId: t.String() }),
-        detail: { summary: 'Get an organization', tags: ['Organizations'] }
+        params: organizationParams,
+        detail: {
+          summary: 'Get an organization',
+          description:
+            'Retrieve an organization’s profile, configured IIIF domains, and links to its indexed resources. The response also includes members for organization members, Allmaps collaborators, and admins.',
+          tags: ['Organizations']
+        }
+      }
+    )
+    .get(
+      '/organizations/:organizationId/permissions',
+      async ({ params, set, getOrganizationAccess }) => {
+        setCacheControl(set, 'private-no-store')
+        const { permissions } = await getOrganizationAccess(
+          params.organizationId
+        )
+        return permissions
+      },
+      {
+        auth: true,
+        params: organizationParams,
+        detail: {
+          summary: 'Get current user permissions for an organization',
+          description:
+            'Return permission flags for the signed-in user, such as whether they can update the organization, manage members, or change its plan.',
+          tags: ['Organizations'],
+          security: [{ sessionCookie: [] }]
+        }
       }
     )
     .get(
@@ -286,9 +411,12 @@ export function createOrganizationsRoutes(
         )
       },
       {
+        params: organizationParams,
         query: querySchema,
         detail: {
           summary: 'Get IIIF Manifests for a single organization',
+          description:
+            'List indexed manifests associated with the organization’s configured domains. Use `georeferenced=true` to select manifests with a current map record somewhere in the manifest. For example, `GET /organizations/669272abb8d042cf/manifests?georeferenced=true&limit=10`.',
           tags: ['Organizations']
         }
       }
@@ -302,7 +430,7 @@ export function createOrganizationsRoutes(
         body,
         status,
         set,
-        getOrganizationLimitRole
+        getOrganizationIiifImportAccess
       }) => {
         setCacheControl(set, 'private-no-store')
 
@@ -316,28 +444,33 @@ export function createOrganizationsRoutes(
           return status(404, { error: 'Organization not found' })
         }
 
-        const userRole = await getOrganizationLimitRole({
-          id: params.organizationId
-        })
+        const { canImport, restrictDomains } =
+          await getOrganizationIiifImportAccess({
+            id: params.organizationId
+          })
 
-        if (userRole !== 'admin' && userRole !== 'organizationPlanMember') {
+        if (!canImport) {
           return status(403, { error: 'Forbidden' })
         }
 
-        return createIiifFromBody(body, (url) =>
-          createManifestFromUrl(db, url, {
-            allowedUrlDomains: organization.domains
-          })
-        )
+        return submit(db, queue, 'manifest', body, {
+          domains: restrictDomains ? organization.domains : undefined
+        })
       },
       {
         auth: true,
-        params: t.Object({ organizationId: t.String() }),
-        body: createIiifBodySchema,
+        params: organizationWriteParams,
+        body: iiifImportBodySchema(
+          organizationManifestImportExample,
+          { url: 'https://maps.example.org/iiif/atlas-2/manifest' },
+          'IIIF Presentation Manifest URL.'
+        ),
         detail: {
-          summary: 'Create a IIIF Manifest for a single organization',
-          tags: ['Organizations'],
-          ...organizationMutationDetail
+          ...organizationImportDetail,
+          summary: 'Import IIIF manifests for an organization',
+          description:
+            'Import one or more IIIF Presentation Manifests using an organization’s import permissions. A single object or array returns HTTP 202 after the queue accepts it. Allmaps admins and collaborators can import directly. Owners need a Contributor, Supporter, or Innovator plan, and both the submitted URL and the declared manifest URI must match configured domains.',
+          tags: ['Organizations']
         }
       }
     )
@@ -367,26 +500,39 @@ export function createOrganizationsRoutes(
         )
       },
       {
+        params: organizationParams,
         query: querySchema,
         detail: {
           summary: 'Get IIIF Canvases for a single organization',
+          description:
+            'List indexed canvases with at least one image associated with the organization. Use `georeferenced=true` to select canvases with a current map record on a linked image. For example, `GET /organizations/669272abb8d042cf/canvases?georeferenced=true&limit=10`.',
           tags: ['Organizations']
         }
       }
     )
     .get(
       '/organizations/:organizationId/images',
-      async ({ env, db, params, query, set, getOrganizationLimitRole }) => {
-        const userRole = needsElevatedLimitRole(query.limit)
-          ? await getOrganizationLimitRole({
-              id: params.organizationId
-            })
-          : 'public'
-        setCacheControl(
+      async ({
+        request,
+        env,
+        db,
+        params,
+        query,
+        set,
+        getOrganizationLimitRole
+      }) => {
+        const { userRole, pagination } = await readBrowsePage(
+          request,
           set,
-          userRole === 'public' ? 'public-short' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          {
+            cursor: query.cursor,
+            limit: query.limit,
+            getRole: (current) =>
+              getOrganizationLimitRole({ id: params.organizationId }, current),
+            order: query.georeferenced === false ? 'images:id:v1' : undefined
+          }
         )
-
         return queryImages(
           env.PUBLIC_REST_BASE_URL,
           db,
@@ -394,15 +540,23 @@ export function createOrganizationsRoutes(
             organizationId: params.organizationId,
             georeferenced: query.georeferenced,
             limit: query.limit,
-            userRole
+            userRole,
+            pagination
           },
           { expectRows: false, singular: false }
         )
       },
       {
-        query: querySchema,
+        params: organizationParams,
+        query: t.Object({
+          ...querySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
+          ...paginationDetail,
           summary: 'Get IIIF Images for a single organization',
+          description:
+            'List indexed images associated with the organization’s configured domains. Use `georeferenced=false` to find images without a current map record. Cursor browsing requires this filter. For example, `GET /organizations/669272abb8d042cf/images?georeferenced=false&limit=10`.',
           tags: ['Organizations']
         }
       }
@@ -416,7 +570,7 @@ export function createOrganizationsRoutes(
         body,
         status,
         set,
-        getOrganizationLimitRole
+        getOrganizationIiifImportAccess
       }) => {
         setCacheControl(set, 'private-no-store')
 
@@ -430,29 +584,33 @@ export function createOrganizationsRoutes(
           return status(404, { error: 'Organization not found' })
         }
 
-        const userRole = await getOrganizationLimitRole({
-          id: params.organizationId
-        })
+        const { canImport, restrictDomains } =
+          await getOrganizationIiifImportAccess({
+            id: params.organizationId
+          })
 
-        if (userRole !== 'admin' && userRole !== 'organizationPlanMember') {
+        if (!canImport) {
           return status(403, { error: 'Forbidden' })
         }
 
-        return createIiifFromBody(body, (url) =>
-          createImageFromUrl(db, url, {
-            allowedUrlDomains: organization.domains,
-            allowedParsedUriDomains: organization.domains
-          })
-        )
+        return submit(db, queue, 'image', body, {
+          domains: restrictDomains ? organization.domains : undefined
+        })
       },
       {
         auth: true,
-        params: t.Object({ organizationId: t.String() }),
-        body: createIiifBodySchema,
+        params: organizationWriteParams,
+        body: iiifImportBodySchema(
+          organizationImageImportExample,
+          { url: 'https://maps.example.org/iiif/3/atlas-sheet-008/info.json' },
+          'IIIF Image Service base URL or its info.json URL.'
+        ),
         detail: {
-          summary: 'Create a IIIF Image for a single organization',
-          tags: ['Organizations'],
-          ...organizationMutationDetail
+          ...organizationImportDetail,
+          summary: 'Import IIIF Image Services for an organization',
+          description:
+            'Import one or more IIIF Image Services using an organization’s import permissions. A single object or array returns HTTP 202 after the queue accepts it. Allmaps admins and collaborators can import directly. Owners need a Contributor, Supporter, or Innovator plan, and both the submitted URL and the declared service URI must match configured domains.',
+          tags: ['Organizations']
         }
       }
     )
@@ -504,6 +662,7 @@ export function createOrganizationsRoutes(
           env.PUBLIC_REST_BASE_URL,
           {
             ...body,
+            plan: body.plan === undefined ? 'contributor' : body.plan,
             homepage: validHomepage,
             location: validLocation,
             slug: validSlug,
@@ -521,16 +680,31 @@ export function createOrganizationsRoutes(
         admin: true,
         body: OrganizationBody,
         detail: {
+          ...adminDetail,
           summary: 'Create an organization',
-          tags: ['Organizations'],
-          ...adminDetail
+          description:
+            'Create an organization with a name and a unique slug. Optionally configure its homepage, IIIF domains, and location as a GeoJSON `Point` in longitude–latitude order. Allmaps admins only.',
+          tags: ['Organizations']
         }
       }
     )
     .patch(
       '/organizations/:organizationId',
-      async ({ db, env, params, body, status, set }) => {
+      async ({ db, env, params, body, status, set, getOrganizationAccess }) => {
         setCacheControl(set, 'private-no-store')
+        const { permissions } = await getOrganizationAccess(
+          params.organizationId
+        )
+        if (
+          !permissions.canUpdate ||
+          (body.plan !== undefined && !permissions.canChangePlan) ||
+          (body.domains !== undefined && !permissions.canChangeDomains) ||
+          (body.slug !== undefined && !permissions.canChangeSlug) ||
+          (body.displayCollections !== undefined &&
+            !permissions.canChangeDisplayCollections)
+        ) {
+          return status(403, { error: 'Forbidden' })
+        }
         const validSlug =
           body.slug === undefined
             ? undefined
@@ -594,13 +768,15 @@ export function createOrganizationsRoutes(
         return organization
       },
       {
-        admin: true,
-        params: t.Object({ organizationId: t.String() }),
+        auth: true,
+        params: organizationWriteParams,
         body: UpdateOrganizationBody,
         detail: {
+          ...organizationOwnerDetail,
           summary: 'Update an organization',
-          tags: ['Organizations'],
-          ...adminDetail
+          description:
+            'Update the supplied organization fields. Supplying `domains` replaces the configured domain list. Owners can edit profile fields. Allmaps admins and collaborators can also change the slug, domains, and collection visibility. Plan changes require an Allmaps admin.',
+          tags: ['Organizations']
         }
       }
     )
@@ -618,11 +794,13 @@ export function createOrganizationsRoutes(
       },
       {
         admin: true,
-        params: t.Object({ organizationId: t.String() }),
+        params: organizationWriteParams,
         detail: {
+          ...adminDetail,
           summary: 'Delete an organization',
-          tags: ['Organizations'],
-          ...adminDetail
+          description:
+            'Delete the organization record, its memberships, and its configured domain associations. Allmaps admins only. A successful response contains `{ "success": true }`.',
+          tags: ['Organizations']
         }
       }
     )

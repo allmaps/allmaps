@@ -91,6 +91,7 @@ for (const [key, value] of Object.entries(mergedEnv).sort(([a], [b]) =>
 )) {
   if (
     value === '' ||
+    key === 'LIVE_IMPORT_SECRET' ||
     (usesHyperdrive &&
       (key === 'DATABASE_URL' || key.startsWith('CLOUDFLARE_HYPERDRIVE_')))
   ) {

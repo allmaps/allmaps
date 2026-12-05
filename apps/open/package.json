@@ -6,11 +6,13 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
+    "prepare": "svelte-kit sync",
     "dev": "vite dev --mode localhost",
     "build": "vite build",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "cf-typegen": "wrangler types --include-main-module=false",
+    "check": "wrangler types --check --include-main-module=false && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "types": "tsc --noEmit",
-    "lint": "prettier --ignore-path ../../.gitignore --check . && eslint .",
+    "lint": "prettier --ignore-path ../../.gitignore --ignore-path ../../.prettierignore --check . && eslint .",
     "test": "node --test test/*.test.ts",
     "deploy": "node ../../scripts/wrangler-deploy.ts --cwd . --dotenv-file ../../.env.production --dotenv-file ../../.env.production.local",
     "deploy:dev": "node ../../scripts/wrangler-deploy.ts --cwd . --wrangler-env dev --dotenv-file ../../.env.dev --dotenv-file ../../.env.dev.local"

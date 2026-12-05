@@ -1,1 +1,78 @@
 # Allmaps Live API
+
+The Editor uses WebSockets for collaborative edits. Georeference imports use
+the REST API's admin-only `POST /maps` and `PATCH /maps/:mapId`. After checking
+the admin session, REST calls Live with a server-only bearer credential. Live
+checks it before parsing the import body.
+
+## Configure HTTP imports
+
+Before deploying, set the same `LIVE_IMPORT_SECRET` on REST and Live in each
+environment. Generate a separate random value per environment, for example
+with `openssl rand -hex 32`. Use at least 32 printable ASCII characters without spaces.
+
+- For the REST Worker, use `pnpm --filter @allmaps/api-rest exec wrangler secret put LIVE_IMPORT_SECRET`.
+  Add `--env dev` for the development Worker.
+- For Live, set the variable on the matching Railway service.
+- For the local API runner, set the variable once in `.env.localhost.local`.
+
+REST sends the credential over HTTPS, or HTTP on loopback for local development.
+It rejects redirects. Missing configuration disables HTTP imports with a 503.
+If the two configured credentials differ, Live returns 401 and the REST caller
+receives 502. Health checks and Editor WebSocket connections work independently
+of this credential.
+
+## Import IIIF sources after a saved edit
+
+Editor reads the publisher document and existing Allmaps image records while browsing.
+When ShareDB acknowledges a saved user edit, Live uses `PUBLIC_REST_BASE_URL` and
+`LIVE_IMPORT_SECRET` to request IIIF imports.
+Source processing runs independently of the edit acknowledgment.
+
+## Queue image thumbnails
+
+Set `THUMBNAILS_ENABLED=true` on the hosted Live service in Railway.
+Live uses `PUBLIC_REST_BASE_URL` and the same `LIVE_IMPORT_SECRET` as REST
+in that environment. Keep the local Live service disabled by default.
+
+After committing a georeferenced edit, Live checks whether the image needs
+thumbnails and sends its ID to `POST /internal/thumbnails/:imageId` on REST.
+REST authenticates the request and returns `202` after its own queue accepts
+the job. Development uses `iiif-processing-dev` and production uses
+`iiif-processing`. Live logs a failed request and a later edit or IIIF
+import can schedule the image again.
+
+## Image classification
+
+Documents in the ShareDB `images` collection accept three shapes:
+
+- `{}`: classification unknown, with no maps.
+- `{ "containsMaps": false }`: the image has been classified as containing no maps.
+- A nonempty dictionary of map IDs to maps, using the existing map formats.
+
+The marker cannot coexist with maps, and `containsMaps: true` is not a valid
+document. Validation runs before committing a revision. Register the IIIF image
+through the REST API before marking it as containing no maps, since the marker
+has no image URI. Submit a single JSON1 operation when replacing maps with the
+marker or replacing the marker with maps. Map import and update already remove
+the marker in the same operation that adds maps. Removing the marker restores
+the empty, unknown state.
+
+After a successful ShareDB write, the existing debounced persistence workflow
+projects the document into `iiif.images.contains_maps`: `null` for an empty
+document, `false` for the marker, and `true` for a map dictionary. Per-image
+projection writes run in order. This projection is eventually consistent,
+like the map rows; ShareDB remains the versioned source of truth. Classification
+revisions do not create map-history rows or change existing map checksums.
+Image URI migrations preserve the marker and its SQL projection.
+
+The database migration adds the column and initializes images with current maps
+to `true` using the maps table; other images remain `null`. Follow the
+[deployment order](../../packages/db/README.md#image-classification-deployment)
+to avoid old writers missing the backfill. REST image filtering uses this column
+without reading ShareDB snapshots.
+
+This phase only adds backend support. The current Editor does not understand
+the marker document yet; its UI, document parsing, and undo/redo support are
+deferred. Do not enable classification in an Editor client until it supports
+all three document shapes.

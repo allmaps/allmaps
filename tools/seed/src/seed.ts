@@ -1,9 +1,7 @@
 import { eq } from 'drizzle-orm'
-import { generateChecksum } from '@allmaps/id'
-import { Image, Manifest } from '@allmaps/iiif-parser'
+import { Image, Manifest, generateIiifChecksum } from '@allmaps/iiif-parser'
 import { schema } from '@allmaps/db/schema'
-import type { PgliteDb } from '@allmaps/db'
-import type { PGlite } from '@electric-sql/pglite'
+import type { PgDb, PgliteDb } from '@allmaps/db'
 import type { AllmapsShareDB } from '@allmaps/api-live'
 
 import {
@@ -15,9 +13,20 @@ import {
   type SeedFixtures
 } from './seed-fixtures.ts'
 
-type SeedContext = { client: PGlite; db: PgliteDb; shareDb: AllmapsShareDB }
+type SeedClient = {
+  query<Row extends Record<string, unknown>>(
+    sql: string,
+    values?: unknown[]
+  ): Promise<{ rows: Row[] }>
+}
+type SeedDatabase = PgDb | PgliteDb
+type SeedContext = {
+  client: SeedClient
+  db: SeedDatabase
+  shareDb: AllmapsShareDB
+}
 
-async function seedRecords(db: PgliteDb, fixtures: SeedFixtures) {
+async function seedRecords(db: SeedDatabase, fixtures: SeedFixtures) {
   // Insert the connected relational data atomically. Stable IDs and conflict
   // handling also make recovery from interrupted first-time seeding safe.
   await db.transaction(async (transaction) => {
@@ -101,7 +110,7 @@ async function seedRecords(db: PgliteDb, fixtures: SeedFixtures) {
           width: image.width,
           height: image.height,
           data: resource.imageData,
-          checksum: await generateChecksum(resource.imageData),
+          checksum: await generateIiifChecksum('image', resource.imageData),
           embedded: false,
           createdAt: seedCreatedAt,
           updatedAt: seedCreatedAt
@@ -136,7 +145,7 @@ async function seedRecords(db: PgliteDb, fixtures: SeedFixtures) {
           uri: parsed.uri,
           label: parsed.label,
           data: manifest.data,
-          checksum: await generateChecksum(manifest.data),
+          checksum: await generateIiifChecksum('manifest', manifest.data),
           createdAt: seedCreatedAt,
           updatedAt: seedCreatedAt
         })
@@ -176,7 +185,7 @@ async function seedMapHistory(context: SeedContext, fixtures: SeedFixtures) {
   }
 }
 
-async function seedListItems(db: PgliteDb, fixtures: SeedFixtures) {
+async function seedListItems(db: SeedDatabase, fixtures: SeedFixtures) {
   const amsterdamList = fixtures.lists.find(
     (list) => list.key === 'amsterdam-research'
   )!
@@ -215,7 +224,7 @@ export async function seedDemoData(
 ): Promise<SeedCatalog> {
   const fixtures = await createSeedFixtures(fixturePort)
   const catalog = createSeedCatalog(fixtures)
-  await context.client.exec(`
+  await context.client.query(`
     CREATE TABLE IF NOT EXISTS drizzle.__allmaps_seeds (
       name text PRIMARY KEY,
       applied_at timestamp with time zone NOT NULL DEFAULT now()
@@ -242,7 +251,7 @@ export async function seedDemoData(
   return catalog
 }
 
-export async function getSeedSummary(client: PGlite, catalog: SeedCatalog) {
+export async function getSeedSummary(client: SeedClient, catalog: SeedCatalog) {
   const result = await client.query<{
     maps: number
     map_versions: number

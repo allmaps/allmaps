@@ -7,12 +7,14 @@ import {
   postgresTarget,
   safeError
 } from '@allmaps/tools-setup'
+import { localProcessingQueue } from './local-queue.ts'
 import { apiEnvironment } from './config.ts'
 import { root, defaultDataDirectory } from './paths.ts'
 import ports from '../../../ports.json' with { type: 'json' }
 
 type ApiOptions = {
   command: 'serve' | 'seed' | 'migrate'
+  pgliteSocket?: boolean
   database: 'pglite' | 'postgres'
 }
 
@@ -44,8 +46,11 @@ Use pnpm watch to rebuild while editing, then restart the APIs manually.`
         .choices(['pglite', 'postgres'] as const)
         .default('pglite')
     )
-    .action(async ({ db }) => {
-      await run({ command: 'serve', database: db })
+    .option('--pglite-socket', 'Share the local PGlite database with Wrangler')
+    .action(async ({ db, pgliteSocket }) => {
+      if (pgliteSocket && db !== 'pglite')
+        program.error('--pglite-socket requires --db=pglite')
+      await run({ command: 'serve', database: db, pgliteSocket })
     })
 
   program
@@ -120,13 +125,17 @@ async function runApiCommand(options: ApiOptions) {
   }
   // Load compiled API modules only after help and build checks have succeeded.
   const { runApis } = await import('./serve.ts')
-  await runApis({
-    database: options.database,
-    dataDir,
-    environment,
-    seedOnly: options.command === 'seed',
-    fixturePort: options.database === 'pglite' ? ports.iiif : undefined
-  })
+  await runApis(
+    {
+      database: options.database,
+      dataDir,
+      socketPort: options.pgliteSocket ? 5432 : undefined,
+      environment,
+      seedOnly: options.command === 'seed',
+      fixturePort: options.database === 'pglite' ? ports.iiif : undefined
+    },
+    options.pgliteSocket ? localProcessingQueue : undefined
+  )
 }
 
 if (

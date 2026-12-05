@@ -58,13 +58,14 @@ pnpm --filter @allmaps/docs run build:dev
 pnpm --filter @allmaps/docs run deploy:dev
 ```
 
-Building the dependencies requires Rust/Cargo and `wasm-pack` for the image
-renderer. The development build loads `.env.dev`, uses the development docs URL
-for canonical links, and points editing links to `develop`.
+The image export example uses `CanvasRenderer` in the browser. Building Docs
+does not require Rust or `wasm-pack`. The development build loads `.env.dev`,
+uses the development docs URL for canonical links, and points editing links
+to `develop`.
 
 Cloudflare Git builds can use the repository root, the two build commands above,
 and `pnpm --filter @allmaps/docs run deploy:dev` as the deploy command. Configure
-Node 24, the repository's pnpm version, and the Rust/WASM build tools.
+Node 24 and the repository's pnpm version.
 
 ## Production deployment
 
@@ -72,8 +73,8 @@ The `production` Wrangler environment deploys the `docs` Worker at
 https://docs.allmaps.org. The default environment continues to deploy
 `docs-develop` at https://dev.docs.allmaps.org.
 
-Deploy from a clean checkout of `main`, using the same Node, pnpm, and Rust/WASM
-build tools as the development deployment:
+Deploy from a clean checkout of `main` using the same Node and pnpm versions
+as the development deployment.
 
 ```sh
 pnpm install --frozen-lockfile

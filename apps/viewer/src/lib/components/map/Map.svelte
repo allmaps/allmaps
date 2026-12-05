@@ -21,10 +21,14 @@
   import { getUiState } from '$lib/state/ui.svelte.js'
 
   import { BackGroundColorEvents } from '$lib/shared/background-color-events.js'
-  import { hasInputTarget } from '$lib/shared/keyboard.js'
+  import { shouldIgnoreMapShortcut } from '$lib/shared/keyboard.js'
   import { setView, selectMap } from '$lib/shared/views.js'
 
-  import type { MapMouseEvent } from 'maplibre-gl'
+  import type {
+    Event as MapLibreEvent,
+    Evented,
+    MapMouseEvent
+  } from 'maplibre-gl'
 
   import type { GeoreferencedMap } from '@allmaps/annotation'
   import type { Image as IIIFImage } from '@allmaps/iiif-parser'
@@ -50,13 +54,15 @@
     imageUpBearing?: number
   }
 
-  type WarpedMapLayerEvent = {
-    mapIds?: string[]
-    tileUrl?: string
-    error?: Error
-    errorKind?: string
-    corsLikely?: boolean
-    status?: number
+  type WarpedMapLayerEvent = MapLibreEvent &
+    NonNullable<WarpedMapEvent['data']> &
+    Pick<WarpedMapEvent, 'error'>
+
+  type AllmapsTileEvents = {
+    [WarpedMapEventType.REQUESTEDTILESLOADING]: MapLibreEvent
+    [WarpedMapEventType.ALLREQUESTEDTILESLOADED]: MapLibreEvent
+    [WarpedMapEventType.MAPTILELOADED]: WarpedMapLayerEvent
+    [WarpedMapEventType.TILEFETCHERROR]: WarpedMapLayerEvent
   }
 
   let {
@@ -649,7 +655,7 @@
   })
 
   function handleKeyDown(event: KeyboardEvent) {
-    if (hasInputTarget(event)) {
+    if (shouldIgnoreMapShortcut(event)) {
       return
     }
 
@@ -686,7 +692,7 @@
   }
 
   function handleKeyUp(event: KeyboardEvent) {
-    if (hasInputTarget(event)) {
+    if (shouldIgnoreMapShortcut(event)) {
       return
     }
 
@@ -774,6 +780,9 @@
       }
     })
 
+    // WarpedMapLayer forwards Allmaps tile events through the map.
+    const tileEvents = map as MapLibreMap & Evented<AllmapsTileEvents>
+
     map.on('load', () => {
       if (!map) {
         return
@@ -792,16 +801,16 @@
 
       warpedMapLayer = new WarpedMapLayer({ warpedMapList })
 
-      map.on(
+      tileEvents.on(
         WarpedMapEventType.REQUESTEDTILESLOADING,
         handleRequestedTilesLoading
       )
-      map.on(
+      tileEvents.on(
         WarpedMapEventType.ALLREQUESTEDTILESLOADED,
         handleAllRequestedTilesLoaded
       )
-      map.on(WarpedMapEventType.MAPTILELOADED, handleMapTileLoaded)
-      map.on(WarpedMapEventType.TILEFETCHERROR, handleTileFetchError)
+      tileEvents.on(WarpedMapEventType.MAPTILELOADED, handleMapTileLoaded)
+      tileEvents.on(WarpedMapEventType.TILEFETCHERROR, handleTileFetchError)
 
       map.addLayer(warpedMapLayer)
       originalMapOrder = warpedMapLayer.getMapIds()
@@ -823,7 +832,7 @@
 
       mapLoaded = true
 
-      map.once(WarpedMapEventType.ALLREQUESTEDTILESLOADED, () => {
+      tileEvents.once(WarpedMapEventType.ALLREQUESTEDTILESLOADED, () => {
         imagesState.resumeFetchingThumbnails()
         backgroundColorsState.resume()
       })
@@ -843,16 +852,16 @@
 
       map?.stop()
 
-      map?.off(
+      tileEvents.off(
         WarpedMapEventType.REQUESTEDTILESLOADING,
         handleRequestedTilesLoading
       )
-      map?.off(
+      tileEvents.off(
         WarpedMapEventType.ALLREQUESTEDTILESLOADED,
         handleAllRequestedTilesLoaded
       )
-      map?.off(WarpedMapEventType.MAPTILELOADED, handleMapTileLoaded)
-      map?.off(WarpedMapEventType.TILEFETCHERROR, handleTileFetchError)
+      tileEvents.off(WarpedMapEventType.MAPTILELOADED, handleMapTileLoaded)
+      tileEvents.off(WarpedMapEventType.TILEFETCHERROR, handleTileFetchError)
 
       warpedMapList.removeEventListener(
         WarpedMapEventType.IMAGELOADED,

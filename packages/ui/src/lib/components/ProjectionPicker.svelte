@@ -60,11 +60,11 @@
     })
   }
 
-  const currentProjection = projections.find(
-    (projection) => projection.id === value
+  const currentProjection = $derived(
+    projections.find((projection) => projection.id === value)
   )
 
-  let inputValue = $state(currentProjection?.name || '')
+  let inputValue = $state('')
 
   const defaultProjection: PickerProjection = {
     id: '__DEFAULT__',

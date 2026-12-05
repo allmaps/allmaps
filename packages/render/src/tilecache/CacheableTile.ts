@@ -26,6 +26,8 @@ import type {
  * Class for tiles that can be cached.
  */
 export abstract class CacheableTile<D> extends EventTarget {
+  protected released = false
+
   readonly fetchableTile: FetchableTile
   readonly fetchFn?: FetchFn
 
@@ -92,7 +94,9 @@ export abstract class CacheableTile<D> extends EventTarget {
    * ImageBitmap, whose decoded pixels live outside the JS heap and are only
    * reclaimed lazily by GC). Called when the tile is removed from the cache.
    */
-  release(): void {}
+  release(): void {
+    this.released = true
+  }
 
   protected isAbortError(error: unknown) {
     return (

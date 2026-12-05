@@ -14,6 +14,8 @@
   "exports": {
     ".": "./dist/index.js",
     "./db": "./dist/db.js",
+    "./service-auth": "./dist/service-auth.js",
+    "./processing": "./dist/processing.js",
     "./elysia": "./dist/elysia.js",
     "./shared": "./dist/shared.js",
     "./tiers": "./dist/shared/tiers.js",
@@ -51,6 +53,7 @@
     "@allmaps/annotation": "workspace:^",
     "@allmaps/db": "workspace:^",
     "@allmaps/id": "workspace:^",
+    "@allmaps/iiif-inspector": "workspace:^",
     "@allmaps/iiif-parser": "workspace:^",
     "@allmaps/stdlib": "workspace:^",
     "@sinclair/typebox": "catalog:",

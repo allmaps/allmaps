@@ -1,4 +1,4 @@
-import { mapsQuerySchema } from '@allmaps/api-shared/elysia'
+import { apiExamples, mapsQuerySchema } from '@allmaps/api-shared/elysia'
 import { queryMaps } from '@allmaps/api-shared/db'
 import { setCacheControl } from '@allmaps/api-shared'
 
@@ -15,7 +15,12 @@ const imageRoute = new RegExpRoute<{
   ext?: string
 }>(
   'imageId',
-  /^(?<imageId>[0-9a-f]+)(@(?<imageChecksum>[0-9a-f]+))?(\.(?<ext>\w+))?$/
+  /^(?<imageId>[0-9a-f]+)(@(?<imageChecksum>[0-9a-f]+))?(\.(?<ext>\w+))?$/,
+  {
+    description:
+      'Allmaps image ID with an optional @version and .geojson suffix.',
+    examples: [apiExamples.lynnImageId, `${apiExamples.lynnImageId}.geojson`]
+  }
 )
 
 export function createImagesRoutes(
@@ -60,8 +65,9 @@ export function createImagesRoutes(
         params: imageRoute.params,
         query: mapsQuerySchema,
         detail: {
-          summary:
-            'Get Georeference Annotations for a single IIIF Image (with optional version)',
+          summary: 'Get annotations for a IIIF image',
+          description:
+            'Return an `AnnotationPage` for maps on a IIIF image. By default, the response contains all matching current annotations. Add `limit` to cap the result or `.geojson` to get a GeoJSON `FeatureCollection` of map footprints. Use `@{version}` with an image version from the REST API’s image versions endpoint to retrieve a snapshot. A known image with no matching maps returns an empty collection. For example, `GET /images/49a3f72c4b4dd342.geojson`.',
           tags: ['Images']
         }
       }

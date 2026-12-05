@@ -66,9 +66,8 @@ catalog:
 
   # Cloudflare and deployment
   '@cloudflare/kv-asset-handler': ^0.3.1
-  # Pin the tested release: it deploys with per-Worker tokens without needing
-  # account-wide subdomain access (cloudflare/workers-sdk#15678).
-  wrangler: 4.151.1
+  # Keep deployment and Worker type generation on the same release.
+  wrangler: 4.171.0
 
   # APIs, authentication, databases and collaboration
   '@elysia/node': 1.4.6
@@ -80,6 +79,7 @@ catalog:
   better-auth: 1.7.7
   '@electric-sql/pglite': 0.5.8
   '@electric-sql/pglite-postgis': 0.2.8
+  '@electric-sql/pglite-socket': 0.2.11
   drizzle-kit: ^1.0.0-beta.17
   drizzle-orm: ^1.0.0-beta.17
   elysia: ^1.4

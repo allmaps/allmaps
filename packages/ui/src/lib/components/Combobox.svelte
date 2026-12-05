@@ -50,8 +50,9 @@
     }
   })
 
-  // svelte-ignore state_referenced_locally
-  let inputValue = $state(selectedItem?.label || '')
+  // Keep typed searches when the items change but the selected label stays the same.
+  const selectedLabel = $derived(selectedItem?.label || '')
+  let inputValue = $derived(selectedLabel)
 
   let customAnchor = $state.raw<HTMLElement>(null!)
 

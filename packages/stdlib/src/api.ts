@@ -8,7 +8,7 @@ import type {
 } from '@allmaps/iiif-parser'
 
 /** Maximum number of maps available without authentication in the Allmaps APIs. */
-export const PUBLIC_API_MAX_LIMIT = 200
+export const PUBLIC_API_MAX_LIMIT = 50
 
 /**
  * Choose credentials for a public map search. Larger requests still need the

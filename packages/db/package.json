@@ -27,7 +27,8 @@
     "auth:info": " pnpx auth info --config ./src/auth-for-cli.ts",
     "db:migrate": "drizzle-kit migrate",
     "db:migrate:ci": "node src/migrate-ci.ts",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "test": "vitest run"
   },
   "license": "AGPL-3.0-only",
   "dependencies": {
@@ -35,6 +36,7 @@
     "@allmaps/id": "workspace:^",
     "@allmaps/iiif-parser": "workspace:^",
     "better-auth": "catalog:",
+    "better-call": "1.4.0",
     "pg": "catalog:",
     "postgres": "catalog:",
     "zod": "catalog:"
@@ -52,6 +54,7 @@
     "drizzle-orm": "catalog:",
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

@@ -29,6 +29,7 @@
   ],
   "license": "MIT",
   "scripts": {
+    "prepare": "svelte-kit sync",
     "dev": "vite dev --mode localhost",
     "start": "pnpm run dev",
     "check": "svelte-kit sync --mode localhost && svelte-check --tsconfig ./tsconfig.json",

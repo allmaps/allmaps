@@ -1,3 +1,6 @@
+import type { ProcessingQueue } from '@allmaps/api-shared/processing'
+import { schema } from '@allmaps/db'
+import { createHash } from 'node:crypto'
 import { mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -21,12 +24,17 @@ export async function temporaryDirectory(prefix: string) {
 }
 
 export async function createTestContext(
-  options: { dataDir?: string; seed?: 'map' | 'demo' } = {}
+  options: {
+    dataDir?: string
+    seed?: 'map' | 'demo'
+    processingQueue?: ProcessingQueue
+  } = {}
 ) {
   testDirectory()
   if (options.dataDir) assertTemporaryPath(options.dataDir)
   const context = await createPgliteContext({
     dataDir: options.dataDir,
+    processingQueue: options.processingQueue,
     environment: apiEnvironment(
       createTestEnvironment(),
       'pglite',
@@ -36,6 +44,22 @@ export async function createTestContext(
   })
   try {
     if (options.seed === 'map') {
+      const { id: uri, width, height } = fixtureMap.resource
+      await context.db.insert(schema.images).values({
+        id: createHash('sha1').update(uri).digest('hex').slice(0, 16),
+        uri,
+        width,
+        height,
+        embedded: false,
+        data: {
+          id: uri,
+          type: 'ImageService3',
+          profile: 'level2',
+          protocol: 'http://iiif.io/api/image',
+          width,
+          height
+        }
+      })
       await context.shareDb.saveMaps([fixtureMap])
       await context.shareDb.flushPendingSnapshots()
       if (context.shareDb.persistErrors)
@@ -59,6 +83,8 @@ export function startTestRunner(configuration: RunnerConfiguration) {
     ),
     configuration.fixturePort!
   ]
+  if (configuration.socketPort !== undefined)
+    ports.push(configuration.socketPort)
   for (const port of ports) allowTestPort(port)
   assertRunnerConfiguration(configuration)
   return startRunner(configuration, ports)

@@ -34,33 +34,36 @@
     "publish": "npm whoami && lerna publish from-git",
     "publish-resume": "npm whoami && npm_lifecycle_event=publish lerna publish from-package",
     "dev:apis": "pnpm build:apis && node tools/apis/src/cli.ts",
+    "iiif:backfill": "node tools/apis/src/backfill-cli.ts",
     "db:generate": "pnpm --filter @allmaps/db run db:generate",
     "db:migrate": "node tools/apis/src/cli.ts migrate",
-    "build:apis": "turbo run build --filter=@allmaps/api-rest... --filter=@allmaps/api-annotations... --filter=@allmaps/api-live...",
+    "build:apis": "turbo run build --filter=@allmaps/iiif-processing... --filter=@allmaps/api-rest... --filter=@allmaps/api-annotations... --filter=@allmaps/api-live...",
     "test:apis": "pnpm --filter @allmaps/test-apis test",
     "test:release": "node --test scripts/api-release.test.ts scripts/hyperdrive-config.test.ts",
-    "types:apis": "pnpm --filter @allmaps/db --filter @allmaps/api-shared --filter @allmaps/api-rest --filter @allmaps/api-annotations --filter @allmaps/api-live --filter @allmaps/tools-apis --filter @allmaps/test-apis run types",
+    "types:apis": "pnpm --filter @allmaps/iiif-inspector --filter @allmaps/db --filter @allmaps/api-shared --filter @allmaps/api-rest --filter @allmaps/api-annotations --filter @allmaps/api-live --filter @allmaps/tools-apis --filter @allmaps/iiif-processing --filter @allmaps/test-apis run types",
     "types:release": "pnpm --filter @allmaps/db exec tsc --project ../../scripts/tsconfig.release.json",
     "setup:env": "node tools/setup/src/setup.ts"
   },
   "devDependencies": {
+    "@eslint/js": "catalog:",
     "@lerna-lite/cli": "catalog:",
     "@lerna-lite/publish": "catalog:",
     "@lerna-lite/run": "catalog:",
-    "@eslint/js": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",
     "globals": "catalog:",
-    "turbo": "catalog:",
     "husky": "catalog:",
+    "minimatch": "10.2.5",
     "prettier": "catalog:",
+    "turbo": "catalog:",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
-    "wrangler": "catalog:"
+    "wrangler": "catalog:",
+    "yaml": "2.9.1"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=24.11.0"
   },
   "packageManager": "pnpm@12.9.1"
 }

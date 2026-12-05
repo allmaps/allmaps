@@ -28,11 +28,13 @@ hero:
 
 ## What is Allmaps?
 
-Allmaps is an open source ecosystem for curating, georeferencing and exploring
-digitized maps. Use <a href={toolIdentities.editor.href}>{toolIdentities.editor.name}</a> to place
-historical maps in their geographical context, and
-<a href={toolIdentities.viewer.href}>{toolIdentities.viewer.name}</a> to display them over a modern map.
-Allmaps works with images published through IIIF by libraries, archives and museums.
+<p>
+  Allmaps is an open source ecosystem for curating, georeferencing and exploring
+  digitized maps. Use <a href={toolIdentities.editor.href}>{toolIdentities.editor.name}</a> to place
+  historical maps in their geographical context, and
+  <a href={toolIdentities.viewer.href}>{toolIdentities.viewer.name}</a> to display them over a modern map.
+  Allmaps works with images published through IIIF by libraries, archives and museums.
+</p>
 
 Developers can use its [open source libraries and plugins](/open-source) to build their
 own mapping tools and websites. The [open georeference data](/data) created with
@@ -102,10 +104,12 @@ Read <a href="{docsBaseUrl}/iiif">our introduction to IIIF</a> or visit the
 
 ## I still don’t understand -- I just want to look at maps!
 
-Browse recently georeferenced maps in <a href={toolIdentities.latest.href}>{toolIdentities.latest.name}</a>,
-or discover historical maps around your current location with
-<a href={toolIdentities.here.href}>{toolIdentities.here.name}</a>. Open a map in
-<a href={toolIdentities.viewer.href}>{toolIdentities.viewer.name}</a> to explore it over a modern map.
+<p>
+  Browse recently georeferenced maps in <a href={toolIdentities.latest.href}>{toolIdentities.latest.name}</a>,
+  or discover historical maps around your current location with
+  <a href={toolIdentities.here.href}>{toolIdentities.here.name}</a>. Open a map in
+  <a href={toolIdentities.viewer.href}>{toolIdentities.viewer.name}</a> to explore it over a modern map.
+</p>
 
 ## Can I upload my own maps?
 
@@ -119,10 +123,12 @@ Allmaps can display georeferenced maps directly in your browser without first
 creating map tiles or GeoTIFFs. It loads the original IIIF images and transforms
 them on demand.
 
-If you need maps in other tools, Allmaps Tile Server provides XYZ map tiles, and
-you can generate GeoTIFFs using Allmaps and GDAL. See our
-<a href="{docsBaseUrl}/guides/using-maps">guide to using maps</a> for the available
-options.
+<p>
+  If you need maps in other tools, Allmaps Tile Server provides XYZ map tiles, and
+  you can generate GeoTIFFs using Allmaps and GDAL. See our
+  <a href="{docsBaseUrl}/guides/using-maps">guide to using maps</a> for the available
+  options.
+</p>
 
 
 <section
@@ -161,11 +167,13 @@ Annotations to position and transform them in the browser.
 Yes. You can create PNG, JPEG or WebP images of georeferenced maps for books,
 articles, presentations and other publications.
 
-Our <a href="{docsBaseUrl}/guides/using-maps#png-jpeg-and-webp">guide to exporting map images</a>
-lets you choose the image dimensions and download the result directly in your
-browser. Developers can also use the
-<a href="{docsBaseUrl}/packages/render">Allmaps render module</a> to generate
-images in their own projects.
+<p>
+  Our <a href="{docsBaseUrl}/guides/using-maps#png-jpeg-and-webp">guide to exporting map images</a>
+  lets you choose the image dimensions and download the result directly in your
+  browser. Developers can also use the
+  <a href="{docsBaseUrl}/packages/render">Allmaps render module</a> to generate
+  images in their own projects.
+</p>
 
 ## Is Allmaps free to use?
 

@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "pnpm --filter @allmaps/tools-iiif-server exec svelte-kit sync && vitest run",
-    "types": "tsc --noEmit",
-    "test:watch": "pnpm --filter @allmaps/tools-iiif-server exec svelte-kit sync && vitest",
-    "lint": "prettier --check test *.ts && eslint test"
+    "test": "pnpm --filter @allmaps/editor --filter @allmaps/tools-iiif-server exec svelte-kit sync && vitest run",
+    "types": "tsc --noEmit && tsc -p tsconfig.worker.json",
+    "test:watch": "pnpm --filter @allmaps/editor --filter @allmaps/tools-iiif-server exec svelte-kit sync && vitest",
+    "lint": "prettier --check test worker *.ts && eslint test worker"
   },
   "dependencies": {
     "@allmaps/annotation": "workspace:^",
@@ -25,6 +25,7 @@
     "@allmaps/tools-iiif-server": "workspace:*"
   },
   "devDependencies": {
+    "sharp": "catalog:",
     "typescript": "catalog:",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",

@@ -10,8 +10,12 @@ import {
   queryOrganizationMembersById
 } from './auth.js'
 
+import { ResponseError } from '../shared/errors.js'
 import { clampLimit } from '../shared/limits.js'
 import { normalizeDomain } from '../shared/urls.js'
+
+import { paginationWhere } from '../shared/pagination.js'
+import type { Pagination } from '../shared/pagination.js'
 
 import type { Db, DbOrTx } from '@allmaps/db'
 import type { SQL } from 'drizzle-orm'
@@ -37,6 +41,7 @@ type DbOrganization = {
 }
 
 type ListOrganizationsOptions = Partial<OrganizationsQueryParams> & {
+  pagination?: Pagination
   userRole?: UserRole
 }
 
@@ -205,6 +210,14 @@ export function fromDbOrganizationWithUsers(
 
 function getOrganizationsWhere(options: ListOrganizationsOptions) {
   return {
+    RAW: options.pagination?.cursor
+      ? (organizations: typeof authSchema.organizations) =>
+          paginationWhere(
+            options.pagination!,
+            [organizations.name, organizations.id],
+            'asc'
+          )!
+      : undefined,
     id:
       options.organizationIds && options.organizationIds.length > 0
         ? { in: options.organizationIds }
@@ -261,23 +274,33 @@ export async function replaceOrganizationUrls(
   })
 }
 
+async function queryOrganizationPage(
+  db: Db,
+  options: ListOrganizationsOptions
+) {
+  const rows = await db.query.organizations.findMany({
+    with: { urls: true },
+    where: getOrganizationsWhere(options),
+    orderBy: (organizations, { asc }) =>
+      options.pagination
+        ? [asc(organizations.name), asc(organizations.id)]
+        : asc(organizations.name),
+    limit:
+      options.pagination?.fetchLimit ??
+      clampLimit(options.limit, options.userRole)
+  })
+  return options.pagination
+    ? options.pagination.finish(rows, (row) => [row.name, row.id])
+    : rows
+}
+
 export async function listOrganizations(
   db: Db,
   restBaseUrl: string,
   options: ListOrganizationsOptions = {}
 ) {
-  const dbOrganizations = await db.query.organizations.findMany({
-    with: {
-      urls: true
-    },
-    where: getOrganizationsWhere(options),
-    orderBy: (organizations, { asc }) => asc(organizations.name),
-    limit: clampLimit(options.limit, options.userRole)
-  })
-
-  return dbOrganizations.map((dbOrganization) =>
-    fromDbOrganization(restBaseUrl, dbOrganization)
-  )
+  const rows = await queryOrganizationPage(db, options)
+  return rows.map((row) => fromDbOrganization(restBaseUrl, row))
 }
 
 export async function listOrganizationsWithUsers(
@@ -285,23 +308,24 @@ export async function listOrganizationsWithUsers(
   restBaseUrl: string,
   options: ListOrganizationsOptions = {}
 ) {
-  const [dbOrganizations, usersByOrganizationId] = await Promise.all([
-    db.query.organizations.findMany({
-      with: {
-        urls: true
-      },
-      where: getOrganizationsWhere(options),
-      orderBy: (organizations, { asc }) => asc(organizations.name),
-      limit: clampLimit(options.limit, options.userRole)
-    }),
-    queryAllOrganizationUsers(db, restBaseUrl)
+  const page = queryOrganizationPage(db, options)
+  const [rows, usersByOrganizationId] = await Promise.all([
+    page,
+    options.pagination
+      ? page.then((rows) =>
+          queryOrganizationUsersByOrganizationIds(
+            db,
+            restBaseUrl,
+            rows.map((row) => row.id)
+          )
+        )
+      : queryAllOrganizationUsers(db, restBaseUrl)
   ])
-
-  return dbOrganizations.map((dbOrganization) =>
+  return rows.map((row) =>
     fromDbOrganizationWithUsers(
       restBaseUrl,
-      dbOrganization,
-      usersByOrganizationId[dbOrganization.id] ?? []
+      row,
+      usersByOrganizationId[row.id] ?? []
     )
   )
 }
@@ -312,31 +336,22 @@ export async function listOrganizationsWithUsersByOrganizationIds(
   organizationIds: string[],
   options: ListOrganizationsOptions = {}
 ) {
-  const [dbOrganizations, usersByOrganizationId] = await Promise.all([
-    db.query.organizations.findMany({
-      with: {
-        urls: true
-      },
-      where: getOrganizationsWhere(options),
-      orderBy: (organizations, { asc }) => asc(organizations.name),
-      limit: clampLimit(options.limit, options.userRole)
-    }),
-    queryOrganizationUsersByOrganizationIds(db, restBaseUrl, organizationIds)
-  ])
-
   const organizationIdSet = new Set(organizationIds)
-
-  return dbOrganizations.map((dbOrganization) => {
-    const organization = fromDbOrganization(restBaseUrl, dbOrganization)
-
-    if (!organizationIdSet.has(dbOrganization.id)) {
-      return organization
-    }
-
-    return {
-      ...organization,
-      users: usersByOrganizationId[dbOrganization.id] ?? []
-    }
+  const page = queryOrganizationPage(db, options)
+  const memberIds = options.pagination
+    ? (await page)
+        .filter((row) => organizationIdSet.has(row.id))
+        .map((row) => row.id)
+    : organizationIds
+  const [rows, usersByOrganizationId] = await Promise.all([
+    page,
+    queryOrganizationUsersByOrganizationIds(db, restBaseUrl, memberIds)
+  ])
+  return rows.map((row) => {
+    const organization = fromDbOrganization(restBaseUrl, row)
+    return organizationIdSet.has(row.id)
+      ? { ...organization, users: usersByOrganizationId[row.id] ?? [] }
+      : organization
   })
 }
 
@@ -406,6 +421,16 @@ export async function queryOrganizationBySlug(
   return fromDbOrganization(restBaseUrl, organization)
 }
 
+function validateOrganizationName(name: string) {
+  // PostgreSQL char_length counts Unicode code points.
+  if ([...name].length > authSchema.MAX_ORGANIZATION_NAME_LENGTH) {
+    throw new ResponseError(
+      `Organization names must be at most ${authSchema.MAX_ORGANIZATION_NAME_LENGTH} characters`,
+      400
+    )
+  }
+}
+
 export async function createOrganization(
   db: Db,
   restBaseUrl: string,
@@ -420,6 +445,7 @@ export async function createOrganization(
     domains?: string[]
   }
 ) {
+  validateOrganizationName(data.name)
   const existing = await db
     .select({ id: authSchema.organizations.id })
     .from(authSchema.organizations)
@@ -466,6 +492,7 @@ export async function updateOrganization(
   }>,
   domains?: string[]
 ) {
+  if (patch.name !== undefined) validateOrganizationName(patch.name)
   return await db.transaction(async (tx) => {
     const [existing] = await tx
       .select()
@@ -476,11 +503,15 @@ export async function updateOrganization(
       return
     }
 
-    const [organization] = await tx
-      .update(authSchema.organizations)
-      .set(patch)
-      .where(eq(authSchema.organizations.id, organizationId))
-      .returning()
+    let organization = existing
+    if (Object.values(patch).some((value) => value !== undefined)) {
+      const [updatedOrganization] = await tx
+        .update(authSchema.organizations)
+        .set(patch)
+        .where(eq(authSchema.organizations.id, organizationId))
+        .returning()
+      organization = updatedOrganization
+    }
 
     if (domains !== undefined) {
       await replaceOrganizationUrls(tx, organizationId, domains)

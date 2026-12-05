@@ -1,4 +1,4 @@
-import { mapsQuerySchema } from '@allmaps/api-shared/elysia'
+import { apiExamples, mapsQuerySchema } from '@allmaps/api-shared/elysia'
 import { t } from 'elysia'
 
 import { queryMaps } from '@allmaps/api-shared/db'
@@ -42,10 +42,17 @@ export function createCanvasesRoutes(
         )
       },
       {
-        params: t.Object({ canvasId: t.String() }),
+        params: t.Object({
+          canvasId: t.String({
+            description: 'Allmaps canvas ID.',
+            examples: [apiExamples.lynnCanvasId]
+          })
+        }),
         query: mapsQuerySchema,
         detail: {
-          summary: 'Get Georeference Annotations for a single IIIF Canvas',
+          summary: 'Get annotations for a IIIF canvas',
+          description:
+            'Return an `AnnotationPage` for the maps on images linked to this IIIF Canvas. By default, the response contains all matching current annotations. Use `limit` to cap the result. A known canvas with no matching maps returns an empty page.',
           tags: ['Canvases']
         }
       }

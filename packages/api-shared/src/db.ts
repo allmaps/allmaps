@@ -1,14 +1,24 @@
+export { canonicalImageId, lockImageIds } from './queries/image-aliases.js'
 export {
   queryImage,
   queryImages,
   queryRandomImagesByOrganizationIds,
   queryCanvases,
   queryManifests,
-  createImage,
   createImageFromUrl,
+  createParsedManifest,
+  fetchIiifResource,
+  fetchIiifDocument,
+  describeIiifResponse,
+  looksLikeHtml,
+  resolveImageServices,
+  querySavedImageInfo,
+  getSavedImageResource,
   createManifest,
   createManifestFromUrl
 } from './queries/iiif.js'
+
+export { migrateImage } from './queries/migrate-image.js'
 
 export {
   queryImageGeoreferencing,
@@ -73,3 +83,13 @@ export {
   deleteOrganization
 } from './queries/organizations.js'
 export { normalizeDomain } from './shared/urls.js'
+export { changeOrganizationMember } from './queries/members.js'
+
+export { findMatchingSource } from './queries/freshness.js'
+export { manifestNeedsYears } from './queries/missing-years.js'
+export { missingThumbnails, thumbnailEligible } from './queries/thumbnails.js'
+
+export {
+  backfillDailyStatistics,
+  refreshDailyStatistics
+} from './queries/daily-domain-statistics.js'

@@ -7,6 +7,7 @@ import { generateId } from '@allmaps/id'
 
 import { restFetch } from '$lib/server/rest.js'
 import {
+  importedImageResult,
   MAP_IMPORT_BATCH_SIZE,
   MAP_IMPORT_SAVE_REQUEST_LIMIT
 } from '$lib/map-import.js'
@@ -31,10 +32,6 @@ const importSchema = z.object({
 const existingImageSchema = z.object({
   maps: z.array(z.object({ id: z.string() }))
 })
-const savedImagesSchema = z.array(
-  z.object({ imageId: z.string(), mapIds: z.array(z.string()).nonempty() })
-)
-
 const freshRead = { headers: { 'Cache-Control': 'no-cache, no-store' } }
 
 async function requireAdmin() {
@@ -134,16 +131,12 @@ export const importMaps = command(
             }
           }
 
-          const saved = savedImagesSchema
-            .parse(
-              await restFetch('/maps', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: maps
-              })
-            )
-            .find((image) => image.imageId === imageId)
-          if (saved) return { ...saved, status: 'imported' }
+          const response = await restFetch('/maps', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: maps
+          })
+          return importedImageResult(imageId, response)
         } catch (cause) {
           console.error('Failed to import maps for image', imageId, cause)
         }

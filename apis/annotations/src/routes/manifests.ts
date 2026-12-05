@@ -1,4 +1,4 @@
-import { mapsQuerySchema } from '@allmaps/api-shared/elysia'
+import { apiExamples, mapsQuerySchema } from '@allmaps/api-shared/elysia'
 import { t } from 'elysia'
 
 import { queryMaps } from '@allmaps/api-shared/db'
@@ -42,10 +42,17 @@ export function createManifestsRoutes(
         )
       },
       {
-        params: t.Object({ manifestId: t.String() }),
+        params: t.Object({
+          manifestId: t.String({
+            description: 'Allmaps manifest ID.',
+            examples: [apiExamples.lynnManifestId]
+          })
+        }),
         query: mapsQuerySchema,
         detail: {
-          summary: 'Get Georeference Annotations for a single IIIF Manifest',
+          summary: 'Get annotations for a IIIF manifest',
+          description:
+            'Return an `AnnotationPage` for maps across the indexed canvases of a IIIF Manifest. By default, the response contains all matching current annotations. Use `limit` to cap the result. A known manifest with no matching maps returns an empty page. For example, `GET /manifests/23379602e8187445?limit=3`.',
           tags: ['Manifests']
         }
       }

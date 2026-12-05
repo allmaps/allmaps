@@ -19,6 +19,7 @@ function isProxyPreview(env: {
 export const authEnvSchema = z
   .object({
     BETTER_AUTH_URL: z.string().url(),
+    BETTER_AUTH_DEVICE_VERIFICATION_URL: z.string().url().optional(),
     BETTER_AUTH_SECRET: z.string().min(1),
     BETTER_AUTH_COOKIE_PREFIX: z.string().min(1),
     GITHUB_CLIENT_ID: z.string().optional(),

@@ -1,4 +1,12 @@
-export { mapsQuerySchema } from './elysia/maps-query.js'
+export {
+  mapsQuerySchema,
+  documentMapQueryParameters,
+  intersectsDescription,
+  containedByDescription,
+  mapFiltersDescription,
+  mapSortDescription
+} from './elysia/maps-query.js'
+export { apiExamples } from './elysia/openapi-examples.js'
 import type { ElysiaConfig } from 'elysia'
 import type { BetterAuthContext } from '@allmaps/db/auth'
 

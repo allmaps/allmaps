@@ -1,8 +1,12 @@
 import { throttle } from 'lodash-es'
 
-// TODO: convert colors to fractional rgb
-// when setting options, not every render call
-import { mergeOptions, squaredDistance } from '@allmaps/stdlib'
+import {
+  mergeOptions,
+  squaredDistance,
+  multiplyAffineTransform,
+  invertAffineTransform,
+  affineTransformToMatrix4
+} from '@allmaps/stdlib'
 import { supportedDistortionMeasures } from '@allmaps/transform'
 
 import { BaseRenderer } from './BaseRenderer.js'
@@ -17,12 +21,7 @@ import {
   WarpedMapEvent,
   WarpedMapEventType
 } from '../shared/events.js'
-import {
-  multiplyHomogeneousTransform,
-  invertHomogeneousTransform,
-  homogeneousTransformToMatrix4
-} from '../shared/homogeneous-transform.js'
-import { createShader, createProgram } from '../shared/webgl2.js'
+import { createProgramFromSources } from '../shared/webgl2.js'
 import {
   getCachedFractionalOpaqueRgba,
   getCachedFractionalRgb
@@ -38,10 +37,10 @@ import pointsFragmentShaderSource from '../shaders/points/fragment-shader.glsl'
 
 // Using the recommended URL constructor -
 // See https://vite.dev/guide/features.html#import-with-constructors -
-// leads to import errors when publising on platforms like jsdelivr.
+// leads to import errors when publishing on platforms like jsdelivr.
 // Using the inline query parameter solves this.
 import FetchAndGetImageBitmapWorker from '../workers/fetch-and-get-image-bitmap.js?worker&inline'
-import { WorkerPool } from '../workers/PoolWorkers.js'
+import { WorkerPool } from '../workers/WorkerPool.js'
 
 import type { DebouncedFunc } from 'lodash-es'
 
@@ -57,10 +56,10 @@ import type {
   WebGL2WarpedMapOptions
 } from '../shared/types.js'
 
-const POOL_SIZE = Math.max(
-  1,
-  Math.min((navigator.hardwareConcurrency || 4) - 1, 4)
-)
+const POOL_SIZE =
+  typeof navigator !== 'undefined'
+    ? Math.max(1, Math.min((navigator.hardwareConcurrency || 4) - 1, 4))
+    : 4
 
 const THROTTLE_PREPARE_RENDER_WAIT_MS = 200
 const THROTTLE_PREPARE_RENDER_OPTIONS = {
@@ -94,19 +93,19 @@ export class WebGL2Renderer
   extends BaseRenderer<WebGL2WarpedMap, ImageBitmap>
   implements Renderer
 {
-  #workerPool: WorkerPool<FetchAndGetImageBitmapWorkerType>
+  #workerPool!: WorkerPool<FetchAndGetImageBitmapWorkerType>
 
-  DEFAULT_SPECIFIC_WEBGL2_RENDER_OPTIONS: SpecificWebGL2RenderOptions
+  DEFAULT_SPECIFIC_WEBGL2_RENDER_OPTIONS!: SpecificWebGL2RenderOptions
 
-  gl: WebGL2RenderingContext
+  gl!: WebGL2RenderingContext
 
   declare options: WebGL2RenderOptions
 
-  mapProgram: WebGLProgram
-  linesProgram: WebGLProgram
-  pointsProgram: WebGLProgram
+  mapProgram!: WebGLProgram
+  linesProgram!: WebGLProgram
+  pointsProgram!: WebGLProgram
 
-  #uniformCache: Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>
+  #uniformCache!: Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>
 
   // Last appearance-uniform values set on the map program. These come from the
   // map's options and are usually identical across maps and stable across
@@ -124,7 +123,7 @@ export class WebGL2Renderer
 
   disableRender = false
 
-  #throttledPrepareRenderInternal: DebouncedFunc<() => void>
+  #throttledPrepareRenderInternal!: DebouncedFunc<() => void>
 
   // Maps whose tile set changed and whose textures still need (re)uploading.
   // Drained under a per-frame budget in #updateMapTextures, so GPU uploads stay
@@ -134,7 +133,6 @@ export class WebGL2Renderer
   /**
    * Creates an instance of WebGL2Renderer.
    *
-   * @constructor
    * @param gl - WebGL 2 rendering context
    * @param options - options
    */
@@ -142,78 +140,40 @@ export class WebGL2Renderer
     gl: WebGL2RenderingContext,
     options?: Partial<WebGL2RenderOptions>
   ) {
-    const mapVertexShader = createShader(
-      gl,
-      gl.VERTEX_SHADER,
-      mapVertexShaderSource
-    )
-    const mapFragmentShader = createShader(
-      gl,
-      gl.FRAGMENT_SHADER,
-      mapFragmentShaderSource
-    )
-
-    const linesVertexShader = createShader(
-      gl,
-      gl.VERTEX_SHADER,
-      linesVertexShaderSource
-    )
-    const linesFragmentShader = createShader(
-      gl,
-      gl.FRAGMENT_SHADER,
-      linesFragmentShaderSource
-    )
-
-    const pointsVertexShader = createShader(
-      gl,
-      gl.VERTEX_SHADER,
-      pointsVertexShaderSource
-    )
-    const pointsFragmentShader = createShader(
-      gl,
-      gl.FRAGMENT_SHADER,
-      pointsFragmentShaderSource
-    )
-
-    const mapProgram = createProgram(gl, mapVertexShader, mapFragmentShader)
-    const linesProgram = createProgram(
-      gl,
-      linesVertexShader,
-      linesFragmentShader
-    )
-    const pointsProgram = createProgram(
-      gl,
-      pointsVertexShader,
-      pointsFragmentShader
-    )
-
-    // All tiles are decoded to ImageBitmaps and uploaded directly to the
-    // texture array (no getImageData readback). Sprite tiles are clipped from
-    // their atlas ImageBitmap in CacheableWorkerImageBitmapTile.applySprites.
-    const workerPool = new WorkerPool<FetchAndGetImageBitmapWorkerType>(
-      FetchAndGetImageBitmapWorker,
-      POOL_SIZE
-    )
-
-    const warpedMapFactory = createWebGL2WarpedMapFactory(
-      gl,
+    const {
       mapProgram,
       linesProgram,
-      pointsProgram
-    )
-
-    const defaultSpecificWebGL2RenderOptions = {
-      warpedMapFactory,
-      anticipateInteraction: true
-    }
+      pointsProgram,
+      workerPool,
+      defaultSpecificWebGL2RenderOptions
+    } = WebGL2Renderer.preInitializeWebGL(gl)
 
     super(
       CacheableWorkerImageBitmapTile.createFactory(workerPool),
       mergeOptions(defaultSpecificWebGL2RenderOptions, options)
     )
 
-    this.#workerPool = workerPool
+    this.initializeWebGL(
+      gl,
+      mapProgram,
+      linesProgram,
+      pointsProgram,
+      workerPool,
+      defaultSpecificWebGL2RenderOptions
+    )
+  }
+
+  initializeWebGL(
+    gl: WebGL2RenderingContext,
+    mapProgram: WebGLProgram,
+    linesProgram: WebGLProgram,
+    pointsProgram: WebGLProgram,
+    workerPool: WorkerPool<FetchAndGetImageBitmapWorkerType>,
+    defaultSpecificWebGL2RenderOptions: SpecificWebGL2RenderOptions
+  ) {
     this.gl = gl
+
+    this.#workerPool = workerPool
 
     this.DEFAULT_SPECIFIC_WEBGL2_RENDER_OPTIONS =
       defaultSpecificWebGL2RenderOptions
@@ -224,16 +184,6 @@ export class WebGL2Renderer
 
     this.#uniformCache = new Map()
     this.#lastMapAppearance = {}
-
-    // Unclear how to remove shaders, possibly already after linking to program, see:
-    // https://stackoverflow.com/questions/9113154/proper-way-to-delete-glsl-shader
-    // https://stackoverflow.com/questions/27237696/webgl-detach-and-delete-shaders-after-linking
-    gl.deleteShader(mapVertexShader)
-    gl.deleteShader(mapFragmentShader)
-    gl.deleteShader(mapVertexShader)
-    gl.deleteShader(mapFragmentShader)
-    gl.deleteShader(mapVertexShader)
-    gl.deleteShader(mapFragmentShader)
 
     gl.disable(gl.DEPTH_TEST)
 
@@ -248,69 +198,6 @@ export class WebGL2Renderer
     this.warpedMapList.updateWarpedMapsUsingFactory()
   }
 
-  initializeWebGL(gl: WebGL2RenderingContext) {
-    // This code is duplicated from the constructor to allow for context loss and restoration
-    // Can't call this function in the constructor, because 'super' must be called before accessing 'this'
-    const mapVertexShader = createShader(
-      gl,
-      gl.VERTEX_SHADER,
-      mapVertexShaderSource
-    )
-    const mapFragmentShader = createShader(
-      gl,
-      gl.FRAGMENT_SHADER,
-      mapFragmentShaderSource
-    )
-
-    const linesVertexShader = createShader(
-      gl,
-      gl.VERTEX_SHADER,
-      linesVertexShaderSource
-    )
-    const linesFragmentShader = createShader(
-      gl,
-      gl.FRAGMENT_SHADER,
-      linesFragmentShaderSource
-    )
-
-    const pointsVertexShader = createShader(
-      gl,
-      gl.VERTEX_SHADER,
-      pointsVertexShaderSource
-    )
-    const pointsFragmentShader = createShader(
-      gl,
-      gl.FRAGMENT_SHADER,
-      pointsFragmentShaderSource
-    )
-
-    const mapProgram = createProgram(gl, mapVertexShader, mapFragmentShader)
-    const linesProgram = createProgram(
-      gl,
-      linesVertexShader,
-      linesFragmentShader
-    )
-    const pointsProgram = createProgram(
-      gl,
-      pointsVertexShader,
-      pointsFragmentShader
-    )
-
-    this.gl = gl
-    this.mapProgram = mapProgram
-    this.linesProgram = linesProgram
-    this.pointsProgram = pointsProgram
-
-    this.#uniformCache = new Map()
-    this.#lastMapAppearance = {}
-
-    gl.disable(gl.DEPTH_TEST)
-
-    for (const webgl2WarpedMap of this.warpedMapList.getWarpedMaps()) {
-      webgl2WarpedMap.initializeWebGL(mapProgram, linesProgram, pointsProgram)
-    }
-  }
-
   /**
    * Get the default options of the renderer and list
    */
@@ -321,11 +208,116 @@ export class WebGL2Renderer
     )
   }
 
+  imageLoaded(event: Event) {
+    if (event instanceof WarpedMapEvent) {
+      this.dispatchEvent(
+        new WarpedMapEvent(WarpedMapEventType.IMAGELOADED, event.data)
+      )
+    }
+  }
+
+  imageInfoFetchError(event: Event) {
+    if (event instanceof WarpedMapEvent && event.error) {
+      this.dispatchEvent(
+        new WarpedMapErrorEvent(
+          event.error,
+          event.data,
+          WarpedMapEventType.IMAGEINFOFETCHERROR
+        )
+      )
+    }
+  }
+
+  clearMap(mapId: string) {
+    const webGL2WarpedMap = this.warpedMapList.getWarpedMap(mapId)
+    if (webGL2WarpedMap) {
+      webGL2WarpedMap.clearTextures()
+    }
+  }
+
+  mapTileLoaded(event: Event) {
+    if (event instanceof WarpedMapEvent) {
+      if (!event.data?.mapIds || !event.data?.tileUrl) {
+        throw new Error('Event data missing')
+      }
+      const { mapIds, tileUrl } = event.data
+      const mapId = mapIds[0]
+      const tile = this.tileCache.getCacheableTile(tileUrl)
+
+      if (!tile) {
+        return
+      }
+
+      if (!tile.isCachedTile()) {
+        return
+      }
+
+      const webgl2WarpedMap = this.warpedMapList.getWarpedMap(mapId)
+      if (!webgl2WarpedMap) {
+        return
+      }
+
+      webgl2WarpedMap.addCachedTile(tile)
+      this.#markMapWithTextureToUpdate(mapId)
+    }
+  }
+
+  mapTileDeleted(event: Event) {
+    if (event instanceof WarpedMapEvent) {
+      if (!event.data?.mapIds || !event.data.tileUrl) {
+        throw new Error('Event data missing')
+      }
+      const { mapIds, tileUrl } = event.data
+      const mapId = mapIds[0]
+      const webgl2WarpedMap = this.warpedMapList.getWarpedMap(mapId)
+
+      if (!webgl2WarpedMap) {
+        return
+      }
+
+      if (webgl2WarpedMap.removeCachedTile(tileUrl)) {
+        this.#markMapWithTextureToUpdate(mapId)
+      }
+    }
+  }
+
+  prepareChange(event: Event) {
+    if (event instanceof WarpedMapEvent) {
+      if (!event.data?.mapIds) {
+        throw new Error('Event data missing')
+      }
+      const { mapIds } = event.data
+      if (this.animating) {
+        for (const webgl2WarpedMap of this.warpedMapList.getWarpedMaps({
+          mapIds
+        })) {
+          webgl2WarpedMap.mixPreviousAndNew(1 - this.animationProgress)
+        }
+      }
+    }
+  }
+
+  animatedChange(event: Event) {
+    if (event instanceof WarpedMapEvent) {
+      if (!event.data?.mapIds) {
+        throw new Error('Event data missing')
+      }
+      const { mapIds, animationOptions } = event.data
+      this.#startAnimation(mapIds, animationOptions)
+    }
+  }
+
+  immediateChange(event: Event) {
+    if (event instanceof WarpedMapEvent) {
+      this.#finishAnimation()
+    }
+  }
+
   /**
    * Render the map for a given viewport.
    *
    * If no viewport is specified the current viewport is rerendered.
-   * If no current viewport is known, a viewport is deduced based on the WarpedMapList and canvas width and hight.
+   * If no current viewport is known, a viewport is deduced based on the WarpedMapList and canvas width and height.
    *
    * @param viewport - the current viewport
    */
@@ -338,7 +330,7 @@ export class WebGL2Renderer
       viewport ||
       this.viewport ||
       Viewport.fromSizeAndMaps(
-        [this.gl.canvas.width, this.gl.canvas.width],
+        [this.gl.canvas.width, this.gl.canvas.height],
         this.warpedMapList
       )
 
@@ -360,23 +352,28 @@ export class WebGL2Renderer
   }
 
   clear() {
-    this.warpedMapList.clear()
-    this.mapsInViewport = new Set()
-    this.mapsWithFetchableTilesForViewport = new Set()
+    this.#stopAnimation()
+    this.#cancelThrottledFunctions()
     this.#mapsWithTextureToUpdate.clear()
-    this.gl.clear(this.gl.DEPTH_BUFFER_BIT | this.gl.COLOR_BUFFER_BIT)
-    this.tileCache.clear()
-  }
+    // Else small viewport moves after a clear can suppress the first tile request
+    this.previousSignificantViewport = undefined
 
-  cancelThrottledFunctions() {
-    this.#throttledPrepareRenderInternal.cancel()
+    super.clear()
+    // No gl.clear(): wrong on MapLibre's shared context.
+    // Layers that own their canvas clear it themselves.
   }
 
   destroy() {
-    this.cancelThrottledFunctions()
+    if (this.destroyed) {
+      return
+    }
 
-    this.removeEventListeners()
+    this.disableRender = true
+    this.#stopAnimation()
+    this.#cancelThrottledFunctions()
+    this.#mapsWithTextureToUpdate.clear()
 
+    // Maps free their GL objects while gl and programs are still valid
     super.destroy()
 
     this.gl.deleteProgram(this.mapProgram)
@@ -384,8 +381,56 @@ export class WebGL2Renderer
     this.gl.deleteProgram(this.pointsProgram)
 
     this.#workerPool.destroy()
+    this.viewport = undefined
+    this.previousSignificantViewport = undefined
     // Can't delete context, see:
     // https://stackoverflow.com/questions/14970206/deleting-webgl-contexts
+  }
+
+  contextLost() {
+    this.disableRender = true
+    this.#stopAnimation()
+    this.#cancelThrottledFunctions()
+    this.#mapsWithTextureToUpdate.clear()
+    // Keep maps and tile caches: ImageBitmaps aren't tied to the GL context
+  }
+
+  contextRestored() {
+    const { mapProgram, linesProgram, pointsProgram } =
+      WebGL2Renderer.createPrograms(this.gl)
+    this.mapProgram = mapProgram
+    this.linesProgram = linesProgram
+    this.pointsProgram = pointsProgram
+    this.#uniformCache = new Map()
+    this.#lastMapAppearance = {}
+    this.gl.disable(this.gl.DEPTH_TEST)
+
+    // Merge-only; maps added from now on must use the new programs
+    this.warpedMapList.setOptions({
+      warpedMapFactory: createWebGL2WarpedMapFactory(
+        this.gl,
+        mapProgram,
+        linesProgram,
+        pointsProgram
+      )
+    })
+
+    for (const map of this.warpedMapList.getWarpedMaps({ sorted: false })) {
+      map.initializeWebGL(this.gl, mapProgram, linesProgram, pointsProgram)
+      // initializeWebGL wiped the map's tile maps: re-feed from the cache
+      for (const tile of this.tileCache.getMapCachedTiles(map.mapId)) {
+        map.addCachedTile(tile)
+      }
+      this.#mapsWithTextureToUpdate.add(map.mapId)
+    }
+    this.updateVertexBuffers() // the new VAOs are empty
+
+    this.disableRender = false
+    this.changed()
+  }
+
+  #cancelThrottledFunctions() {
+    this.#throttledPrepareRenderInternal.cancel()
   }
 
   #getUniformLocation(
@@ -419,29 +464,18 @@ export class WebGL2Renderer
     mapsWithFetchableTilesForViewportEntering: string[]
     mapsWithFetchableTilesForViewportLeaving: string[]
   } {
-    const {
-      mapsInListEntering,
-      mapsInListLeaving,
-      mapsWithFetchableTilesForViewportEntering,
-      mapsWithFetchableTilesForViewportLeaving,
-      mapsInViewportEntering,
-      mapsInViewportLeaving
-    } = super.updateMapsForViewport(allFechableTilesForViewport)
+    const result = super.updateMapsForViewport(allFechableTilesForViewport)
 
-    this.updateVertexBuffers(mapsWithFetchableTilesForViewportEntering)
+    this.updateVertexBuffers(result.mapsWithFetchableTilesForViewportEntering)
 
-    return {
-      mapsInListEntering,
-      mapsInListLeaving,
-      mapsWithFetchableTilesForViewportEntering,
-      mapsWithFetchableTilesForViewportLeaving,
-      mapsInViewportEntering,
-      mapsInViewportLeaving
-    }
+    return result
   }
 
-  protected resetPrevious() {
-    const webgl2WarpedMaps = this.warpedMapList.getWarpedMaps()
+  protected resetPrevious(mapIds?: string[]) {
+    const webgl2WarpedMaps = this.warpedMapList.getWarpedMaps({
+      mapIds,
+      sorted: false
+    })
     for (const webgl2WarpedMap of webgl2WarpedMaps) {
       webgl2WarpedMap.resetPrevious()
     }
@@ -452,10 +486,13 @@ export class WebGL2Renderer
       return
     }
 
-    const webgl2WarpedMaps = this.warpedMapList.getWarpedMaps({ mapIds })
+    const webgl2WarpedMaps = this.warpedMapList.getWarpedMaps({
+      mapIds,
+      sorted: false
+    })
     for (const webgl2WarpedMap of webgl2WarpedMaps) {
       webgl2WarpedMap.updateVertexBuffers(
-        this.viewport.projectedGeoToClipHomogeneousTransform
+        this.viewport.projectedGeoToClipAffineTransform
       )
     }
   }
@@ -587,7 +624,7 @@ export class WebGL2Renderer
     for (const mapId of this.mapsWithFetchableTilesForViewport) {
       const webgl2WarpedMap = this.warpedMapList.getWarpedMap(mapId)
 
-      if (!webgl2WarpedMap! || !webgl2WarpedMap.shouldRenderPoints()) {
+      if (!webgl2WarpedMap || !webgl2WarpedMap.shouldRenderPoints()) {
         continue
       }
 
@@ -630,19 +667,19 @@ export class WebGL2Renderer
     gl.useProgram(program)
 
     // Render Transform
-    const renderHomogeneousTransform = multiplyHomogeneousTransform(
-      this.viewport.projectedGeoToClipHomogeneousTransform,
-      webgl2WarpedMap.invertedRenderHomogeneousTransform
+    const renderAffineTransform = multiplyAffineTransform(
+      this.viewport.projectedGeoToClipAffineTransform,
+      webgl2WarpedMap.invertedRenderAffineTransform
     )
-    const renderHomogeneousTransformLocation = this.#getUniformLocation(
+    const renderAffineTransformLocation = this.#getUniformLocation(
       gl,
       program,
-      'u_renderHomogeneousTransform'
+      'u_renderAffineTransform'
     )
     gl.uniformMatrix4fv(
-      renderHomogeneousTransformLocation,
+      renderAffineTransformLocation,
       false,
-      homogeneousTransformToMatrix4(renderHomogeneousTransform)
+      affineTransformToMatrix4(renderAffineTransform)
     )
 
     // Visible
@@ -972,32 +1009,28 @@ export class WebGL2Renderer
     gl.useProgram(program)
 
     // ViewportToClip Transform
-    const viewportToClipHomogeneousTransformLocation = this.#getUniformLocation(
+    const viewportToClipAffineTransformLocation = this.#getUniformLocation(
       gl,
       program,
-      'u_viewportToClipHomogeneousTransform'
+      'u_viewportToClipAffineTransform'
     )
     gl.uniformMatrix4fv(
-      viewportToClipHomogeneousTransformLocation,
+      viewportToClipAffineTransformLocation,
       false,
-      homogeneousTransformToMatrix4(
-        this.viewport.viewportToClipHomogeneousTransform
-      )
+      affineTransformToMatrix4(this.viewport.viewportToClipAffineTransform)
     )
 
     // clipToViewport Transform
-    const clipToViewportHomogeneousTransformLocation = this.#getUniformLocation(
+    const clipToViewportAffineTransformLocation = this.#getUniformLocation(
       gl,
       program,
-      'u_clipToViewportHomogeneousTransform'
+      'u_clipToViewportAffineTransform'
     )
     gl.uniformMatrix4fv(
-      clipToViewportHomogeneousTransformLocation,
+      clipToViewportAffineTransformLocation,
       false,
-      homogeneousTransformToMatrix4(
-        invertHomogeneousTransform(
-          this.viewport.viewportToClipHomogeneousTransform
-        )
+      affineTransformToMatrix4(
+        invertAffineTransform(this.viewport.viewportToClipAffineTransform)
       )
     )
 
@@ -1020,19 +1053,19 @@ export class WebGL2Renderer
     gl.useProgram(program)
 
     // Render Transform
-    const renderHomogeneousTransform = multiplyHomogeneousTransform(
-      this.viewport.projectedGeoToClipHomogeneousTransform,
-      webgl2WarpedMap.invertedRenderHomogeneousTransform
+    const renderAffineTransform = multiplyAffineTransform(
+      this.viewport.projectedGeoToClipAffineTransform,
+      webgl2WarpedMap.invertedRenderAffineTransform
     )
-    const renderHomogeneousTransformLocation = this.#getUniformLocation(
+    const renderAffineTransformLocation = this.#getUniformLocation(
       gl,
       program,
-      'u_renderHomogeneousTransform'
+      'u_renderAffineTransform'
     )
     gl.uniformMatrix4fv(
-      renderHomogeneousTransformLocation,
+      renderAffineTransformLocation,
       false,
-      homogeneousTransformToMatrix4(renderHomogeneousTransform)
+      affineTransformToMatrix4(renderAffineTransform)
     )
   }
 
@@ -1072,19 +1105,19 @@ export class WebGL2Renderer
     gl.useProgram(program)
 
     // Render Transform
-    const renderHomogeneousTransform = multiplyHomogeneousTransform(
-      this.viewport.projectedGeoToClipHomogeneousTransform,
-      webgl2WarpedMap.invertedRenderHomogeneousTransform
+    const renderAffineTransform = multiplyAffineTransform(
+      this.viewport.projectedGeoToClipAffineTransform,
+      webgl2WarpedMap.invertedRenderAffineTransform
     )
-    const renderHomogeneousTransformLocation = this.#getUniformLocation(
+    const renderAffineTransformLocation = this.#getUniformLocation(
       gl,
       program,
-      'u_renderHomogeneousTransform'
+      'u_renderAffineTransform'
     )
     gl.uniformMatrix4fv(
-      renderHomogeneousTransformLocation,
+      renderAffineTransformLocation,
       false,
-      homogeneousTransformToMatrix4(renderHomogeneousTransform)
+      affineTransformToMatrix4(renderAffineTransform)
     )
   }
 
@@ -1098,27 +1131,24 @@ export class WebGL2Renderer
     )
 
     // This changed() is needed to prevent a blank canvas flash
-    this.#changed()
+    this.changed()
     // This requestFetchableTiles() is needed to update
     // mapsWithFetchableTilesForViewport when visible is changed
     this.requestFetchableTiles()
     this.updateVertexBuffers(mapIds)
 
-    if (this.lastAnimationFrameRequestId !== undefined) {
-      cancelAnimationFrame(this.lastAnimationFrameRequestId)
-    }
+    this.#stopAnimation()
 
     this.animating = true
     this.animationProgress = 0
     this.animationStart = undefined
-    this.lastAnimationFrameRequestId = requestAnimationFrame(
-      ((now: number) =>
-        this.#animationFrame(now, mapIds, options.duration)).bind(this)
+    this.lastAnimationFrameRequestId = requestAnimationFrame((now: number) =>
+      this.#animationFrame(now, mapIds, options.duration)
     )
   }
 
   #animationFrame(now: number, mapIds: string[], duration: number) {
-    if (!this.animationStart) {
+    if (this.animationStart === undefined) {
       this.animationStart = now
     }
 
@@ -1128,7 +1158,7 @@ export class WebGL2Renderer
       this.animationProgress = (now - this.animationStart) / duration
 
       // This changed() is needed to trigger the repaint of the canvas
-      this.#changed()
+      this.changed()
 
       this.lastAnimationFrameRequestId = requestAnimationFrame(
         ((now: number) => this.#animationFrame(now, mapIds, duration)).bind(
@@ -1137,137 +1167,32 @@ export class WebGL2Renderer
       )
     } else {
       // Animation ended
-      this.#finishAnimation(mapIds)
+      this.#finishAnimation()
     }
   }
 
-  #finishAnimation(mapIds: string[]) {
+  #finishAnimation() {
     this.resetPrevious()
-    this.updateVertexBuffers(mapIds)
+    this.updateVertexBuffers()
 
-    this.animating = false
-    this.animationProgress = 0
-    this.animationStart = undefined
+    this.#stopAnimation()
 
     this.previousSignificantViewport = this.viewport
 
     // Unthrottled prepareRenderInternal to avoid flickering when maps are made visible/invisible
     // and render is called before prepareRenderInternal throttled delay would have passed
     this.#prepareRenderInternal()
-    this.#changed()
+    this.changed()
   }
 
-  #changed() {
-    this.dispatchEvent(new WarpedMapEvent(WarpedMapEventType.CHANGED))
-  }
-
-  protected imageLoaded(event: Event) {
-    if (event instanceof WarpedMapEvent) {
-      this.dispatchEvent(
-        new WarpedMapEvent(WarpedMapEventType.IMAGELOADED, event.data)
-      )
+  #stopAnimation() {
+    if (this.lastAnimationFrameRequestId !== undefined) {
+      cancelAnimationFrame(this.lastAnimationFrameRequestId)
+      this.lastAnimationFrameRequestId = undefined
     }
-  }
-
-  protected imageInfoFetchError(event: Event) {
-    if (event instanceof WarpedMapEvent && event.error) {
-      this.dispatchEvent(
-        new WarpedMapErrorEvent(
-          event.error,
-          event.data,
-          WarpedMapEventType.IMAGEINFOFETCHERROR
-        )
-      )
-    }
-  }
-
-  protected clearMap(mapId: string) {
-    const webGL2WarpedMap = this.warpedMapList.getWarpedMap(mapId)
-    if (webGL2WarpedMap) {
-      webGL2WarpedMap.clearTextures()
-    }
-  }
-
-  protected mapTileLoaded(event: Event) {
-    if (event instanceof WarpedMapEvent) {
-      if (!event.data?.mapIds || !event.data?.tileUrl) {
-        throw new Error('Event data missing')
-      }
-      const { mapIds, tileUrl } = event.data
-      const mapId = mapIds[0]
-      const tile = this.tileCache.getCacheableTile(tileUrl)
-
-      if (!tile) {
-        return
-      }
-
-      if (!tile.isCachedTile()) {
-        return
-      }
-
-      const webgl2WarpedMap = this.warpedMapList.getWarpedMap(mapId)
-      if (!webgl2WarpedMap) {
-        return
-      }
-
-      webgl2WarpedMap.addCachedTile(tile)
-      this.#markMapWithTextureToUpdate(mapId)
-    }
-  }
-
-  protected mapTileDeleted(event: Event) {
-    if (event instanceof WarpedMapEvent) {
-      if (!event.data?.mapIds || !event.data.tileUrl) {
-        throw new Error('Event data missing')
-      }
-      const { mapIds, tileUrl } = event.data
-      const mapId = mapIds[0]
-      const webgl2WarpedMap = this.warpedMapList.getWarpedMap(mapId)
-
-      if (!webgl2WarpedMap) {
-        return
-      }
-
-      if (webgl2WarpedMap.removeCachedTile(tileUrl)) {
-        this.#markMapWithTextureToUpdate(mapId)
-      }
-    }
-  }
-
-  protected prepareChange(event: Event) {
-    if (event instanceof WarpedMapEvent) {
-      if (!event.data?.mapIds) {
-        throw new Error('Event data missing')
-      }
-      const { mapIds } = event.data
-      if (this.animating) {
-        for (const webgl2WarpedMap of this.warpedMapList.getWarpedMaps({
-          mapIds
-        })) {
-          webgl2WarpedMap.mixPreviousAndNew(1 - this.animationProgress)
-        }
-      }
-    }
-  }
-
-  protected animatedChange(event: Event) {
-    if (event instanceof WarpedMapEvent) {
-      if (!event.data?.mapIds) {
-        throw new Error('Event data missing')
-      }
-      const { mapIds, animationOptions } = event.data
-      this.#startAnimation(mapIds, animationOptions)
-    }
-  }
-
-  protected immediateChange(event: Event) {
-    if (event instanceof WarpedMapEvent) {
-      if (!event.data?.mapIds) {
-        throw new Error('Event data missing')
-      }
-      const { mapIds } = event.data
-      this.#finishAnimation(mapIds)
-    }
+    this.animating = false // shouldRequestFetchableTiles() returns false while it is set false
+    this.animationProgress = 0
+    this.animationStart = undefined
   }
 
   /**
@@ -1279,7 +1204,7 @@ export class WebGL2Renderer
    */
   #markMapWithTextureToUpdate(mapId: string) {
     this.#mapsWithTextureToUpdate.add(mapId)
-    this.#changed()
+    this.changed()
   }
 
   /**
@@ -1315,24 +1240,60 @@ export class WebGL2Renderer
 
     // Deadline reached or maps still have a backlog: continue next frame.
     if (this.#mapsWithTextureToUpdate.size > 0) {
-      this.#changed()
+      this.changed()
     }
   }
 
-  contextLost() {
-    this.disableRender = true
-
-    this.cancelThrottledFunctions()
-
-    // The textures are gone with the context; drop any pending upload work.
-    this.#mapsWithTextureToUpdate.clear()
-
-    this.tileCache.clear()
+  static createPrograms(gl: WebGL2RenderingContext) {
+    return {
+      mapProgram: createProgramFromSources(
+        gl,
+        mapVertexShaderSource,
+        mapFragmentShaderSource
+      ),
+      linesProgram: createProgramFromSources(
+        gl,
+        linesVertexShaderSource,
+        linesFragmentShaderSource
+      ),
+      pointsProgram: createProgramFromSources(
+        gl,
+        pointsVertexShaderSource,
+        pointsFragmentShaderSource
+      )
+    }
   }
 
-  contextRestored() {
-    this.initializeWebGL(this.gl)
+  static preInitializeWebGL(gl: WebGL2RenderingContext) {
+    const { mapProgram, linesProgram, pointsProgram } =
+      WebGL2Renderer.createPrograms(gl)
 
-    this.disableRender = false
+    // All tiles are decoded to ImageBitmaps and uploaded directly to the
+    // texture array (no getImageData readback). Sprite tiles are clipped from
+    // their atlas ImageBitmap in CacheableWorkerImageBitmapTile.applySprites.
+    const workerPool = new WorkerPool<FetchAndGetImageBitmapWorkerType>(
+      FetchAndGetImageBitmapWorker,
+      POOL_SIZE
+    )
+
+    const warpedMapFactory = createWebGL2WarpedMapFactory(
+      gl,
+      mapProgram,
+      linesProgram,
+      pointsProgram
+    )
+
+    const defaultSpecificWebGL2RenderOptions = {
+      warpedMapFactory,
+      anticipateInteraction: true
+    }
+
+    return {
+      mapProgram,
+      linesProgram,
+      pointsProgram,
+      workerPool,
+      defaultSpecificWebGL2RenderOptions
+    }
   }
 }

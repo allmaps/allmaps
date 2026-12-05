@@ -53,7 +53,6 @@
     "@allmaps/iiif-parser": "workspace:^",
     "@allmaps/io": "workspace:^",
     "@allmaps/render": "workspace:^",
-    "@allmaps/render-wasm": "workspace:^",
     "@allmaps/tailwind": "workspace:^",
     "@allmaps/transform": "workspace:^",
     "@allmaps/ui": "workspace:^",

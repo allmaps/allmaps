@@ -1,6 +1,6 @@
 import url from 'url'
 import path from 'path'
-import { mkdir, readdir, readFile, writeFile } from 'fs/promises'
+import { mkdir, readdir, readFile, unlink, writeFile } from 'fs/promises'
 import { rewriteReadmeLinks } from './readme-links.ts'
 
 const __dirname = url.fileURLToPath(new URL('.', import.meta.url))
@@ -44,7 +44,16 @@ function removeFirstLine(lines: string) {
   return lines.substring(lines.indexOf('\n') + 1)
 }
 
-await mkdir(path.join(outputDir, 'packages'), { recursive: true })
+async function readReadme(filename: string) {
+  try {
+    return await readFile(filename, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+}
+
+const pagesDir = path.join(outputDir, 'packages')
+await mkdir(pagesDir, { recursive: true })
 
 const readmes = new Map<
   string,
@@ -52,16 +61,10 @@ const readmes = new Map<
 >()
 
 for (const packageName of await getDirectories(packagesDir)) {
+  if (packageName.toLowerCase() === 'index') continue
   const readmePath = path.join(packagesDir, packageName, 'README.md')
-
-  let readme = ''
-  try {
-    readme = await readFile(readmePath, { encoding: 'utf8' })
-  } catch (err) {
-    // ignore
-  }
-
-  if (!isReadmeValid(readme)) {
+  const readme = await readReadme(readmePath)
+  if (!readme || !isReadmeValid(readme)) {
     console.log('Skipping README.md from', readmePath)
     continue
   }
@@ -80,7 +83,8 @@ for (const [directory, title, route] of [
   ['workers/tileserver', '@allmaps/tileserver', '/packages/tileserver']
 ]) {
   const readmePath = path.join(repositoryRoot, directory, 'README.md')
-  const readme = await readFile(readmePath, 'utf8')
+  const readme = await readReadme(readmePath)
+  if (!readme) continue
   readmes.set(directory, { readme, readmePath, title, route })
 }
 
@@ -89,6 +93,7 @@ const readmeRoutes = new Map(
   [...readmes].map(([directory, { route }]) => [directory, route])
 )
 
+const keep = new Set(['index.md'])
 for (const { readme, readmePath, title, route } of readmes.values()) {
   let description
   try {
@@ -117,4 +122,12 @@ description: ${JSON.stringify(description ?? '')}
   const outputPath = path.join(outputDir, `${route.slice(1)}.md`)
 
   await writeFile(outputPath, newReadme, { encoding: 'utf8' })
+  keep.add(path.basename(outputPath))
+}
+
+// All Markdown pages here except the hand-written index are generated.
+for (const entry of await readdir(pagesDir, { withFileTypes: true })) {
+  if (entry.isFile() && entry.name.endsWith('.md') && !keep.has(entry.name)) {
+    await unlink(path.join(pagesDir, entry.name))
+  }
 }

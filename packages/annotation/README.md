@@ -208,6 +208,30 @@ const map = JSON.parse(fs.readFileSync('./examples/map.example.json'))
 const annotation = generateAnnotation(map)
 ```
 
+### `generateAnnotationPage(items)`
+
+Wraps generated annotations in an Annotation Page.
+
+###### Parameters
+
+* `items` (`Array<{ id?: string | undefined; type: "Annotation"; '@context'?: string | Array<string> | undefined; motivation?: string | undefined; created?: string | undefined; modified?: string | undefined; target: { ...; }; body: { ...; }; }>`)
+
+###### Returns
+
+`{ id?: string | undefined; type: "AnnotationPage"; '@context'?: string | Array<string> | undefined; items: Array<{ id?: string | undefined; type: "Annotation"; '@context'?: string | Array<string> | undefined; motivation?: string | undefined; created?: string | undefined; modified?: string | undefined; target: { ...;...`.
+
+### `generateSingleAnnotation(map)`
+
+Generates one Georeference Annotation from a single Georeferenced Map.
+
+###### Parameters
+
+* `map` (`unknown`)
+
+###### Returns
+
+`{ id?: string | undefined; type: "Annotation"; '@context'?: string | Array<string> | undefined; motivation?: string | undefined; created?: string | undefined; modified?: string | undefined; target: { ...; }; body: { ...; }; }`.
+
 ### `parseAnnotation(annotation)`
 
 Parses a Georeference Annotation or an Annotation Page containing multiple Georeference Annotations

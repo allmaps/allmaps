@@ -59,6 +59,29 @@ TypeScript rewrites Live's relative `.ts` imports to `.js` during the build.
 These standalone commands retain their configured PostgreSQL connection; use
 `pnpm dev:apis` for the shared PGlite database.
 
+To enable admin georeference imports in the local runner, set
+`LIVE_IMPORT_SECRET` in `.env.localhost.local`. REST and Live share that value.
+See the [Live API setup instructions](../../apis/live/README.md#configure-http-imports).
+
+### Share PGlite with Wrangler
+
+In socket mode the REST API forwards import submissions to the local IIIF Worker.
+Run `pnpm --filter @allmaps/iiif-processing dev` alongside the API runner.
+For a Node runner targeting Neon development, set `CLOUDFLARE_ACCOUNT_ID`,
+`IIIF_QUEUE_ID` and `IIIF_QUEUE_TOKEN` to publish to the corresponding remote queue.
+
+Run `pnpm dev:apis --pglite-socket` to expose the runner’s database on
+`127.0.0.1:5432`. Other PostgreSQL clients can connect using
+`postgresql://postgres:postgres@127.0.0.1:5432/postgres`.
+
+For a local Wrangler Worker with a Hyperdrive binding named `HYPERDRIVE`, set
+the following in the terminal where you run Wrangler. Use a Worker HTTP port
+that is free while the API runner is running.
+
+```sh
+export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE='postgresql://postgres:postgres@127.0.0.1:5432/postgres'
+```
+
 ## Configure the environment
 
 PGlite works without database credentials. To configure missing local settings:

@@ -86,7 +86,7 @@
 <HomepageTitle />
 
 <main
-  class="prose mt-8 max-w-none bg-white text-[#2a3b41] md:mt-12 prose-headings:text-black prose-a:text-pink prose-li:marker:text-black/60"
+  class="prose mt-8 max-w-none bg-white text-[#2a3b41] md:mt-12 prose-headings:text-black prose-a:font-normal prose-a:text-pink prose-li:marker:text-black/60"
 >
   <section class="page-width [&>ol]:m-0">
     <ol role="list" class="flex list-none flex-col gap-8 p-0 py-8 md:gap-16">
