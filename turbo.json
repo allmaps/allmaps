@@ -4,6 +4,9 @@
     "build": {
       "inputs": [
         "src/**",
+        "!src/lib/paraglide/**",
+        "messages/**",
+        "project.inlang/settings.json",
         "package.json",
         "tsconfig.json",
         "vite.config.ts",
@@ -13,6 +16,7 @@
         "dist/**",
         "build/**",
         "pkg/**",
+        "src/lib/paraglide/**",
         ".svelte-kit/output/**",
         ".svelte-kit/cloudflare/**",
         ".svelte-kit/cloudflare-tmp/**",
