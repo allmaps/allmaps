@@ -50,7 +50,7 @@
       "dependsOn": ["^lint"]
     },
     "test": {
-      "inputs": ["src/**", "test/**", "package.json"],
+      "inputs": ["src/**", "test/**", "package.json", "vitest.config.ts"],
       "outputs": [],
       "dependsOn": ["build"]
     },
