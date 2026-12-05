@@ -26,7 +26,7 @@
         "import { MovingMapsBackground } from '@allmaps/ui'"
       )
       .replace(
-        /  import type \{ DialogExampleProps \}[^\n]*\n\n[^\n]*\$props\(\)\n/,
+        /[ ]{2}import type \{ DialogExampleProps \}[^\n]*\n\n[^\n]*\$props\(\)\n/,
         ''
       )
       .replace(' {onOpenChange}', '')

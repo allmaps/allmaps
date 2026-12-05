@@ -15,7 +15,7 @@ test('the unfiltered feed still requests maps from the REST API', async () => {
   assert.deepEqual(
     await fetchLatestMaps(options, async (input, init) => {
       assert.equal(String(input), 'https://api.example.org/maps?limit=100')
-      assert.equal(init?.credentials, 'omit')
+      assert.equal(init?.credentials, 'include')
       return Response.json(maps)
     }),
     maps

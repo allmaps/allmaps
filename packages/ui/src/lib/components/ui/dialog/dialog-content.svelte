@@ -46,19 +46,17 @@
 
 <DialogPortal disabled={!portalProps} {...portalProps}>
   <Dialog.Overlay variant={backdrop}>
-    {#snippet children()}
-      {#if background}
-        <div
-          class={cn(
-            'pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-200 ease-out motion-reduce:opacity-100 motion-reduce:transition-none',
-            entered() ? 'opacity-100' : 'opacity-0'
-          )}
-          inert
-        >
-          {@render background()}
-        </div>
-      {/if}
-    {/snippet}
+    {#if background}
+      <div
+        class={cn(
+          'pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-200 ease-out motion-reduce:opacity-100 motion-reduce:transition-none',
+          entered() ? 'opacity-100' : 'opacity-0'
+        )}
+        inert
+      >
+        {@render background()}
+      </div>
+    {/if}
   </Dialog.Overlay>
   <DialogContent
     {@attach elementRef<HTMLDivElement>(

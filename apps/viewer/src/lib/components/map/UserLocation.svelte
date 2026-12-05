@@ -13,7 +13,11 @@
 
   import { getUiState } from '$lib/state/ui.svelte.js'
 
-  import type { Map as MapLibreMap } from 'maplibre-gl'
+  import type {
+    GeolocateErrorEvent,
+    GeolocatePositionEvent,
+    Map as MapLibreMap
+  } from 'maplibre-gl'
 
   import type { WarpedMap } from '@allmaps/render'
   import type { Point } from '@allmaps/types'
@@ -44,15 +48,15 @@
   let userLocationMarkerElement = $state<HTMLElement>()
   let userLocationMarker: Marker | undefined
   let userLocationMarkerLngLat = $state<Point>()
-  let userPosition = $state<GeolocationPosition>()
+  let userPosition = $state<GeolocationCoordinates>()
   let locateUserRetryHandle: number | undefined
   let userLocationMarkerAnimationHandle: number | undefined
   let imageGeolocateRequestId = 0
   let maplibreGeolocationActive = $state(false)
   let suppressMaplibreGeolocationEvents = false
 
-  function getPositionLngLat(position: GeolocationPosition): Point {
-    return [position.coords.longitude, position.coords.latitude]
+  function getPositionLngLat(position: GeolocationCoordinates): Point {
+    return [position.longitude, position.latitude]
   }
 
   function mixLngLat(from: Point, to: Point, t: number): Point {
@@ -62,7 +66,7 @@
   }
 
   function getResourcePointForPosition(
-    position: GeolocationPosition,
+    position: GeolocationCoordinates,
     warpedMap: WarpedMap
   ) {
     const transformer = ProjectedGcpTransformer.fromGeoreferencedMap(
@@ -88,7 +92,7 @@
   }
 
   function getUserLocationLngLatForView(
-    position: GeolocationPosition,
+    position: GeolocationCoordinates,
     currentView = view,
     currentSelectedWarpedMap = selectedWarpedMap
   ): Point | undefined {
@@ -354,12 +358,12 @@
     navigator.geolocation.getCurrentPosition(
       (position) => {
         if (requestId === imageGeolocateRequestId && uiState.locatingUser) {
-          handleImageViewGeolocate(position)
+          updateUserPosition(position.coords)
         }
       },
       (error) => {
         if (requestId === imageGeolocateRequestId) {
-          handleDirectGeolocateError(error)
+          handleLocationError(error)
         }
       },
       positionOptions
@@ -382,38 +386,34 @@
     }
   })
 
-  function handleGeolocate(event: GeolocationPosition & { type: string }) {
+  function handleGeolocate(event: GeolocatePositionEvent) {
     if (suppressMaplibreGeolocationEvents) {
       return
     }
 
-    userPosition = event
+    updateUserPosition(event.coords)
+  }
+
+  function updateUserPosition(coords: GeolocationCoordinates) {
+    userPosition = coords
     uiState.locatingUser = true
     updateUserLocationMarker()
     centerUserLocationInImageView()
   }
 
-  function handleImageViewGeolocate(position: GeolocationPosition) {
-    userPosition = position
-    uiState.locatingUser = true
-    updateUserLocationMarker()
-    centerUserLocationInImageView()
-  }
-
-  function handleGeolocateError(event: { error?: Error }) {
+  function handleGeolocateError(event: GeolocateErrorEvent) {
     if (suppressMaplibreGeolocationEvents) {
       return
     }
 
-    uiState.locatingUser = false
-    if (event.error) {
-      console.warn('Unable to determine user location', event.error)
-    }
+    handleLocationError(event)
   }
 
-  function handleDirectGeolocateError(error: GeolocationPositionError) {
+  function handleLocationError(
+    error: GeolocationPositionError | GeolocateErrorEvent
+  ) {
     uiState.locatingUser = false
-    console.warn('Unable to determine user location', error)
+    console.warn('Unable to determine user location', error.code, error.message)
   }
 
   function handleTrackUserLocationStart() {

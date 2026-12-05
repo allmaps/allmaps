@@ -1,5 +1,5 @@
 import type { FetchFn } from '@allmaps/types'
-import type { WarpedMapList } from '@allmaps/render'
+import type { WarpedMapList, WarpedMapListOptions } from '@allmaps/render'
 import type { WebGL2WarpedMap } from '@allmaps/render/webgl2'
 
 export type ExampleTransformation =
@@ -37,7 +37,9 @@ export type ExampleMap = {
     setLayerTransformationType: (
       transformation: Exclude<ExampleTransformation, 'annotation'>
     ) => void
-    resetLayerOptions: (keys: string[]) => void
+    resetLayerOptions: (
+      keys: Array<keyof WarpedMapListOptions<WebGL2WarpedMap>>
+    ) => void
   }
   fitBounds: () => void
   getBounds: () => ExampleBounds | undefined
