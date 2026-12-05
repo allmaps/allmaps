@@ -937,9 +937,6 @@ importers:
       '@allmaps/render':
         specifier: workspace:^
         version: link:../../packages/render
-      '@allmaps/render-wasm':
-        specifier: workspace:^
-        version: link:../../packages/render-wasm
       '@allmaps/tailwind':
         specifier: workspace:^
         version: link:../../packages/tailwind
