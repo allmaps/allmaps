@@ -15,6 +15,7 @@
     "directory": "apps/editor"
   },
   "scripts": {
+    "prepare": "svelte-kit sync",
     "dev": "vite dev --mode localhost",
     "build": "vite build",
     "lerna-build": "lerna run build --scope @allmaps/editor --include-dependencies",

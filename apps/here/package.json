@@ -18,6 +18,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "prepare": "svelte-kit sync",
     "dev": "vite dev --mode localhost",
     "dev-ssl": "SSL=true NODE_TLS_REJECT_UNAUTHORIZED=0 vite dev --host --mode localhost",
     "build": "vite build",
