@@ -41,15 +41,10 @@
     },
     "lint": {
       "inputs": [
-        "src/**",
-        "package.json",
-        "eslint.config.js",
+        "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/eslint.config.js",
         "$TURBO_ROOT$/.gitignore",
-        "$TURBO_ROOT$/.prettierignore",
-        ".prettierrc",
-        "tsconfig.json",
-        ".prettierignore"
+        "$TURBO_ROOT$/.prettierignore"
       ],
       "outputs": [],
       "dependsOn": ["^lint"]
