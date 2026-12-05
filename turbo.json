@@ -8,6 +8,7 @@
         "static/**",
         "public/**",
         "messages/**",
+        "paraglide.config.ts",
         "project.inlang/settings.json",
         "Cargo.toml",
         "Cargo.lock",

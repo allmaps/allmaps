@@ -7,6 +7,7 @@ import { paraglideVitePlugin } from '@inlang/paraglide-js'
 import { defineConfig, searchForWorkspaceRoot, type UserConfig } from 'vite'
 
 import ports from '../../ports.json' with { type: 'json' }
+import { paraglideOptions } from './paraglide.config.js'
 
 export default defineConfig({
   server: {
@@ -23,17 +24,7 @@ export default defineConfig({
     tailwindcss(),
     sveltekit(),
     sveltePhosphorOptimize(),
-    paraglideVitePlugin({
-      project: './project.inlang',
-      outdir: './src/lib/paraglide',
-      emitTsDeclarations: true,
-      strategy: [
-        'custom-queryParam',
-        'cookie',
-        'preferredLanguage',
-        'baseLocale'
-      ]
-    }),
+    paraglideVitePlugin(paraglideOptions),
     devtoolsJson()
   ],
   ssr: {
