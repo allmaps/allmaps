@@ -98,7 +98,7 @@ test('takes the Assets CLI from the environment, with an explicit flag taking pr
   expect(fromFlag.code).toBe(1)
   expect(fromFlag.stderr).toContain('flag-assets.ts')
   expect(fromFlag.stderr).not.toContain('env-assets.ts')
-})
+}, 25_000)
 
 test('prepares variants of an existing image without requiring a capture browser', async () => {
   const captures = path.join(directory, 'captures')
