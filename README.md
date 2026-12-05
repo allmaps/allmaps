@@ -62,7 +62,7 @@ These source-code and data licenses are separate from the [Allmaps Terms & Usage
 
 ## Installation
 
-Make sure you have Node.js (version 24 or higher) and [pnpm 12](https://pnpm.io/installation) installed. This repository pins its pnpm version in `package.json`.
+Make sure you have Node.js (version 24.11.0 or higher) and [pnpm 12](https://pnpm.io/installation) installed. This repository pins its pnpm version in `package.json`.
 
 Then, clone this repository locally:
 
