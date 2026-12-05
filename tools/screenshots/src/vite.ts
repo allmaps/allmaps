@@ -3,7 +3,6 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { writeManifest } from './manifest.ts'
 import { registrationModule, screenshotIntegration } from './integration.ts'
 import type { ScreenshotIntegrationOptions } from './integration.ts'
 
@@ -48,6 +47,8 @@ export function screenshots(
         // client build has no collection and must not publish an empty manifest.
         const collection = collections.get(this.environment)
         if (!collection) return
+        // SvelteKit loads this plugin during sync, before @allmaps/ui is built.
+        const { writeManifest } = await import('./manifest.ts')
         const manifest = await writeManifest(
           collection.directory,
           collection.manifest
