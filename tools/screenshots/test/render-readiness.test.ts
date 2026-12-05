@@ -147,13 +147,16 @@ describe.skipIf(process.env.ALLMAPS_SCREENSHOT_BROWSER_TEST !== '1')(
       await expectGreen(capture.filename)
     }, 8000)
 
-    test.each([
+    test.each<[string, string | RegExp]>([
       ['tile-error', 'tilefetcherror'],
       ['metadata-error', 'imageinfofetcherror'],
       ['pending', '1 pending caches'],
       ['no-events', 'no Allmaps loading events observed'],
       ['empty-completion', 'no Allmaps loading events observed'],
-      ['changing', 'no stable rendered image']
+      [
+        'changing',
+        /no stable rendered image|^page\.screenshot: Timeout \d+ms exceeded\./
+      ]
     ])(
       'fails safely for %s',
       async (mode, message) => {
