@@ -1,4 +1,4 @@
-import { parseAnnotation } from '@allmaps/annotation'
+import { AnnotationMetadataSchema, parseAnnotation } from '@allmaps/annotation'
 import { getMapQueryCredentials } from '@allmaps/stdlib'
 
 type LatestMapsOptions = {
@@ -34,7 +34,28 @@ export async function fetchLatestMaps(
 
   const data: unknown = await response.json()
   if (organizationSlug) {
-    return parseAnnotation(data)
+    const maps = parseAnnotation(data)
+    const items =
+      data &&
+      typeof data === 'object' &&
+      'items' in data &&
+      Array.isArray(data.items)
+        ? data.items
+        : [data]
+    return maps.map((map, index) => {
+      const item = items[index]
+      const metadata = AnnotationMetadataSchema.safeParse({
+        hasVersion: item?.hasVersion,
+        allmapsAnalysis: item?.body?.allmapsAnalysis
+      }).data
+      return {
+        ...map,
+        ...(metadata?.hasVersion && { hasVersion: metadata.hasVersion }),
+        ...(metadata?.allmapsAnalysis && {
+          allmapsAnalysis: metadata.allmapsAnalysis
+        })
+      }
+    })
   }
   if (!Array.isArray(data)) {
     throw new Error('Invalid response')

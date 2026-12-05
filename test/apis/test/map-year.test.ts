@@ -44,8 +44,8 @@ it('returns the same unambiguous year on REST maps and annotation bodies', async
     const {
       items: [annotation]
     } = await annotationResponse.json()
-    expect(map._allmaps.year).toBe(year)
-    expect(annotation.body._allmaps.year).toBe(year)
+    expect(map.allmapsAnalysis?.year).toBe(year)
+    expect(annotation.body.allmapsAnalysis?.year).toBe(year)
   }
 
   const evidence = {

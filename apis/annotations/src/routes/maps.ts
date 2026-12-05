@@ -146,7 +146,7 @@ export function createMapsRoutes(
           'Maps not found'
         )
 
-        return generateAnnotation(maps[0])
+        return generateAnnotation(maps[0], { allmaps: true })
       },
       {
         query: mapsQuerySchema,

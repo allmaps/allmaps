@@ -11,6 +11,14 @@ The [JSON index](https://schemas.allmaps.org/) links to the versioned map schema
 
 The JSON Schemas use Draft 2020-12. Each validates one serialized map. Map collections can use the corresponding schema as their array item schema. Additional properties allow API and editor metadata. The annotation parser also accepts and normalizes some legacy inputs.
 
+## Annotation metadata
+
+Allmaps uses IIIF’s `seeAlso` alongside two terms from the [annotation metadata context](https://schemas.allmaps.org/annotation-metadata/1/context.json). On a Georeferenced Map, the links appear under `resource` and the analysis appears at the root.
+
+- `hasVersion` links to the version of the map returned in the response.
+- `target.source.seeAlso` links to the Allmaps image Annotation Page. Each Canvas and Manifest in the `partOf` tree links to its own page the same way. An image page can carry its own `hasVersion`.
+- `body.allmapsAnalysis` holds computed results. The [analysis vocabulary](https://schemas.allmaps.org/annotation-metadata/1/vocabulary.json) defines `scale`, `area`, and `year`, including the measurement units and how Allmaps selects a year.
+
 ## Build and test
 
 From the repository root, run:

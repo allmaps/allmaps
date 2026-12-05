@@ -1,19 +1,13 @@
 import {
-  Annotation0Schema,
-  Annotation1Schema,
-  AnnotationPage0Schema,
-  AnnotationPage1Schema
+  AnnotationAllVersionsSchema,
+  AnnotationPageAllVersionsSchema
 } from './schemas/annotation.js'
 
-import {
-  isAnnotationPageBeforeParse,
-  isAnnotation0BeforeParse
-} from './before-parse.js'
-import { isAnnotation1 } from './guards.js'
+import { isAnnotationPageBeforeParse } from './before-parse.js'
+import { hasObjectSource } from './guards.js'
 
 import {
   AnnotationAllVersions,
-  AnnotationPageAllVersions,
   GeoreferencedMap2,
   Resource,
   ResourceMask,
@@ -35,7 +29,7 @@ function parseResource(annotation: AnnotationAllVersions): Resource {
 }
 
 function parseImageId(annotation: AnnotationAllVersions): string {
-  if (isAnnotation1(annotation)) {
+  if (hasObjectSource(annotation)) {
     const source = annotation.target.source
     if ('id' in source) {
       return source.id
@@ -56,7 +50,7 @@ function parseResourceType(annotation: AnnotationAllVersions): ResourceType {
 }
 
 function parsePartOf(annotation: AnnotationAllVersions): PartOf | undefined {
-  if (isAnnotation1(annotation)) {
+  if (hasObjectSource(annotation)) {
     return annotation.target.source.partOf
   }
 }
@@ -64,7 +58,7 @@ function parsePartOf(annotation: AnnotationAllVersions): PartOf | undefined {
 function parseProvider(
   annotation: AnnotationAllVersions
 ): Resource['provider'] | undefined {
-  if (isAnnotation1(annotation)) {
+  if (hasObjectSource(annotation)) {
     return annotation.target.source.provider
   }
 }
@@ -85,7 +79,7 @@ function parseGcps(annotation: AnnotationAllVersions): GCP2[] {
 }
 
 function parseDates(annotation: AnnotationAllVersions) {
-  if (isAnnotation1(annotation)) {
+  if (hasObjectSource(annotation)) {
     return {
       created: annotation.created,
       modified: annotation.modified
@@ -97,7 +91,7 @@ function parseImageDimensions(annotation: AnnotationAllVersions): {
   width: number | undefined
   height: number | undefined
 } {
-  if (isAnnotation1(annotation)) {
+  if (hasObjectSource(annotation)) {
     return {
       width: annotation.target.source.width,
       height: annotation.target.source.height
@@ -167,11 +161,6 @@ function getGeoreferencedMap(
     resourceCrs = annotation.body.resourceCrs
   }
 
-  let _allmaps: unknown
-  if ('_allmaps' in annotation.body) {
-    _allmaps = annotation.body._allmaps
-  }
-
   return {
     '@context': 'https://schemas.allmaps.org/map/2/context.json',
     type: 'GeoreferencedMap',
@@ -181,8 +170,7 @@ function getGeoreferencedMap(
     gcps: parseGcps(annotation),
     resourceMask: parseResourceMask(annotation),
     transformation: annotation.body.transformation,
-    resourceCrs,
-    _allmaps
+    resourceCrs
   }
 }
 
@@ -202,30 +190,9 @@ function getGeoreferencedMap(
  */
 export function parseAnnotation(annotation: unknown): GeoreferencedMap2[] {
   if (isAnnotationPageBeforeParse(annotation)) {
-    // Seperate .parse for different versions for better Zod errors
-    let parsedAnnotationPage: AnnotationPageAllVersions
-    if (
-      'items' in annotation &&
-      Array.isArray(annotation.items) &&
-      isAnnotation0BeforeParse(annotation.items[0])
-    ) {
-      parsedAnnotationPage = AnnotationPage0Schema.parse(annotation)
-    } else {
-      parsedAnnotationPage = AnnotationPage1Schema.parse(annotation)
-    }
-
-    return parsedAnnotationPage.items.map((parsedAnnotation) =>
-      getGeoreferencedMap(parsedAnnotation)
+    return AnnotationPageAllVersionsSchema.parse(annotation).items.map(
+      getGeoreferencedMap
     )
-  } else {
-    // Seperate .parse for different versions for better Zod errors
-    let parsedAnnotation: AnnotationAllVersions
-    if (isAnnotation0BeforeParse(annotation)) {
-      parsedAnnotation = Annotation0Schema.parse(annotation)
-    } else {
-      parsedAnnotation = Annotation1Schema.parse(annotation)
-    }
-
-    return [getGeoreferencedMap(parsedAnnotation)]
   }
+  return [getGeoreferencedMap(AnnotationAllVersionsSchema.parse(annotation))]
 }

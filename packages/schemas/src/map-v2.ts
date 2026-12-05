@@ -1,12 +1,14 @@
 import { z } from 'zod'
 import { SerializedGeoreferencedMap2Schema } from '@allmaps/annotation/serialized'
 
+import { annotationMetadataTerms } from './annotation-metadata.js'
+
 type Term =
   | string
   | {
       '@id': string
       '@type'?: string
-      '@container'?: '@list' | '@language'
+      '@container'?: '@list' | '@language' | '@set'
       '@context'?: Context
     }
 type Context = { '@version'?: 1.1 } & Record<string, Term | 1.1>
@@ -37,10 +39,13 @@ annotate(
   {
     width: { '@id': exif + 'width', '@type': 'xsd:integer' },
     height: { '@id': exif + 'height', '@type': 'xsd:integer' },
+    seeAlso: 'http://www.w3.org/2000/01/rdf-schema#seeAlso',
     partOf: 'dcterms:isPartOf',
     provider: 'https://schema.org/provider'
   },
   {
+    AnnotationPage:
+      'http://www.w3.org/ns/activitystreams#OrderedCollectionPage',
     Canvas: iiifPresentation + 'Canvas',
     Manifest: iiifPresentation + 'Manifest',
     Collection: iiifPresentation + 'Collection',
@@ -73,6 +78,7 @@ annotate(
 annotate(
   map,
   {
+    ...annotationMetadataTerms,
     id: '@id',
     type: '@type',
     created: { '@id': 'dcterms:created', '@type': 'xsd:dateTime' },

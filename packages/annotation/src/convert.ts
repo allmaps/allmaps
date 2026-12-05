@@ -1,11 +1,11 @@
 import { parseAnnotation } from './parser.js'
 import { generateAnnotation } from './generator.js'
 
-import { isAnnotation1, isGeoreferencedMap2 } from './guards.js'
+import { hasObjectSource, isGeoreferencedMap2 } from './guards.js'
 
 import type {
-  Annotation1,
-  AnnotationPage1,
+  Annotation,
+  AnnotationPage,
   AnnotationAllVersions,
   AnnotationPageAllVersions,
   GeoreferencedMap2,
@@ -14,8 +14,8 @@ import type {
   GeoreferencedMapsAllVersions
 } from './types.js'
 
-export function toAnnotation1(annotation: AnnotationAllVersions): Annotation1 {
-  if (isAnnotation1(annotation)) {
+export function toAnnotation(annotation: AnnotationAllVersions): Annotation {
+  if (hasObjectSource(annotation)) {
     return annotation
   } else {
     const convertedAnnotation = generateAnnotation(parseAnnotation(annotation))
@@ -28,12 +28,12 @@ export function toAnnotation1(annotation: AnnotationAllVersions): Annotation1 {
   }
 }
 
-export function toAnnotationPage1(
+export function toAnnotationPage(
   annotationPage: AnnotationPageAllVersions
-): AnnotationPage1 {
+): AnnotationPage {
   return {
     ...annotationPage,
-    items: annotationPage.items.map(toAnnotation1)
+    items: annotationPage.items.map(toAnnotation)
   }
 }
 

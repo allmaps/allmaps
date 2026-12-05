@@ -10,6 +10,7 @@ import type { SchemaObject } from 'ajv'
 import map1 from '../../annotation/test/input/map.nagwjzJ6qURmPEHV-with-id.json' with { type: 'json' }
 import map2 from '../../annotation/test/input/map.projection.json' with { type: 'json' }
 
+import { generateSingleAnnotation } from '@allmaps/annotation'
 import { z } from 'zod'
 import {
   SerializedGeoreferencedMap1Schema,
@@ -21,6 +22,7 @@ const mapTerms = origin + '/map/'
 const listTerms = origin + '/lists/'
 const georef = 'http://iiif.io/api/extension/georef/vocab/georef-terms/#'
 const mapContext = mapTerms + '2/context.json'
+const metadataContext = origin + '/annotation-metadata/1/context.json'
 const listContext = listTerms + '1/context.json'
 
 async function readJson<T>(path: string): Promise<T> {
@@ -29,6 +31,24 @@ async function readJson<T>(path: string): Promise<T> {
 
 const annotationContext = await readJson<NodeObject>('./fixtures/anno.jsonld')
 const contexts = new Map([
+  [
+    metadataContext,
+    await readJson<NodeObject>(
+      '../dist/site/annotation-metadata/1/context.json'
+    )
+  ],
+  [
+    'http://iiif.io/api/extension/georef/1/context.json',
+    await readJson<NodeObject>('./fixtures/georef.jsonld')
+  ],
+  [
+    'http://iiif.io/api/presentation/3/context.json',
+    await readJson<NodeObject>('./fixtures/presentation-subset.jsonld')
+  ],
+  [
+    'https://geojson.org/geojson-ld/geojson-context.jsonld',
+    await readJson<NodeObject>('./fixtures/geojson.jsonld')
+  ],
   [mapContext, await readJson<NodeObject>('../dist/site/map/2/context.json')],
   [
     listContext,
@@ -51,6 +71,7 @@ test('the root JSON index links to every published document', async () => {
   const rewrite = await readFile(new URL('_redirects', site), 'utf8')
   assert.match(rewrite, /^\/\s+\/index\.json\s+200$/m)
   const index = await readJson<{
+    'annotation-metadata': Record<string, Record<string, string>>
     maps: Record<string, Record<string, string>>
     lists: Record<string, Record<string, string>>
   }>('../dist/site/index.json')
@@ -61,6 +82,7 @@ test('the root JSON index links to every published document', async () => {
   assert.deepEqual(index.lists, { '1': { context: '/lists/1/context.json' } })
   const indexedPaths = []
   for (const version of [
+    ...Object.values(index['annotation-metadata']),
     ...Object.values(index.maps),
     ...Object.values(index.lists)
   ]) {
@@ -75,6 +97,36 @@ test('the root JSON index links to every published document', async () => {
     publishedPaths.push(path)
   }
   assert.deepEqual(indexedPaths.sort(), publishedPaths.sort())
+})
+
+test('analysis vocabulary describes the terms used by the annotation context', async () => {
+  const vocabulary = await readJson<NodeObject>(
+    '../dist/site/annotation-metadata/1/vocabulary.json'
+  )
+  const expanded = await jsonld.expand(vocabulary, options)
+  const context = await readJson<{
+    '@context': { allmapsAnalysis: { '@context': Record<string, string> } }
+  }>('../dist/site/annotation-metadata/1/context.json')
+  const terms = context['@context'].allmapsAnalysis['@context']
+  const rdfs = 'http://www.w3.org/2000/01/rdf-schema#'
+  for (const field of ['scale', 'area', 'year']) {
+    const term = expanded.find((node) => node['@id'] === terms[field])
+    assert.ok(term, field)
+    assert.deepEqual(term['@type'], [
+      'http://www.w3.org/1999/02/22-rdf-syntax-ns#Property'
+    ])
+    assert.deepEqual(term[rdfs + 'label'], [
+      { '@language': 'en', '@value': field }
+    ])
+    const comment = z.object({
+      '@language': z.literal('en'),
+      '@value': z.string().min(1)
+    })
+    comment
+      .array()
+      .min(1)
+      .parse(term[rdfs + 'comment'])
+  }
 })
 
 for (const [version, schema] of [
@@ -161,6 +213,57 @@ test('map expansion preserves IIIF identities, ordered coordinates and CRS', asy
       '@list': map2.resourceMask.map((point) => ({ '@list': values(point) }))
     }
   ])
+})
+
+test('version links, resource pages and body analysis expand in generated annotations', async () => {
+  const seeAlso = 'http://www.w3.org/2000/01/rdf-schema#seeAlso'
+  const hasVersion = 'http://purl.org/dc/terms/hasVersion'
+  const analysis = origin + '/terms/analysis'
+  const imagePage = {
+    id: 'https://example.org/images/a',
+    type: 'AnnotationPage',
+    hasVersion: 'https://example.org/images/a@1'
+  }
+  const map = {
+    ...map2,
+    hasVersion: 'https://example.org/maps/a@1',
+    resource: { ...map2.resource, seeAlso: [imagePage] },
+    allmapsAnalysis: { area: 0, scale: 0.06, year: 1890 }
+  }
+  const annotation = generateSingleAnnotation(map, { allmaps: true })
+  const assertLinks = {
+    [seeAlso]: [
+      {
+        '@id': imagePage.id,
+        '@type': ['http://www.w3.org/ns/activitystreams#OrderedCollectionPage'],
+        [hasVersion]: [{ '@id': imagePage.hasVersion }]
+      }
+    ]
+  }
+  const assertAnalysis = {
+    [analysis]: [
+      {
+        [origin + '/terms/resourcePixelsPerGroundMetre']: [{ '@value': 0.06 }],
+        [origin + '/terms/maskAreaSquareMetres']: [{ '@value': 0 }],
+        [origin + '/terms/year']: [{ '@value': 1890 }]
+      }
+    ]
+  }
+  const [expanded] = await jsonld.expand(annotation as NodeObject, options)
+  const oa = 'http://www.w3.org/ns/oa#'
+  assert.partialDeepStrictEqual(expanded, {
+    [hasVersion]: [{ '@id': map.hasVersion }],
+    [oa + 'hasTarget']: [{ [oa + 'hasSource']: [assertLinks] }],
+    [oa + 'hasBody']: [assertAnalysis]
+  })
+  const [expandedMap] = await jsonld.expand(
+    map as unknown as NodeObject,
+    options
+  )
+  assert.partialDeepStrictEqual(expandedMap, {
+    [mapTerms + 'resource']: [assertLinks],
+    ...assertAnalysis
+  })
 })
 
 test('map v2 expands timestamps and keeps extension metadata as JSON', async () => {

@@ -5,6 +5,10 @@ import {
   SerializedGeoreferencedMap2Schema
 } from '@allmaps/annotation/serialized'
 
+export {
+  annotationMetadataContext,
+  annotationMetadataVocabulary
+} from './annotation-metadata.js'
 export { map2Context } from './map-v2.js'
 
 function mapSchema(version: number, schema: z.ZodType) {

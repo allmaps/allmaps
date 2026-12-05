@@ -2,7 +2,11 @@ import type { Pagination } from './shared/pagination.js'
 
 import type { Polygon } from 'geojson'
 
-import type { GeoreferencedMap } from '@allmaps/annotation'
+import type {
+  GeoreferencedMap,
+  LinkedResource,
+  AnnotationMetadata
+} from '@allmaps/annotation'
 import type { LanguageString } from '@allmaps/iiif-parser'
 
 import type { DbMap } from '@allmaps/db'
@@ -128,25 +132,8 @@ export type DbRow = {
 
 // Output types
 
-export type ApiMap = GeoreferencedMap & {
-  geoMask?: Polygon
-  _allmaps?: {
-    id: string
-    version: string
-    image:
-      | {
-          id: string
-          version: string
-          canvases: {
-            id: string
-            manifests: {
-              id: string
-            }[]
-          }[]
-        }
-      | undefined
-    year?: number
-    scale?: number
-    area?: number
+export type ApiMap = GeoreferencedMap &
+  AnnotationMetadata & {
+    resource: GeoreferencedMap['resource'] & LinkedResource
+    geoMask?: Polygon
   }
-}

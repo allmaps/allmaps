@@ -288,7 +288,7 @@ test.each([false, true])(
     )
     const pages = await readPages(`${base}/maps?limit=2`, order, execute)
     expect(
-      pages.flat().map((row) => row._allmaps!.version.split('@').at(-1))
+      pages.flat().map((row) => row.hasVersion!.split('@').at(-1))
     ).toEqual(expected.rows.map((row) => row.checksum))
   }
 )

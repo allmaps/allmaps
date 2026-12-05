@@ -113,27 +113,13 @@ export async function queryMaps(
               uri: true,
               label: true
             },
-            where: params.canvasId
-              ? {
-                  id: {
-                    eq: params.canvasId
-                  }
-                }
-              : undefined,
             with: {
               manifests: {
                 columns: {
                   id: true,
                   uri: true,
                   label: true
-                },
-                where: params.manifestId
-                  ? {
-                      id: {
-                        eq: params.manifestId
-                      }
-                    }
-                  : undefined
+                }
               }
             }
           },
@@ -266,7 +252,9 @@ export async function queryMaps(
 
   if (responseOptions.format === 'annotation') {
     const annotationFromRow = (row: DbRow) =>
-      generateSingleAnnotation(fromDbRow(row, annotationsBaseUrl))
+      generateSingleAnnotation(fromDbRow(row, annotationsBaseUrl), {
+        allmaps: true
+      })
 
     if (responseOptions.singular) return annotationFromRow(rows[0])
 
