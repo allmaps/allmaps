@@ -508,47 +508,12 @@ describe('image classification through ShareDB', () => {
       'utf8'
     )
     await context.client.exec(migration)
-    const beforeBackfill = await context.db.select().from(schema.images)
-    expect(beforeBackfill.every((image) => image.containsMaps === null)).toBe(
-      true
-    )
-    // Simulate a first map saved by an old Live writer after schema deployment.
-    const lateImage = unmappedImage()
-    const [existingMap] = await context.db.select().from(schema.maps).limit(1)
-    await context.db.insert(schema.maps).values({
-      ...existingMap!,
-      id: 'rollout-map',
-      checksum: 'rollout-map',
-      imageId: lateImage.id,
-      latest: true
-    })
-    // Preserve a classification written by a new Live writer before backfill.
-    const classifiedId = context.seedCatalog!.maps[0].imageId
-    await context.db
-      .update(schema.images)
-      .set({ containsMaps: false })
-      .where(eq(schema.images.id, classifiedId))
-    const backfill = await readFile(
-      new URL(
-        '../../../packages/db/scripts/backfill-image-contains-maps.sql',
-        import.meta.url
-      ),
-      'utf8'
-    )
-    await context.client.exec(backfill)
-    await context.client.exec(backfill)
     const images = await context.db.select().from(schema.images)
     for (const image of images) {
       const mapped = context.seedCatalog!.maps.some(
         (map) => map.imageId === image.id
       )
-      expect(image.containsMaps, image.id).toBe(
-        image.id === classifiedId
-          ? false
-          : mapped || image.id === lateImage.id
-            ? true
-            : null
-      )
+      expect(image.containsMaps, image.id).toBe(mapped ? true : null)
     }
   })
 })

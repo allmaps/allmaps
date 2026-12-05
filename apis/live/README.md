@@ -66,11 +66,11 @@ like the map rows; ShareDB remains the versioned source of truth. Classification
 revisions do not create map-history rows or change existing map checksums.
 Image URI migrations preserve the marker and its SQL projection.
 
-Apply the database migration before deploying the APIs, then run the
-[post-deployment backfill](../../packages/db/README.md#image-classification-deployment)
-after all Live writers have been updated. It initializes unclassified images
-with current maps to `true` using the maps table; other images remain `null`.
-REST image filtering uses this column without reading ShareDB snapshots.
+The database migration adds the column and initializes images with current maps
+to `true` using the maps table; other images remain `null`. Follow the
+[deployment order](../../packages/db/README.md#image-classification-deployment)
+to avoid old writers missing the backfill. REST image filtering uses this column
+without reading ShareDB snapshots.
 
 This phase only adds backend support. The current Editor does not understand
 the marker document yet; its UI, document parsing, and undo/redo support are

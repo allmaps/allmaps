@@ -69,18 +69,10 @@ pnpm --filter @allmaps/tools-apis run statistics --mode refresh --db pglite --da
 
 ## Image classification deployment
 
-1. Apply the migration that adds `iiif.images.contains_maps` and let it commit.
-   The schema migration does not backfill rows, so its exclusive table lock is
-   released before the backfill starts.
-2. Deploy the updated APIs and wait until all old Live writers have exited.
-   Old writers do not populate the new column when adding maps.
-3. Run the backfill in a separate transaction, using the target database URL:
+The migration adds `iiif.images.contains_maps` and backfills `true` for images
+with current maps. Other images remain unknown (`null`). It uses the maps table
+without querying ShareDB snapshots.
 
-   ```sh
-   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db/scripts/backfill-image-contains-maps.sql
-   ```
-
-The backfill uses current map rows, without querying ShareDB snapshots. It sets
-only unknown (`null`) classifications with current maps to `true`, preserving
-explicit `false` classifications and values already projected by new writers.
-It is safe to rerun, including to catch maps created by old writers during rollout.
+Stop old Live writers before applying the migration, then deploy the updated
+APIs. This prevents old writers from adding maps without updating the new column
+after the backfill.
