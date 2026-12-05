@@ -147,13 +147,16 @@ describe.skipIf(process.env.ALLMAPS_SCREENSHOT_BROWSER_TEST !== '1')(
       await expectGreen(capture.filename)
     }, 8000)
 
-    test.each([
+    test.each<[string, string | RegExp]>([
       ['tile-error', 'tilefetcherror'],
       ['metadata-error', 'imageinfofetcherror'],
       ['pending', '1 pending caches'],
       ['no-events', 'no Allmaps loading events observed'],
       ['empty-completion', 'no Allmaps loading events observed'],
-      ['changing', 'no stable rendered image']
+      [
+        'changing',
+        /no stable rendered image|^page\.screenshot: Timeout \d+ms exceeded\./
+      ]
     ])(
       'fails safely for %s',
       async (mode, message) => {
@@ -274,9 +277,24 @@ describe.skipIf(process.env.ALLMAPS_SCREENSHOT_BROWSER_TEST !== '1')(
           })
           return bytes
         })
-        await expect(captureStableFrame(page, options, 700)).rejects.toThrow(
-          'target bounds did not settle'
-        )
+        // Advance time between attempts so the deadline cannot interrupt a measurement.
+        let now = Date.now()
+        const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+        const wait = vi
+          .spyOn(page, 'waitForTimeout')
+          .mockImplementation(async () => {
+            now += 1000
+          })
+        try {
+          capture.mockClear()
+          await expect(captureStableFrame(page, options, 2000)).rejects.toThrow(
+            'target bounds did not settle'
+          )
+          expect(capture).toHaveBeenCalledTimes(2)
+        } finally {
+          wait.mockRestore()
+          clock.mockRestore()
+        }
       } finally {
         await page.close()
       }

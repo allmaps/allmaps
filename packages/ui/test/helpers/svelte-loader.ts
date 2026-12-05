@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { compile, compileModule } from 'svelte/compiler'
 
+const client = typeof window !== 'undefined'
+
 export const svelteLoader = registerHooks({
   resolve(specifier, context, next) {
     if (specifier.startsWith('$lib/')) {
@@ -21,7 +23,11 @@ export const svelteLoader = registerHooks({
     try {
       return next(specifier, {
         ...context,
-        conditions: [...context.conditions, 'svelte']
+        conditions: [
+          ...context.conditions,
+          'svelte',
+          ...(client ? ['browser'] : [])
+        ]
       })
     } catch (error) {
       if (!specifier.startsWith('.')) throw error
@@ -37,7 +43,10 @@ export const svelteLoader = registerHooks({
       const compiler = url.endsWith('.svelte') ? compile : compileModule
       return {
         format: 'module',
-        source: compiler(source, { filename, generate: 'server' }).js.code,
+        source: compiler(source, {
+          filename,
+          generate: client ? 'client' : 'server'
+        }).js.code,
         shortCircuit: true
       }
     }

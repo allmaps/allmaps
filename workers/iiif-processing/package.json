@@ -7,7 +7,7 @@
   "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "wrangler dev src/local.ts --ip 127.0.0.1 --port 8787 --local --env dev --compatibility-date 2026-10-12",
-    "types": "wrangler types && tsc --noEmit",
+    "types": "wrangler types --check && tsc --noEmit",
     "cf-typegen": "wrangler types",
     "deploy": "wrangler deploy",
     "deploy:dev": "wrangler deploy --env dev",

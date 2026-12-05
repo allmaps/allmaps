@@ -22,7 +22,7 @@
     "dev": "wrangler dev --port $(../../port.js tileserver) --env dev --env-file ../../.env.localhost --env-file ./.env.override --env-file ../../.env.localhost.local",
     "lint": "prettier --ignore-path ../../.gitignore --check src test scripts && eslint src test scripts --ext .js,.ts",
     "cf-typegen": "wrangler types",
-    "types": "tsc --noEmit",
+    "types": "wrangler types --check && tsc --noEmit",
     "format": "prettier --ignore-path ../../.gitignore --write src test scripts",
     "test": "vitest run",
     "test:watch": "vitest",
