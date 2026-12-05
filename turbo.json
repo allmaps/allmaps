@@ -9,7 +9,15 @@
         "vite.config.ts",
         "svelte.config.js"
       ],
-      "outputs": ["dist/**", "build/**", ".screenshots/manifest.json"],
+      "outputs": [
+        "dist/**",
+        "build/**",
+        "pkg/**",
+        ".svelte-kit/output/**",
+        ".svelte-kit/cloudflare/**",
+        ".svelte-kit/cloudflare-tmp/**",
+        ".screenshots/manifest.json"
+      ],
       "dependsOn": ["^build", "copy-between"]
     },
     "types": {
