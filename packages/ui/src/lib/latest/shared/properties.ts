@@ -1,4 +1,7 @@
-import type { GeoreferencedMap } from '@allmaps/annotation'
+import {
+  AnnotationMetadataSchema,
+  type GeoreferencedMap
+} from '@allmaps/annotation'
 
 import type { Properties } from '$lib/latest/shared/types.js'
 
@@ -52,17 +55,15 @@ export function getProperties(
   map: GeoreferencedMap,
   apiMap: unknown
 ): Properties {
-  // TODO: create new type for API output
-  // maybe with https://github.com/trpc/trpc
-
-  type _Allmaps = {
-    area: number
-  }
-
+  const legacy = map._allmaps
+  const area =
+    AnnotationMetadataSchema.safeParse(apiMap).data?.allmapsAnalysis?.area ??
+    (legacy && typeof legacy === 'object' && 'area' in legacy
+      ? legacy.area
+      : undefined)
   let areaStr
-  if (apiMap && typeof apiMap === 'object' && '_allmaps' in apiMap) {
-    const _allmaps = apiMap._allmaps as _Allmaps
-    const areaSqKm = _allmaps.area / (1000 * 1000)
+  if (typeof area === 'number') {
+    const areaSqKm = area / (1000 * 1000)
 
     let maximumFractionDigits = 0
     if (areaSqKm < 1) {

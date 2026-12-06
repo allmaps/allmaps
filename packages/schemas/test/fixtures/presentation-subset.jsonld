@@ -1,0 +1,73 @@
+{
+  "@context": {
+    "@version": 1.1,
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "oa": "http://www.w3.org/ns/oa#",
+    "as": "http://www.w3.org/ns/activitystreams#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "iiif_prezi": "http://iiif.io/api/presentation/3#",
+    "id": "@id",
+    "type": "@type",
+    "Annotation": {
+      "@id": "oa:Annotation",
+      "@context": [
+        "http://www.w3.org/ns/anno.jsonld",
+        {
+          "label": {
+            "@id": "rdfs:label",
+            "@container": [
+              "@language",
+              "@set"
+            ],
+            "@context": {
+              "none": "@none"
+            }
+          }
+        }
+      ]
+    },
+    "AnnotationPage": {
+      "@id": "as:OrderedCollectionPage",
+      "@context": [
+        "http://www.w3.org/ns/anno.jsonld",
+        {
+          "label": {
+            "@id": "rdfs:label",
+            "@container": [
+              "@language",
+              "@set"
+            ],
+            "@context": {
+              "none": "@none"
+            }
+          }
+        }
+      ]
+    },
+    "Canvas": {
+      "@id": "iiif_prezi:Canvas",
+      "@context": {
+        "partOf": {
+          "@id": "dcterms:isPartOf",
+          "@type": "@id",
+          "@container": "@set"
+        }
+      }
+    },
+    "Manifest": {
+      "@id": "iiif_prezi:Manifest",
+      "@context": {
+        "partOf": {
+          "@id": "dcterms:isPartOf",
+          "@type": "@id",
+          "@container": "@set"
+        }
+      }
+    },
+    "seeAlso": {
+      "@type": "@id",
+      "@id": "rdfs:seeAlso",
+      "@container": "@set"
+    }
+  }
+}

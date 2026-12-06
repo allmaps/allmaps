@@ -14,8 +14,7 @@ export function isGeoreferencedMap2(
   )
 }
 
-// Type guard that checks if annotation is v1 Georeference Annotation
-export function isAnnotation1(
+export function hasObjectSource(
   annotation: AnnotationAllVersions
 ): annotation is Annotation1 {
   return (
