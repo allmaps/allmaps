@@ -93,8 +93,9 @@ eligible count. To queue a trial, uncheck it and enter a **Limit** such as
 
 Configure the GitHub `production` environment with the `DATABASE_URL` secret
 for previews. Queueing also uses the `CLOUDFLARE_ACCOUNT_ID` and
-`IIIF_QUEUE_ID` variables and the `IIIF_QUEUE_TOKEN` secret. Use the ID of
-the production `iiif-processing` queue and a token that can publish to it.
+`IIIF_QUEUE_ID` variables for the production `iiif-processing` queue. For live runs,
+the workflow uses the `IIIF_QUEUE_TOKEN` secret when configured and falls
+back to the production deployment secret, `CLOUDFLARE_API_TOKEN`.
 
 ## Local development
 
