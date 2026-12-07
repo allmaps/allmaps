@@ -1,12 +1,15 @@
+import timers from 'node:timers/promises'
 import { and, eq, isNull } from 'drizzle-orm'
 import { expect, it, vi } from 'vitest'
 
+import { toDbMap3 } from '@allmaps/api-shared'
 import { schema } from '@allmaps/db'
 import { backfillCommand } from '../../../tools/apis/src/backfill-cli.ts'
 import {
   countCandidates,
   enqueueBackfill
 } from '../../../tools/apis/src/backfill.ts'
+import { fixtureMap } from './fixtures/map.ts'
 import { createTestContext } from './helpers/context.ts'
 
 it('queues each eligible manifest once across pages and respects the limit', async ({
@@ -109,6 +112,59 @@ it('queues a thumbnail only while the georeferenced image needs one', async ({
     .where(eq(schema.images.id, image.id))
   expect(await enqueueBackfill(db, 'thumbnails', { sendBatch })).toBe(0)
   expect(sendBatch).toHaveBeenCalledTimes(1)
+})
+
+it('paces thumbnails by hostname within and between pages', async ({
+  onTestFinished
+}) => {
+  const { db, close } = await createTestContext()
+  onTestFinished(close)
+  // The shared host has two images on the first page and one on the next.
+  const hosts = [
+    'shared.example',
+    'SHARED.example:8443',
+    ...Array.from({ length: 98 }, (_, index) => `host-${index}.example`),
+    'shared.example',
+    'beyond-limit.example'
+  ]
+  const images = hosts.map((host, index) => ({
+    id: index.toString(16).padStart(16, '0'),
+    uri: `https://${host}/iiif/${index}`,
+    data: {}
+  }))
+  const map = await toDbMap3(fixtureMap)
+  await db.insert(schema.images).values(images)
+  await db.insert(schema.maps).values(
+    images.map(({ id }) => ({
+      id,
+      imageId: id,
+      checksum: id,
+      imageChecksum: id,
+      version: 1,
+      map,
+      geoMask: 'SRID=4326;POLYGON((0 0,1 0,1 1,0 0))'
+    }))
+  )
+
+  const sendBatch = vi.fn()
+  const batchesBeforePause: number[] = []
+  const pause = vi.spyOn(timers, 'setTimeout').mockImplementation(async () => {
+    batchesBeforePause.push(sendBatch.mock.calls.length)
+  })
+  onTestFinished(() => pause.mockRestore())
+
+  expect(await enqueueBackfill(db, 'thumbnails', { sendBatch }, 101)).toBe(101)
+  expect(batchesBeforePause).toEqual([1, 2])
+  expect(pause.mock.calls).toEqual([[2000], [2000]])
+  const messages = images.map(({ id }) => ({
+    body: { type: 'thumbnail', imageId: id },
+    contentType: 'json'
+  }))
+  expect(sendBatch.mock.calls).toEqual([
+    [[messages[0], ...messages.slice(2, 100)]],
+    [[messages[1]]],
+    [[messages[100]]]
+  ])
 })
 
 it('rejects thumbnail backfills on dev before connecting to the database or queue', async () => {
