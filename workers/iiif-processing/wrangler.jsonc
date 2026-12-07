@@ -29,7 +29,6 @@
   "r2_buckets": [
     { "binding": "THUMBNAILS", "bucket_name": "allmaps-thumbnails" }
   ],
-  "images": { "binding": "IMAGES" },
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
@@ -42,7 +41,6 @@
       "r2_buckets": [
         { "binding": "THUMBNAILS", "bucket_name": "allmaps-thumbnails-dev" }
       ],
-      "images": { "binding": "IMAGES" },
       "queues": {
         "producers": [
           {
