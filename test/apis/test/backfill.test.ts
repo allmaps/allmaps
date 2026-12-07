@@ -7,8 +7,10 @@ import { schema } from '@allmaps/db'
 import { backfillCommand } from '../../../tools/apis/src/backfill-cli.ts'
 import {
   countCandidates,
-  enqueueBackfill
+  enqueueYears,
+  runBackfill
 } from '../../../tools/apis/src/backfill.ts'
+import { productionThumbnailBucket } from '../../../tools/apis/src/thumbnail-backfill.ts'
 import { fixtureMap } from './fixtures/map.ts'
 import { createTestContext } from './helpers/context.ts'
 
@@ -60,10 +62,10 @@ it('queues each eligible manifest once across pages and respects the limit', asy
   const eligible = ids.slice(2)
   expect(await countCandidates(db, 'years')).toBe(eligible.length)
   const sendBatch = vi.fn().mockResolvedValue(undefined)
-  expect(await enqueueBackfill(db, 'years', { sendBatch }, 1)).toBe(1)
+  expect(await enqueueYears(db, { sendBatch }, 1)).toBe(1)
   expect(sendBatch.mock.calls[0][0]).toHaveLength(1)
   sendBatch.mockClear()
-  expect(await enqueueBackfill(db, 'years', { sendBatch })).toBe(101)
+  expect(await enqueueYears(db, { sendBatch })).toBe(101)
   expect(sendBatch.mock.calls.map(([batch]) => batch.length)).toEqual([100, 1])
   expect(sendBatch.mock.calls.flatMap(([batch]) => batch)).toEqual(
     eligible.map((manifestId) => ({
@@ -89,7 +91,7 @@ it('queues each eligible manifest once across pages and respects the limit', asy
   expect(await countCandidates(db, 'years')).toBe(100)
 })
 
-it('queues a thumbnail only while the georeferenced image needs one', async ({
+it('processes a thumbnail only while the georeferenced image needs one', async ({
   onTestFinished
 }) => {
   const { db, close } = await createTestContext({ seed: 'map' })
@@ -100,18 +102,16 @@ it('queues a thumbnail only while the georeferenced image needs one', async ({
     uri: 'https://maps.example/unused',
     data: {}
   })
-  const sendBatch = vi.fn()
+  const processRound = vi.fn()
   expect(await countCandidates(db, 'thumbnails')).toBe(1)
-  expect(await enqueueBackfill(db, 'thumbnails', { sendBatch })).toBe(1)
-  expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
-    { body: { type: 'thumbnail', imageId: image.id }, contentType: 'json' }
-  ])
+  expect(await runBackfill(db, 'thumbnails', processRound)).toBe(1)
+  expect(processRound).toHaveBeenCalledExactlyOnceWith([image.id])
   await db
     .update(schema.images)
     .set({ thumbnailUpdatedAt: new Date() })
     .where(eq(schema.images.id, image.id))
-  expect(await enqueueBackfill(db, 'thumbnails', { sendBatch })).toBe(0)
-  expect(sendBatch).toHaveBeenCalledTimes(1)
+  expect(await runBackfill(db, 'thumbnails', processRound)).toBe(0)
+  expect(processRound).toHaveBeenCalledTimes(1)
 })
 
 it('paces thumbnails by hostname within and between pages', async ({
@@ -146,21 +146,18 @@ it('paces thumbnails by hostname within and between pages', async ({
     }))
   )
 
-  const sendBatch = vi.fn()
+  const processRound = vi.fn()
   const batchesBeforePause: number[] = []
   const pause = vi.spyOn(timers, 'setTimeout').mockImplementation(async () => {
-    batchesBeforePause.push(sendBatch.mock.calls.length)
+    batchesBeforePause.push(processRound.mock.calls.length)
   })
   onTestFinished(() => pause.mockRestore())
 
-  expect(await enqueueBackfill(db, 'thumbnails', { sendBatch }, 101)).toBe(101)
+  expect(await runBackfill(db, 'thumbnails', processRound, 101)).toBe(101)
   expect(batchesBeforePause).toEqual([1, 2])
   expect(pause.mock.calls).toEqual([[2000], [2000]])
-  const messages = images.map(({ id }) => ({
-    body: { type: 'thumbnail', imageId: id },
-    contentType: 'json'
-  }))
-  expect(sendBatch.mock.calls).toEqual([
+  const messages = images.map(({ id }) => id)
+  expect(processRound.mock.calls).toEqual([
     [[messages[0], ...messages.slice(2, 100)]],
     [[messages[1]]],
     [[messages[100]]]
@@ -173,4 +170,41 @@ it('rejects thumbnail backfills on dev before connecting to the database or queu
       from: 'user'
     })
   ).rejects.toThrow('require --env production')
+})
+
+it('uploads Sharp output to the production bucket with WebP metadata and surfaces failed writes', async ({
+  onTestFinished
+}) => {
+  const put = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response('{}'))
+    .mockResolvedValueOnce(new Response(null, { status: 403 }))
+  onTestFinished(() => put.mockRestore())
+  const bucket = productionThumbnailBucket({
+    CLOUDFLARE_ACCOUNT_ID: 'account',
+    CLOUDFLARE_API_TOKEN: 'test-token'
+  })
+  const key = 'image/256.webp'
+  const bytes = new Uint8Array([1, 2, 3])
+  const metadata = {
+    httpMetadata: {
+      contentType: 'image/webp',
+      cacheControl: 'public, max-age=3600'
+    }
+  }
+  await bucket.put(key, bytes, metadata)
+  expect(put).toHaveBeenCalledWith(
+    'https://api.cloudflare.com/client/v4/accounts/account/r2/buckets/allmaps-thumbnails/objects/' +
+      key,
+    expect.objectContaining({
+      method: 'PUT',
+      body: bytes,
+      headers: {
+        Authorization: 'Bearer test-token',
+        'Content-Type': 'image/webp',
+        'Cache-Control': 'public, max-age=3600'
+      }
+    })
+  )
+  await expect(bucket.put(key, bytes, metadata)).rejects.toThrow('HTTP 403')
 })

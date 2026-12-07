@@ -1,17 +1,32 @@
 import { eq, sql } from 'drizzle-orm'
 import { schema, type Db, type DbOrTx } from '@allmaps/db'
 import { Image } from '@allmaps/iiif-parser'
-import { missingThumbnails } from '@allmaps/api-shared/db'
-import { thumbnailSource } from './thumbnail-source.js'
+import { missingThumbnails } from './queries/thumbnails.js'
+import { thumbnailSource, type ThumbnailInput } from './thumbnail-source.js'
 
-type ThumbnailBindings = {
-  IMAGES: ImagesBinding
-  THUMBNAILS: Pick<R2Bucket, 'put'>
+export { thumbnailSource, type ThumbnailInput }
+
+export const thumbnailSizes = [256, 512, 1024] as const
+export const thumbnailQuality = 82
+
+export type ThumbnailEncoder = (
+  input: ThumbnailInput
+) => Promise<{ size: number; bytes: Uint8Array<ArrayBuffer> }[]>
+
+export type ThumbnailBucket = {
+  put(
+    key: string,
+    bytes: Uint8Array<ArrayBuffer>,
+    options: {
+      httpMetadata: { contentType: string; cacheControl: string }
+    }
+  ): Promise<unknown>
 }
 
 export function publishThumbnails(
   db: Db,
-  env: ThumbnailBindings,
+  bucket: ThumbnailBucket,
+  encode: ThumbnailEncoder,
   imageId: string
 ) {
   return db.transaction(async (tx) => {
@@ -19,13 +34,14 @@ export function publishThumbnails(
     await tx.execute(
       sql`select pg_advisory_xact_lock(5231, hashtext(${imageId}))`
     )
-    return renderThumbnails(tx, env, imageId)
+    return renderThumbnails(tx, bucket, encode, imageId)
   })
 }
 
 export async function renderThumbnails(
   db: DbOrTx,
-  env: ThumbnailBindings,
+  bucket: ThumbnailBucket,
+  encode: ThumbnailEncoder,
   imageId: string
 ) {
   if (!(await missingThumbnails(db, 'image', imageId)).length) return
@@ -35,26 +51,11 @@ export async function renderThumbnails(
   })
   if (!source?.data) return
   const thumbnail = await thumbnailSource(Image.parse(source.data))
-  const thumbnails: { size: number; bytes: ArrayBuffer }[] = []
-  for (const size of [256, 512, 1024]) {
-    try {
-      const result = await env.IMAGES.input(thumbnail.blob.stream())
-        .transform({ width: size, height: size, fit: 'scale-down' })
-        .output({ format: 'image/webp', quality: 82 })
-      thumbnails.push({ size, bytes: await result.response().arrayBuffer() })
-    } catch (cause) {
-      const detail = cause instanceof Error ? cause.message : String(cause)
-      throw new Error(
-        'Could not generate ' +
-          size +
-          'px thumbnail from ' +
-          thumbnail.source +
-          ': ' +
-          detail,
-        { cause }
-      )
-    }
-  }
+  const thumbnails = await encode(thumbnail.input).catch((cause) => {
+    throw new Error('Could not generate thumbnails from ' + thumbnail.source, {
+      cause
+    })
+  })
 
   // Fetch and encode before taking the lock so slow IIIF servers don't block edits.
   const { images } = schema
@@ -69,7 +70,7 @@ export async function renderThumbnails(
     if (source.checksum !== current.checksum)
       throw new Error('Image changed while rendering thumbnails')
     for (const { size, bytes } of thumbnails) {
-      await env.THUMBNAILS.put(`${imageId}/${size}.webp`, bytes, {
+      await bucket.put(`${imageId}/${size}.webp`, bytes, {
         httpMetadata: {
           contentType: 'image/webp',
           cacheControl: 'public, max-age=3600'

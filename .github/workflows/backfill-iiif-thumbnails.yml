@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Count eligible images without queueing jobs
+        description: Count eligible images without writing thumbnails
         type: boolean
         default: true
         required: true
@@ -25,5 +25,4 @@ jobs:
       limit: ${{ inputs.limit }}
     secrets:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      IIIF_QUEUE_TOKEN: ${{ secrets.IIIF_QUEUE_TOKEN }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

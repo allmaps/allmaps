@@ -1,16 +1,24 @@
 import jpeg from 'jpeg-js'
-import png from 'upng-js'
+import { imageSize } from 'image-size'
 import { Image } from '@allmaps/iiif-parser'
-import { ResponseError } from '@allmaps/api-shared'
+import { ResponseError } from './shared/errors.js'
 import {
   describeIiifResponse,
   fetchIiifResource,
   looksLikeHtml
-} from '@allmaps/api-shared/db'
+} from './queries/iiif.js'
 
-const maxSourcePixels = 16_000_000
-// Bound the decoded RGBA canvas and PNG encoder working memory.
-const maxCanvasPixels = 2 * 1024 * 1024
+export type ThumbnailInput =
+  | ArrayBuffer
+  | {
+      data: Uint8ClampedArray<ArrayBuffer>
+      width: number
+      height: number
+    }
+
+const jpegFormat = { preferredFormats: ['jpg'] }
+const maxEdge = 2000
+const maxSourcePixels = 2 * 1024 * 1024
 const maxTileCount = 64
 const maxSourceBytes = 20 * 1024 * 1024
 
@@ -22,8 +30,8 @@ export async function thumbnailSource(info: Image) {
       { width: edge, height: edge },
       'contain'
     )
-    if (!Array.isArray(request))
-      return fetchImage(info.getImageUrl(request), signal)
+    if (!Array.isArray(request) && request.size && bounded(request.size))
+      return fetchImage(info.getImageUrl(request, jpegFormat), signal)
   }
 
   // Level 0 publishers may advertise a fixed set of sizes. Prefer the closest
@@ -31,7 +39,7 @@ export async function thumbnailSource(info: Image) {
   const advertised = info.sizes
     ?.filter(
       ({ width, height }) =>
-        width * height <= maxSourcePixels &&
+        bounded({ width, height }) &&
         width <= (info.maxWidth ?? Infinity) &&
         height <= (info.maxHeight ?? Infinity) &&
         width * height <= (info.maxArea ?? Infinity)
@@ -42,9 +50,24 @@ export async function thumbnailSource(info: Image) {
         Math.abs(Math.log(Math.max(b.width, b.height) / edge))
     )[0]
   if (advertised)
-    return fetchImage(info.getImageUrl({ size: advertised }), signal)
+    return fetchImage(
+      info.getImageUrl({ size: advertised }, jpegFormat),
+      signal
+    )
+
+  if (
+    bounded(info) &&
+    info.width <= (info.maxWidth ?? Infinity) &&
+    info.height <= (info.maxHeight ?? Infinity) &&
+    info.width * info.height <= (info.maxArea ?? Infinity)
+  )
+    return fetchImage(info.getImageUrl({}, jpegFormat), signal)
 
   return stitchTiles(info, edge, signal)
+}
+
+function bounded({ width, height }: { width: number; height: number }) {
+  return Math.max(width, height) <= maxEdge && width * height <= maxSourcePixels
 }
 
 async function stitchTiles(info: Image, edge: number, signal: AbortSignal) {
@@ -53,7 +76,7 @@ async function stitchTiles(info: Image, edge: number, signal: AbortSignal) {
     .filter(({ columns, rows, scaleFactor }) => {
       const width = Math.ceil(info.width / scaleFactor)
       const height = Math.ceil(info.height / scaleFactor)
-      return columns * rows <= maxTileCount && width * height <= maxCanvasPixels
+      return columns * rows <= maxTileCount && bounded({ width, height })
     })
     .sort(
       (a, b) =>
@@ -68,19 +91,19 @@ async function stitchTiles(info: Image, edge: number, signal: AbortSignal) {
   const width = Math.ceil(info.width / level.scaleFactor)
   const height = Math.ceil(info.height / level.scaleFactor)
   let remainingBytes = maxSourceBytes
-  const pixels = new Uint8Array(width * height * 4)
+  const pixels = new Uint8ClampedArray(width * height * 4)
   for (let row = 0; row < level.rows; row++) {
     for (let column = 0; column < level.columns; column++) {
       const tile = info.getTileImageRequest(level, column, row)
-      const url = info.getImageUrl(tile, { preferredFormats: ['jpg'] })
-      const { blob, source } = await fetchImage(url, signal, remainingBytes)
-      remainingBytes -= blob.size
-      const tileBytes = new Uint8Array(await blob.arrayBuffer())
+      const url = info.getImageUrl(tile, jpegFormat)
+      const { input, source } = await fetchImage(url, signal, remainingBytes)
+      remainingBytes -= input.byteLength
+      const tileBytes = new Uint8Array(input)
       let decoded
       try {
         decoded = jpeg.decode(tileBytes, {
           useTArray: true,
-          maxResolutionInMP: maxCanvasPixels / 1_000_000,
+          maxResolutionInMP: maxSourcePixels / 1_000_000,
           maxMemoryUsageInMB: 40
         })
       } catch (cause) {
@@ -104,9 +127,7 @@ async function stitchTiles(info: Image, edge: number, signal: AbortSignal) {
     }
   }
   return {
-    blob: new Blob([png.encode([pixels.buffer], width, height, 0)], {
-      type: 'image/png'
-    }),
+    input: { data: pixels, width, height },
     source: 'assembled IIIF tiles'
   }
 }
@@ -139,5 +160,14 @@ async function fetchImage(
   if (looksLikeHtml(await blob.slice(0, 512).text())) {
     throw new Error('Expected an image, received HTML: ' + source)
   }
-  return { blob, source }
+  const input = await blob.arrayBuffer()
+  let dimensions
+  try {
+    dimensions = imageSize(new Uint8Array(input))
+  } catch {
+    throw new ResponseError('Invalid IIIF JPEG: ' + source, 422)
+  }
+  if (dimensions.type !== 'jpg' || !bounded(dimensions))
+    throw new ResponseError('Expected a bounded IIIF JPEG: ' + source, 422)
+  return { input, source }
 }

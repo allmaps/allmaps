@@ -49,10 +49,12 @@ image information document. If an edit arrives first, a later image import can
 queue the thumbnails after saving the document. Both imports and Live edits
 use this eligibility check. Each thumbnail message contains one canonical image ID.
 
-The workflow fetches one IIIF representation, using a bounded tile grid when
-the source only supports tiles. Cloudflare Images encodes three WebPs with
-maximum long edges of 256, 512 and 1024 pixels. Each keeps the aspect ratio
-and available resolution of the source. Append `/{imageId}/{size}.webp` to
+The workflow requests a JPEG close to 1024 pixels on the longest edge.
+For fixed-size services it chooses the closest supported rendition within
+the input budget (2000 pixels per edge and two megapixels). For tile-only
+services it assembles a bounded grid of JPEG tiles. jSquash encodes WebPs
+at quality 82 with maximum long edges of 256, 512 and 1024 pixels.
+Each keeps the aspect ratio and available resolution of the source. Append `/{imageId}/{size}.webp` to
 the hostname for the environment.
 
 | Environment | Public hostname              | R2 bucket                | Queue                 |
@@ -65,7 +67,7 @@ The workflow sets `iiif.images.thumbnail_updated_at` after all three writes
 succeed. Retrying an interrupted upload overwrites the same keys. Importing
 changed image metadata clears the timestamp and makes the image eligible again.
 
-Each hosted Worker uses the `IMAGES` binding, the `THUMBNAILS` R2 binding and
+Each hosted Worker uses the `THUMBNAILS` R2 binding and
 its own `IIIF_QUEUE` producer. Apply the database migration before deploying
 and enable the [Live API queue producer](../../apis/live/README.md#queue-image-thumbnails).
 
@@ -93,34 +95,27 @@ A dry run counts eligible manifests or images and shows how many the limit
 would select. Each year message covers one saved manifest and its canvases.
 The backfill skips a manifest when its year row matches the saved source
 checksum and both the manifest and canvas processor versions are current.
-This includes completed scans that found no years. A thumbnail message covers all three sizes
-for one eligible image. Bulk thumbnail submission is production-only.
+This includes completed scans that found no years.
 
-Thumbnail backfills read 100 images at a time and queue one image per IIIF
-hostname in each round. After the queue accepts a round, the command waits
-at least two seconds before submitting the next, including across pages.
-Cloudflare processes images asynchronously, so downloads can still overlap.
-
-Omit `--limit` to queue all eligible resources. The command returns after the
-queue accepts the batches. Let the workflows finish before rerunning a
-limited backfill, since in-flight resources can still appear in the selection.
+The production thumbnail backfill uses Sharp on the GitHub runner. It pages
+through 100 eligible images at a time, processes one image at a time and
+spaces rounds for the same publisher by at least two seconds. It uploads
+the same three WebPs directly to the production R2 bucket. Rerunning after
+an interruption skips completed images and retries incomplete ones. The GitHub
+runner allows up to six hours for a thumbnail backfill.
 
 ### Run a production backfill from GitHub
 
 In **Actions**, select **Backfill IIIF years** or **Backfill IIIF thumbnails**,
-then **Run workflow** on `main`. Leave **Dry run** checked to preview the
-eligible count. To queue a trial, uncheck it and enter a **Limit** such as
-`10`. A blank limit selects all eligible manifests (years) or images
-(thumbnails). The run finishes once Cloudflare accepts the jobs.
+then **Run workflow** on `main`. Leave **Dry run** checked to count eligible
+resources. For a trial, uncheck it and enter a **Limit** such as `10`.
+A blank limit selects all eligible resources.
 
-The GitHub job has a 60-minute timeout. For large thumbnail backfills
-dominated by one host, use limited runs that fit within the hour.
-
-Configure the GitHub `production` environment with the `DATABASE_URL` secret
-for previews. Queueing also uses the `CLOUDFLARE_ACCOUNT_ID` and
-`IIIF_QUEUE_ID` variables for the production `iiif-processing` queue. For live runs,
-the workflow uses the `IIIF_QUEUE_TOKEN` secret when configured and falls
-back to the production deployment secret, `CLOUDFLARE_API_TOKEN`.
+Set the `DATABASE_URL` secret for both jobs. Live thumbnail runs also need
+the `CLOUDFLARE_ACCOUNT_ID` variable and a `CLOUDFLARE_API_TOKEN` secret
+with R2 object write access to `allmaps-thumbnails`. Live year runs use
+`CLOUDFLARE_ACCOUNT_ID`, `IIIF_QUEUE_ID` and `IIIF_QUEUE_TOKEN`,
+falling back to `CLOUDFLARE_API_TOKEN` for the queue token.
 
 ## Local development
 
