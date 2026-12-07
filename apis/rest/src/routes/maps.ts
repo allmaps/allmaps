@@ -17,6 +17,10 @@ import {
   mapSortDescription
 } from '@allmaps/api-shared/elysia'
 
+import {
+  batchImportTasks,
+  type ProcessingQueue
+} from '@allmaps/api-shared/processing'
 import { validateGeoreferencedMap } from '@allmaps/annotation'
 import type { Db } from '@allmaps/db'
 
@@ -24,7 +28,8 @@ import {
   queryMaps,
   queryChecksums,
   archiveMap,
-  resolveImageServices
+  resolveImageServices,
+  uploadedMapManifestTasks
 } from '@allmaps/api-shared/db'
 
 import {
@@ -119,7 +124,13 @@ const mapRoute = new RegExpRoute<{
   }
 )
 
-async function writeMaps(db: Db, env: RestEnv, body: unknown, mapId?: string) {
+async function writeMaps(
+  db: Db,
+  env: RestEnv,
+  body: unknown,
+  queue?: ProcessingQueue,
+  mapId?: string
+) {
   if (!env.LIVE_IMPORT_SECRET) {
     return error(503, 'Georeference imports are not configured')
   }
@@ -169,10 +180,34 @@ async function writeMaps(db: Db, env: RestEnv, body: unknown, mapId?: string) {
       response.status
     )
   }
-  return response.json()
+  const saved = (await response.json()) as object | object[]
+  try {
+    const tasks = await uploadedMapManifestTasks(db, maps)
+    for (const batch of batchImportTasks(tasks)) {
+      if (!queue) throw new Error('IIIF queue is unavailable')
+      await queue.sendBatch(batch)
+    }
+  } catch (cause) {
+    console.error('Maps saved but manifest scheduling failed', cause)
+    // Keep the successful save and its IDs visible to clients, even if a batch failed.
+    const warning = {
+      manifestProcessingWarning:
+        'Maps saved, but manifest processing could not be queued.'
+    }
+    return Array.isArray(saved)
+      ? saved.map((image) => ({ ...image, ...warning }))
+      : { ...saved, ...warning }
+  }
+  return saved
 }
 
-export function createMapsRoutes(betterAuth: BetterAuthContext) {
+const manifestProcessingDescription =
+  'After a successful save, REST queues missing or stale manifest processing using resource.partOf and known canvas links. A queue failure adds manifestProcessingWarning to the saved result.'
+
+export function createMapsRoutes(
+  betterAuth: BetterAuthContext,
+  queue?: ProcessingQueue
+) {
   return createElysia({
     name: 'maps-routes'
   })
@@ -278,7 +313,7 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
       '/maps',
       async ({ env, db, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return writeMaps(db, env, body)
+        return writeMaps(db, env, body, queue)
       },
       {
         admin: true,
@@ -286,7 +321,8 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
           ...adminDetail,
           summary: 'Replace maps on one or more images',
           description:
-            '**Replace all current maps on each submitted image.** Send one `GeoreferencedMap` object or an array of them. Include every map you want to keep on each image. The response groups `mapIds` by `imageId` and `imageUri`. Allmaps admins only.',
+            '**Replace all current maps on each submitted image.** Send one `GeoreferencedMap` object or an array of them. Include every map you want to keep on each image. The response groups `mapIds` by `imageId` and `imageUri`. Allmaps admins only. ' +
+            manifestProcessingDescription,
           tags: ['Maps'],
           requestBody: replaceMapsRequestBody
         }
@@ -341,7 +377,7 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
       '/maps/:mapId',
       async ({ env, db, params, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return writeMaps(db, env, body, params.mapId)
+        return writeMaps(db, env, body, queue, params.mapId)
       },
       {
         admin: true,
@@ -350,7 +386,8 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
           ...adminDetail,
           summary: 'Update a map',
           description:
-            'Save one complete `GeoreferencedMap` object with the source resource, ground control points, and mask. Allmaps uses the map ID from the path. Allmaps admins only.',
+            'Save one complete `GeoreferencedMap` object with the source resource, ground control points, and mask. Allmaps uses the map ID from the path. Allmaps admins only. ' +
+            manifestProcessingDescription,
           tags: ['Maps'],
           requestBody: updateMapRequestBody
         }

@@ -36,3 +36,15 @@ test.each(
     expect(() => importedImageResult(submitted, response)).toThrow()
   }
 )
+
+test('keeps saved IDs when the manifest queue is unavailable', () => {
+  const manifestProcessingWarning =
+    'Maps saved, but manifest processing could not be queued.'
+  expect(
+    importedImageResult(submitted, [{ ...saved, manifestProcessingWarning }])
+  ).toMatchObject({
+    status: 'imported',
+    canonicalImageId: canonical,
+    manifestProcessingWarning
+  })
+})

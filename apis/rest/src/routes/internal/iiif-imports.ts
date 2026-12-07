@@ -4,9 +4,9 @@ import { matchesServiceAuthorization } from '@allmaps/api-shared/service-auth'
 import { setCacheControl } from '@allmaps/api-shared'
 import { createElysia, error } from '../../elysia.js'
 import { checksumSchema } from '../../openapi.js'
-import { submit, type ImportQueue } from '../../imports.js'
+import { submit, type ProcessingQueue } from '../../imports.js'
 
-export function createIiifImportRoutes(queue?: ImportQueue) {
+export function createIiifImportRoutes(queue?: ProcessingQueue) {
   return createElysia({ name: 'iiif-imports' }).post(
     '/internal/iiif/imports/:imageId',
     async ({ db, env, request, params, body, set }) => {

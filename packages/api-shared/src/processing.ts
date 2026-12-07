@@ -33,6 +33,11 @@ export const processingTaskSchema = z.discriminatedUnion('type', [
   importTaskSchema,
   thumbnailTaskSchema,
   z.object({
+    type: z.literal('scan-manifest'),
+    manifestId: z.string().regex(/^[0-9a-f]{16}$/),
+    checksum: z.string().regex(/^[0-9a-f]{16}$/)
+  }),
+  z.object({
     type: z.literal('metadata'),
     manifestId: z.string().regex(/^[0-9a-f]{16}$/),
     kind: z.literal('year')
@@ -56,9 +61,9 @@ const maxBatchMessages = 100
 const metadataBytesPerMessage = 100
 const encoder = new TextEncoder()
 
-export function batchImportTasks(tasks: ImportTask[]) {
-  const batches: ProcessingMessage<ImportTask>[][] = []
-  let batch: ProcessingMessage<ImportTask>[] = []
+export function batchImportTasks<T extends ProcessingTask>(tasks: T[]) {
+  const batches: ProcessingMessage<T>[][] = []
+  let batch: ProcessingMessage<T>[] = []
   let batchBytes = 0
 
   for (const body of tasks) {

@@ -25,13 +25,19 @@ export type ExistingMaps = {
 }
 
 export type MapImportResult = { imageId: string } & (
-  | { status: 'imported'; canonicalImageId: string; mapIds: string[] }
+  | {
+      status: 'imported'
+      canonicalImageId: string
+      mapIds: string[]
+      manifestProcessingWarning?: string
+    }
   | ({ status: 'conflict' } & ExistingMaps)
   | { status: 'failed' }
 )
 
 const savedImageSchema = z.object({
   imageId: z.string().regex(/^[0-9a-f]{16}$/),
+  manifestProcessingWarning: z.string().optional(),
   mapIds: z.array(z.string().min(1)).nonempty()
 })
 
@@ -42,6 +48,7 @@ export function importedImageResult(imageId: string, response: unknown) {
     status: 'imported' as const,
     imageId,
     canonicalImageId: saved.imageId,
+    manifestProcessingWarning: saved.manifestProcessingWarning,
     mapIds: saved.mapIds
   }
 }
