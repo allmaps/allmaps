@@ -155,3 +155,18 @@ test('invalid or pooled migration URLs fail before requests without exposing cre
     )
   }
 })
+
+test('IIIF processing uses a separate pool from both public APIs', () => {
+  for (const environment of [undefined, 'dev']) {
+    const poolId = (directory: string) =>
+      hyperdriveTarget(
+        readWorkerConfiguration(
+          new URL(`../${directory}/wrangler.jsonc`, import.meta.url)
+        ),
+        environment
+      ).id
+    const processing = poolId('workers/iiif-processing')
+    assert.notEqual(processing, poolId('apis/rest'))
+    assert.notEqual(processing, poolId('apis/annotations'))
+  }
+})

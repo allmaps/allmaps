@@ -33,7 +33,7 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "90d27742a8a74d57a6fc301ad1f2bc98"
+      "id": "723f3967dcdb4a6dbf1d0a72ab6c3616"
     }
   ],
   "env": {
@@ -70,7 +70,7 @@
       "hyperdrive": [
         {
           "binding": "HYPERDRIVE",
-          "id": "d0b30a925f434ccfbd8c15279e7071df",
+          "id": "d98b03c2d1374cc79b1cbea565f80a69",
           "localConnectionString": "postgresql://postgres:postgres@127.0.0.1/postgres"
         }
       ]
