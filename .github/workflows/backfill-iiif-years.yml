@@ -1,0 +1,25 @@
+name: Backfill IIIF years
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Count eligible manifests without queueing jobs
+        type: boolean
+        default: true
+        required: true
+      limit:
+        description: Maximum number of manifests (leave blank for all eligible manifests)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  backfill:
+    uses: ./.github/workflows/iiif-backfill.yml
+    with:
+      kind: years
+      dry_run: ${{ inputs.dry_run }}
+      limit: ${{ inputs.limit }}
