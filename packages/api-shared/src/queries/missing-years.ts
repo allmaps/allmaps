@@ -1,10 +1,10 @@
 import { and, eq, gte, isNotNull, isNull, notExists } from 'drizzle-orm'
-import { schema, type Db } from '@allmaps/db'
+import { schema, type DbOrTx } from '@allmaps/db'
 import { yearProcessor } from '@allmaps/iiif-inspector'
 
 const { derivedMetadata, manifests } = schema
 
-export function manifestNeedsYears(db: Db) {
+export function manifestNeedsYears(db: DbOrTx) {
   const completedScan = db
     .select({ kind: derivedMetadata.kind })
     .from(derivedMetadata)

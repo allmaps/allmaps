@@ -9,6 +9,7 @@ import { fixtureMap } from '../../../test/apis/test/fixtures/map.js'
 
 vi.mock('@allmaps/api-shared/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@allmaps/api-shared/db')>()),
+  uploadedMapManifestTasks: vi.fn(async () => []),
   resolveImageServices: vi.fn()
 }))
 
@@ -160,3 +161,66 @@ test('rejects a Live redirect for both import routes', async () => {
   }
   expect(fetch).toHaveBeenCalledTimes(importRoutes.length)
 })
+
+test.each(importRoutes)(
+  'queues manifest work only after %s succeeds',
+  async (path, method) => {
+    const { uploadedMapManifestTasks } = await import('@allmaps/api-shared/db')
+    const manifest = 'https://publisher.example/atlas'
+    const task = {
+      type: 'import',
+      resourceType: 'manifest',
+      url: manifest
+    } as const
+    const sendBatch = vi.fn()
+    const { betterAuth } = createTestAuth(sessionForRole('admin'))
+    const app = new Elysia()
+      .decorate('db', {} as Db)
+      .decorate('env', { ...env, LIVE_IMPORT_SECRET: importSecret })
+      .use(createMapsRoutes(betterAuth, { sendBatch }))
+    const map = {
+      ...fixtureMap,
+      resource: {
+        ...fixtureMap.resource,
+        partOf: [
+          {
+            type: 'Canvas',
+            id: manifest + '/sheet',
+            partOf: [{ type: 'Manifest', id: manifest }]
+          }
+        ]
+      }
+    }
+    const saved =
+      method === 'POST'
+        ? [{ imageId: '0123456789abcdef', mapIds: ['map'] }]
+        : map
+    vi.mocked(uploadedMapManifestTasks).mockResolvedValue([task])
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+        .mockImplementation(() => Response.json(saved))
+    )
+    expect((await app.handle(request(path, map, method))).status).toBe(503)
+    expect(sendBatch).not.toHaveBeenCalled()
+    const response = await app.handle(request(path, map, method))
+    expect(await response.json()).toEqual(saved)
+    expect(uploadedMapManifestTasks).toHaveBeenLastCalledWith(
+      expect.anything(),
+      [map]
+    )
+    expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
+      { contentType: 'json', body: task }
+    ])
+    sendBatch.mockRejectedValueOnce(new Error('queue unavailable'))
+    const partial = await app.handle(request(path, map, method))
+    expect(partial.status).toBe(200)
+    const data = await partial.json()
+    expect(Array.isArray(data) ? data[0] : data).toMatchObject({
+      manifestProcessingWarning: expect.stringContaining('Maps saved')
+    })
+    vi.mocked(uploadedMapManifestTasks).mockResolvedValue([])
+  }
+)

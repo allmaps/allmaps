@@ -4,6 +4,16 @@ Each queue message starts a Cloudflare Workflow that fetches an image informatio
 
 The queue uses the message ID as the Workflow instance ID so redeliveries can acknowledge an existing instance. The dead-letter queue receives messages that exhaust their retries while starting a Workflow. Once the instance starts, its step retries and final import result are visible in Cloudflare Workflows.
 
+Saving maps through REST also schedules their parent manifests. REST follows
+nested `resource.partOf` references and looks up previously indexed canvas
+and image links. Multiple sheets from one manifest share the same import.
+Map uploads and unscoped manifest imports reuse a verified source for 24 hours.
+If year inference is out of date, the worker can inspect the saved JSON.
+The worker checks freshness under the publisher lock so overlapping submissions
+using the declared manifest URI can reuse the first fetch.
+Organization-scoped imports verify the publisher and redirects against their
+current domain permissions.
+
 ## Derived metadata
 
 After verifying an import, the workflow runs each registered processor for the
@@ -16,7 +26,9 @@ has the same year, since publishers can describe a shared canvas differently.
 The final page saves the manifest result (including a null year) and the
 completed canvas processor version. An unchanged manifest can then skip all
 its canvases. Older manifest rows have no completion marker and are scanned
-once on their next import.
+once on their next import. When a pending atlas spans multiple pages,
+concurrent workflows join one scan for the same source revision and processor
+versions. The import waits for that scan to finish.
 
 To add a processor, add a file beside
 [`year.ts`](../../packages/iiif-inspector/src/processors/year.ts), declare its
@@ -44,6 +56,7 @@ the hostname for the environment.
 | Development | `dev.thumbnails.allmaps.org` | `allmaps-thumbnails-dev` | `iiif-processing-dev` |
 | Production  | `thumbnails.allmaps.org`     | `allmaps-thumbnails`     | `iiif-processing`     |
 
+Concurrent thumbnail jobs for one image share a database lock so only one fetches and encodes the image.
 The workflow sets `iiif.images.thumbnail_updated_at` after all three writes
 succeed. Retrying an interrupted upload overwrites the same keys. Importing
 changed image metadata clears the timestamp and makes the image eligible again.

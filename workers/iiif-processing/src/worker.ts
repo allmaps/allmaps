@@ -52,16 +52,75 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
     step: WorkflowStep,
     resourceType: 'manifest' | 'image',
     id: string,
-    kind?: 'year'
+    kind?: 'year',
+    firstPage: MetadataPage | null = null
   ) {
     const processPage = (page: MetadataPage | null) =>
       this.databaseStep(
         step,
         `Inspect metadata, canvas offset ${page?.offset ?? 0}`,
-        (db) => deriveMetadata(db, resourceType, id, page, { kind })
+        (db) =>
+          deriveMetadata(db, resourceType, id, page, {
+            kind,
+            shareLargeScan: !firstPage
+          })
       )
-    let nextPage = await processPage(null)
+    let nextPage = await processPage(firstPage)
+    if (nextPage?.scanId) {
+      await this.waitForManifestScan(
+        step,
+        id,
+        nextPage.checksum,
+        nextPage.scanId
+      )
+      return
+    }
     while (nextPage) nextPage = await processPage(nextPage)
+  }
+
+  private async waitForManifestScan(
+    step: WorkflowStep,
+    manifestId: string,
+    checksum: string,
+    scanId: string
+  ) {
+    const workflows = this.env.PROCESS
+    const id = await step.do('Join manifest scan', async () => {
+      // A later submission can retry an exhausted scan. Concurrent callers
+      // choose the same successor and Cloudflare admits only one instance.
+      for (let attempt = 0; ; attempt++) {
+        const id = attempt ? scanId + '-' + attempt : scanId
+        const { errors } = await workflows.createBatch({
+          instances: [
+            {
+              id,
+              params: { type: 'scan-manifest', manifestId, checksum }
+            }
+          ]
+        })
+        if (!errors.length) return id
+        if (errors[0].code !== 10405) throw new Error(errors[0].message)
+        const existing = await workflows.get(id)
+        const { status } = await existing.status()
+        if (status !== 'errored' && status !== 'terminated') return id
+      }
+    })
+    for (let poll = 0; ; poll++) {
+      const result = await step.do('Check manifest scan ' + poll, async () => {
+        const instance = await workflows.get(id)
+        const { status, error } = await instance.status()
+        return { status, message: error?.message }
+      })
+      if (result.status === 'complete') return
+      if (result.status === 'errored' || result.status === 'terminated')
+        throw new NonRetryableError(
+          result.message ?? 'Manifest scan ' + result.status
+        )
+      await step.sleep(
+        'Wait for manifest scan ' + poll,
+        poll ? '30 seconds' : '5 seconds'
+      )
+    }
   }
 
   async run(event: WorkflowEvent<ProcessingTask>, step: WorkflowStep) {
@@ -74,6 +133,14 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
       await this.databaseStep(step, 'Publish thumbnails', (db) =>
         publishThumbnails(db, this.env, task.imageId)
       )
+      return
+    }
+
+    if (task.type === 'scan-manifest') {
+      await this.processMetadata(step, 'manifest', task.manifestId, undefined, {
+        offset: 0,
+        checksum: task.checksum
+      })
       return
     }
 

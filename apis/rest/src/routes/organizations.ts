@@ -37,7 +37,7 @@ import {
   queryManifests
 } from '@allmaps/api-shared/db'
 
-import { submit, type ImportQueue } from '../imports.js'
+import { submit, type ProcessingQueue } from '../imports.js'
 import { createElysia, createBetterAuthPlugin } from '../elysia.js'
 import {
   adminDetail,
@@ -251,7 +251,7 @@ function organizationsToGeojson(
 export function createOrganizationsRoutes(
   env: RestEnv,
   betterAuth: BetterAuthContext,
-  queue?: ImportQueue
+  queue?: ProcessingQueue
 ) {
   return createElysia({
     name: 'organizations-routes'

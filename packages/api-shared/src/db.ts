@@ -85,6 +85,11 @@ export {
 export { normalizeDomain } from './shared/urls.js'
 export { changeOrganizationMember } from './queries/members.js'
 
+export {
+  uploadedMapManifestTasks,
+  manifestProcessingTasks,
+  recentlyFetchedManifest
+} from './queries/upload-manifests.js'
 export { findMatchingSource } from './queries/freshness.js'
 export { manifestNeedsYears } from './queries/missing-years.js'
 export { missingThumbnails, thumbnailEligible } from './queries/thumbnails.js'

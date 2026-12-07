@@ -6,7 +6,14 @@ import {
 import worker from '../../../workers/iiif-processing/src/worker.ts'
 import { IiifProcessing as LocalIiifProcessing } from '../../../workers/iiif-processing/src/local.ts'
 
-vi.mock('cloudflare:workers', () => ({ WorkflowEntrypoint: class {} }))
+vi.mock('cloudflare:workers', () => ({
+  WorkflowEntrypoint: class {
+    protected readonly env: Env
+    constructor(_context: unknown, env: Env) {
+      this.env = env
+    }
+  }
+}))
 vi.mock('cloudflare:workflows', () => ({ NonRetryableError: Error }))
 
 it('acknowledges running workflows on redelivery and retries failed starts', async () => {
@@ -120,4 +127,71 @@ it('skips thumbnail workflow steps when disabled locally', async () => {
     step as unknown as Parameters<typeof workflow.run>[1]
   )
   expect(step.do).not.toHaveBeenCalled()
+})
+
+it('joins the same large manifest scan and waits for it to finish', async () => {
+  const manifestId = '0123456789abcdef'
+  const checksum = '00abcdef01234567'
+  const scanId = 'scan-' + manifestId + '-' + checksum
+  const instances = new Set<string>()
+  const createBatch = vi.fn(async ({ instances: [request] }) => {
+    if (instances.has(request.id))
+      return { errors: [{ index: 0, code: 10405 }] }
+    instances.add(request.id)
+    return { errors: [] }
+  })
+  const status = vi
+    .fn()
+    .mockResolvedValueOnce({ status: 'running' })
+    .mockResolvedValueOnce({ status: 'running' })
+    .mockResolvedValue({ status: 'complete' })
+  const env = {
+    PROCESS: { createBatch, get: async () => ({ status }) }
+  } as unknown as Env
+  const workflow = new LocalIiifProcessing({} as ExecutionContext, env)
+  const step = {
+    do: async (name: string, operation: () => Promise<unknown>) =>
+      name.startsWith('Inspect metadata')
+        ? { offset: 0, checksum, scanId }
+        : operation(),
+    sleep: vi.fn()
+  }
+  const task = { type: 'metadata', kind: 'year', manifestId } as const
+  const run = () =>
+    workflow.run(
+      { payload: task } as Parameters<typeof workflow.run>[0],
+      step as unknown as Parameters<typeof workflow.run>[1]
+    )
+  await Promise.all([run(), run()])
+  expect([...instances]).toEqual([scanId])
+  expect(createBatch).toHaveBeenCalledWith({
+    instances: [
+      { id: scanId, params: { type: 'scan-manifest', manifestId, checksum } }
+    ]
+  })
+  expect(step.sleep).toHaveBeenCalled()
+})
+
+it('processes the pages of a shared scan without starting another workflow', async () => {
+  const checksum = '00abcdef01234567'
+  const task = {
+    type: 'scan-manifest',
+    manifestId: '0123456789abcdef',
+    checksum
+  } as const
+  const step = {
+    do: vi
+      .fn()
+      .mockResolvedValueOnce({ offset: 128, checksum })
+      .mockResolvedValueOnce(null)
+  }
+  const workflow = new LocalIiifProcessing({} as ExecutionContext, {} as Env)
+  await workflow.run(
+    { payload: task } as Parameters<typeof workflow.run>[0],
+    step as unknown as Parameters<typeof workflow.run>[1]
+  )
+  expect(step.do.mock.calls.map(([name]) => name)).toEqual([
+    'Inspect metadata, canvas offset 0',
+    'Inspect metadata, canvas offset 128'
+  ])
 })

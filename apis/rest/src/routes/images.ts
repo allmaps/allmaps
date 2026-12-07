@@ -1,4 +1,4 @@
-import { submit, type ImportQueue } from '../imports.js'
+import { submit, type ProcessingQueue } from '../imports.js'
 import { t } from 'elysia'
 
 import { apiExamples } from '@allmaps/api-shared/elysia'
@@ -89,7 +89,7 @@ const randomImagesQuerySchema = t.Object({
 export function createImagesRoutes(
   env: RestEnv,
   betterAuth: BetterAuthContext,
-  queue?: ImportQueue
+  queue?: ProcessingQueue
 ) {
   return createElysia({ name: 'images' })
     .use(createBetterAuthPlugin(betterAuth))

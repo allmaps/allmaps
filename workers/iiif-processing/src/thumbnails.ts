@@ -1,12 +1,31 @@
-import { eq } from 'drizzle-orm'
-import { schema, type Db } from '@allmaps/db'
+import { eq, sql } from 'drizzle-orm'
+import { schema, type Db, type DbOrTx } from '@allmaps/db'
 import { Image } from '@allmaps/iiif-parser'
 import { missingThumbnails } from '@allmaps/api-shared/db'
 import { thumbnailSource } from './thumbnail-source.js'
 
-export async function publishThumbnails(
+type ThumbnailBindings = {
+  IMAGES: ImagesBinding
+  THUMBNAILS: Pick<R2Bucket, 'put'>
+}
+
+export function publishThumbnails(
   db: Db,
-  env: { IMAGES: ImagesBinding; THUMBNAILS: Pick<R2Bucket, 'put'> },
+  env: ThumbnailBindings,
+  imageId: string
+) {
+  return db.transaction(async (tx) => {
+    // Serialize only thumbnail workers for this image. Edits can still commit during rendering.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(5231, hashtext(${imageId}))`
+    )
+    return renderThumbnails(tx, env, imageId)
+  })
+}
+
+export async function renderThumbnails(
+  db: DbOrTx,
+  env: ThumbnailBindings,
   imageId: string
 ) {
   if (!(await missingThumbnails(db, 'image', imageId)).length) return
