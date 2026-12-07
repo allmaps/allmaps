@@ -83,6 +83,19 @@ Omit `--limit` to queue all eligible resources. The command returns after the
 queue accepts the batches. Let the workflows finish before rerunning a
 limited backfill, since in-flight resources can still appear in the selection.
 
+### Run a production backfill from GitHub
+
+In **Actions**, select **Backfill IIIF years** or **Backfill IIIF thumbnails**,
+then **Run workflow** on `main`. Leave **Dry run** checked to preview the
+eligible count. To queue a trial, uncheck it and enter a **Limit** such as
+`10`. A blank limit selects all eligible manifests (years) or images
+(thumbnails). The run finishes once Cloudflare accepts the jobs.
+
+Configure the GitHub `production` environment with the `DATABASE_URL` secret
+for previews. Queueing also uses the `CLOUDFLARE_ACCOUNT_ID` and
+`IIIF_QUEUE_ID` variables and the `IIIF_QUEUE_TOKEN` secret. Use the ID of
+the production `iiif-processing` queue and a token that can publish to it.
+
 ## Local development
 
 From the repository root, start the API runner with a shared PGlite database:
