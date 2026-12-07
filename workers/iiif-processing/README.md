@@ -79,6 +79,11 @@ checksum and both the manifest and canvas processor versions are current.
 This includes completed scans that found no years. A thumbnail message covers all three sizes
 for one eligible image. Bulk thumbnail submission is production-only.
 
+Thumbnail backfills read 100 images at a time and queue one image per IIIF
+hostname in each round. After the queue accepts a round, the command waits
+at least two seconds before submitting the next, including across pages.
+Cloudflare processes images asynchronously, so downloads can still overlap.
+
 Omit `--limit` to queue all eligible resources. The command returns after the
 queue accepts the batches. Let the workflows finish before rerunning a
 limited backfill, since in-flight resources can still appear in the selection.
@@ -90,6 +95,9 @@ then **Run workflow** on `main`. Leave **Dry run** checked to preview the
 eligible count. To queue a trial, uncheck it and enter a **Limit** such as
 `10`. A blank limit selects all eligible manifests (years) or images
 (thumbnails). The run finishes once Cloudflare accepts the jobs.
+
+The GitHub job has a 60-minute timeout. For large thumbnail backfills
+dominated by one host, use limited runs that fit within the hour.
 
 Configure the GitHub `production` environment with the `DATABASE_URL` secret
 for previews. Queueing also uses the `CLOUDFLARE_ACCOUNT_ID` and
