@@ -1,0 +1,25 @@
+name: Backfill IIIF thumbnails
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Count eligible images without queueing jobs
+        type: boolean
+        default: true
+        required: true
+      limit:
+        description: Maximum number of images (leave blank for all eligible images)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  backfill:
+    uses: ./.github/workflows/iiif-backfill.yml
+    with:
+      kind: thumbnails
+      dry_run: ${{ inputs.dry_run }}
+      limit: ${{ inputs.limit }}

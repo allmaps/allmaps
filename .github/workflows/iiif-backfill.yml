@@ -1,0 +1,54 @@
+name: Run IIIF backfill
+
+on:
+  workflow_call:
+    inputs:
+      kind:
+        required: true
+        type: string
+      dry_run:
+        required: true
+        type: boolean
+      limit:
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  backfill:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    concurrency:
+      group: iiif-backfill-production-${{ inputs.kind }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
+        with:
+          install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter '@allmaps/api-shared...' run build
+      - name: Run production backfill
+        env:
+          BACKFILL_KIND: ${{ inputs.kind }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          LIMIT: ${{ inputs.limit }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          IIIF_QUEUE_ID: ${{ vars.IIIF_QUEUE_ID }}
+          IIIF_QUEUE_TOKEN: ${{ secrets.IIIF_QUEUE_TOKEN }}
+        shell: bash
+        run: |
+          args=("$BACKFILL_KIND" --env production)
+          if [[ "$DRY_RUN" == "true" ]]; then args+=(--dry-run); fi
+          if [[ -n "$LIMIT" ]]; then args+=(--limit "$LIMIT"); fi
+          pnpm iiif:backfill "${args[@]}"
