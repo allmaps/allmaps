@@ -1,13 +1,17 @@
-import { findMatchingSource } from '@allmaps/api-shared/db'
+import {
+  findMatchingSource,
+  manifestProcessingTasks
+} from '@allmaps/api-shared/db'
 import type { Db } from '@allmaps/db'
 import { ResponseError } from '@allmaps/api-shared'
 import {
   batchImportTasks,
-  type ImportQueue,
+  type ProcessingQueue,
+  type ProcessingTask,
   type ImportTask
 } from '@allmaps/api-shared/processing'
 
-export type { ImportQueue } from '@allmaps/api-shared/processing'
+export type { ProcessingQueue } from '@allmaps/api-shared/processing'
 
 type ImportItem = { url: string; checksum?: string }
 
@@ -25,7 +29,7 @@ function parseHttpUrl(url: string) {
 
 export async function submit(
   db: Db,
-  queue: ImportQueue | undefined,
+  queue: ProcessingQueue | undefined,
   resourceType: 'manifest' | 'image',
   body: ImportItem | ImportItem[],
   options: {
@@ -64,7 +68,17 @@ export async function submit(
     ))
   )
     return new Response(null, { status: 204 })
-  const batches = batchImportTasks(tasks)
+  let pending: ProcessingTask[] = tasks
+  if (resourceType === 'manifest' && !options.expectedId && !options.domains) {
+    const urls = tasks.filter((task) => !task.checksum).map((task) => task.url)
+    if (urls.length)
+      pending = [
+        ...tasks.filter((task) => task.checksum),
+        ...(await manifestProcessingTasks(db, urls))
+      ]
+  }
+  const batches = batchImportTasks(pending)
+  if (!batches.length) return new Response(null, { status: 202 })
   if (!queue) throw new ResponseError('IIIF queue is unavailable', 503)
   try {
     for (const batch of batches) await queue.sendBatch(batch)

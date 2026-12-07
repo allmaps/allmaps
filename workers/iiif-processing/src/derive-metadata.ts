@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { schema, type Db, type DbTransaction } from '@allmaps/db'
-import { generateId } from '@allmaps/id/sync'
+import { generateId, generateChecksum } from '@allmaps/id/sync'
 import { Image, Manifest, type Canvas } from '@allmaps/iiif-parser'
 import {
   getMetadataProcessors,
@@ -9,14 +9,18 @@ import {
 
 const { derivedMetadata, images, manifests } = schema
 
-export type MetadataPage = { offset: number; checksum: string }
+export type MetadataPage = { offset: number; checksum: string; scanId?: string }
 
 export async function deriveMetadata(
   db: Db,
   resourceType: 'manifest' | 'image',
   resourceId: string,
   page: MetadataPage | null,
-  { kind, limit = 128 }: { kind?: string; limit?: number } = {}
+  {
+    kind,
+    limit = 128,
+    shareLargeScan = false
+  }: { kind?: string; limit?: number; shareLargeScan?: boolean } = {}
 ) {
   const isManifest = resourceType === 'manifest'
   const source = isManifest ? manifests : images
@@ -24,7 +28,7 @@ export async function deriveMetadata(
   return db.transaction(async (transaction) => {
     // Serialize page writes with imports of newer source data.
     const [row] = await transaction
-      .select({ checksum: source.checksum })
+      .select({ checksum: source.checksum, updatedAt: source.updatedAt })
       .from(source)
       .where(eq(source.id, resourceId))
       .for('update')
@@ -57,6 +61,27 @@ export async function deriveMetadata(
       canvas ? [canvas] : []
     )
     if (root instanceof Manifest && pendingCanvases.length) {
+      if (!page && shareLargeScan && root.canvases.length > limit) {
+        // Join concurrent uploads in one durable scan before deriving any canvas.
+        // Include the source revision so A → B → A can run again after replacement.
+        const versions = (['manifest', 'canvas'] as const).flatMap((type) =>
+          getMetadataProcessors(type).map((processor) => [
+            type,
+            processor.kind,
+            processor.version
+          ])
+        )
+        const revision = generateChecksum([
+          checksum,
+          row.updatedAt.toISOString(),
+          versions
+        ])
+        return {
+          offset: 0,
+          checksum,
+          scanId: 'scan-' + resourceId + '-' + revision
+        }
+      }
       const offset = page?.offset ?? 0
       const canvases = root.canvases.slice(offset, offset + limit)
       for (const processor of pendingCanvases) {

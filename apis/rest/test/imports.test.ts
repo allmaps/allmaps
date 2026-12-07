@@ -23,6 +23,9 @@ import {
 
 vi.mock('@allmaps/api-shared/db', () => ({
   findMatchingSource: vi.fn(),
+  manifestProcessingTasks: vi.fn(async (_db, urls: string[]) =>
+    urls.map((url) => ({ type: 'import', resourceType: 'manifest', url }))
+  ),
   createImage: vi.fn(),
   createManifest: vi.fn(),
   queryImage: vi.fn(),

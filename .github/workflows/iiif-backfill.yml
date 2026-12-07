@@ -13,6 +13,14 @@ on:
         required: false
         type: string
 
+    secrets:
+      DATABASE_URL:
+        required: true
+      IIIF_QUEUE_TOKEN:
+        required: false
+      CLOUDFLARE_API_TOKEN:
+        required: false
+
 permissions:
   contents: read
 
@@ -45,7 +53,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           IIIF_QUEUE_ID: ${{ vars.IIIF_QUEUE_ID }}
-          IIIF_QUEUE_TOKEN: ${{ secrets.IIIF_QUEUE_TOKEN }}
+          IIIF_QUEUE_TOKEN: ${{ !inputs.dry_run && (secrets.IIIF_QUEUE_TOKEN || secrets.CLOUDFLARE_API_TOKEN) || '' }}
         shell: bash
         run: |
           args=("$BACKFILL_KIND" --env production)

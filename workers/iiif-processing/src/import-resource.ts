@@ -1,10 +1,11 @@
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { schema, type Db, type DbOrTx } from '@allmaps/db'
 import { generateChecksum, generateId } from '@allmaps/id'
 import { Image, Manifest } from '@allmaps/iiif-parser'
 import { ResponseError } from '@allmaps/api-shared'
 import {
   findMatchingSource,
+  recentlyFetchedManifest,
   fetchIiifDocument,
   createManifest,
   createParsedManifest,
@@ -19,6 +20,25 @@ async function lockPublisher(db: DbOrTx, url: string) {
   )
 }
 
+// Two submissions can miss the source before either worker commits it.
+async function reuseRecentManifest(tx: DbOrTx, task: ImportTask) {
+  const { manifests } = schema
+  const id = await generateId(task.url)
+  const [saved] = await tx
+    .select({
+      id: manifests.id,
+      uri: manifests.uri,
+      data: task.checksum ? manifests.data : sql<null>`null`
+    })
+    .from(manifests)
+    .where(and(eq(manifests.id, id), recentlyFetchedManifest()))
+  if (!saved) return
+  // Direct imports checksum the publisher JSON, not the normalized IIIF.
+  if (task.checksum && (await generateChecksum(saved.data)) !== task.checksum)
+    return
+  return { id: saved.id, uri: saved.uri }
+}
+
 export async function importResource(db: Db, task: ImportTask) {
   return db.transaction(async (tx) => {
     await lockPublisher(tx, task.url)
@@ -30,6 +50,10 @@ export async function importResource(db: Db, task: ImportTask) {
         task.checksum,
         task.editedImage?.uri
       )
+      if (current) return current
+    }
+    if (task.resourceType === 'manifest' && !task.expectedId && !task.domains) {
+      const current = await reuseRecentManifest(tx, task)
       if (current) return current
     }
     const signal = AbortSignal.timeout(30000)

@@ -4,6 +4,16 @@ Each queue message starts a Cloudflare Workflow that fetches an image informatio
 
 The queue uses the message ID as the Workflow instance ID so redeliveries can acknowledge an existing instance. The dead-letter queue receives messages that exhaust their retries while starting a Workflow. Once the instance starts, its step retries and final import result are visible in Cloudflare Workflows.
 
+Saving maps through REST also schedules their parent manifests. REST follows
+nested `resource.partOf` references and looks up previously indexed canvas
+and image links. Multiple sheets from one manifest share the same import.
+Map uploads and unscoped manifest imports reuse a verified source for 24 hours.
+If year inference is out of date, the worker can inspect the saved JSON.
+The worker checks freshness under the publisher lock so overlapping submissions
+using the declared manifest URI can reuse the first fetch.
+Organization-scoped imports verify the publisher and redirects against their
+current domain permissions.
+
 ## Derived metadata
 
 After verifying an import, the workflow runs each registered processor for the
@@ -16,7 +26,9 @@ has the same year, since publishers can describe a shared canvas differently.
 The final page saves the manifest result (including a null year) and the
 completed canvas processor version. An unchanged manifest can then skip all
 its canvases. Older manifest rows have no completion marker and are scanned
-once on their next import.
+once on their next import. When a pending atlas spans multiple pages,
+concurrent workflows join one scan for the same source revision and processor
+versions. The import waits for that scan to finish.
 
 To add a processor, add a file beside
 [`year.ts`](../../packages/iiif-inspector/src/processors/year.ts), declare its
@@ -44,6 +56,7 @@ the hostname for the environment.
 | Development | `dev.thumbnails.allmaps.org` | `allmaps-thumbnails-dev` | `iiif-processing-dev` |
 | Production  | `thumbnails.allmaps.org`     | `allmaps-thumbnails`     | `iiif-processing`     |
 
+Concurrent thumbnail jobs for one image share a database lock so only one fetches and encodes the image.
 The workflow sets `iiif.images.thumbnail_updated_at` after all three writes
 succeed. Retrying an interrupted upload overwrites the same keys. Importing
 changed image metadata clears the timestamp and makes the image eligible again.
@@ -79,6 +92,11 @@ checksum and both the manifest and canvas processor versions are current.
 This includes completed scans that found no years. A thumbnail message covers all three sizes
 for one eligible image. Bulk thumbnail submission is production-only.
 
+Thumbnail backfills read 100 images at a time and queue one image per IIIF
+hostname in each round. After the queue accepts a round, the command waits
+at least two seconds before submitting the next, including across pages.
+Cloudflare processes images asynchronously, so downloads can still overlap.
+
 Omit `--limit` to queue all eligible resources. The command returns after the
 queue accepts the batches. Let the workflows finish before rerunning a
 limited backfill, since in-flight resources can still appear in the selection.
@@ -91,10 +109,14 @@ eligible count. To queue a trial, uncheck it and enter a **Limit** such as
 `10`. A blank limit selects all eligible manifests (years) or images
 (thumbnails). The run finishes once Cloudflare accepts the jobs.
 
+The GitHub job has a 60-minute timeout. For large thumbnail backfills
+dominated by one host, use limited runs that fit within the hour.
+
 Configure the GitHub `production` environment with the `DATABASE_URL` secret
 for previews. Queueing also uses the `CLOUDFLARE_ACCOUNT_ID` and
-`IIIF_QUEUE_ID` variables and the `IIIF_QUEUE_TOKEN` secret. Use the ID of
-the production `iiif-processing` queue and a token that can publish to it.
+`IIIF_QUEUE_ID` variables for the production `iiif-processing` queue. For live runs,
+the workflow uses the `IIIF_QUEUE_TOKEN` secret when configured and falls
+back to the production deployment secret, `CLOUDFLARE_API_TOKEN`.
 
 ## Local development
 

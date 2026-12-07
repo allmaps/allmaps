@@ -1,4 +1,4 @@
-import { submit, type ImportQueue } from '../imports.js'
+import { submit, type ProcessingQueue } from '../imports.js'
 import { t } from 'elysia'
 
 import { apiExamples } from '@allmaps/api-shared/elysia'
@@ -36,7 +36,7 @@ const manifestParams = t.Object({
 export function createManifestsRoutes(
   env: RestEnv,
   betterAuth: BetterAuthContext,
-  queue?: ImportQueue
+  queue?: ProcessingQueue
 ) {
   return createElysia({ name: 'manifests' })
     .use(createBetterAuthPlugin(betterAuth))
@@ -285,7 +285,7 @@ export function createManifestsRoutes(
           ...iiifImportDetail,
           summary: 'Import IIIF manifests',
           description:
-            'Import one or more IIIF Presentation Manifests by URL. Returns HTTP 202 after the queue accepts the submission. The Worker indexes the canvases and their image links. Send one object with a `url` property or an array of them. Allmaps admins and collaborators only.',
+            'Import one or more IIIF Presentation Manifests by URL. Returns HTTP 202 when work is queued or the saved manifest and its year scan are already current. Without a checksum, a saved manifest is reused for 24 hours. The Worker indexes the canvases and their image links. Send one object with a `url` property or an array of them. Allmaps admins and collaborators only.',
           tags: ['Manifests']
         }
       }

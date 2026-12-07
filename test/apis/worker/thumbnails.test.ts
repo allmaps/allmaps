@@ -11,7 +11,10 @@ import AllmapsShareDB from '../../../apis/live/src/sharedb/sharedb.ts'
 import { storeImage } from '../../../packages/api-shared/src/queries/iiif.ts'
 import { createTestContext } from '../test/helpers/context.ts'
 import { fixtureMap } from '../test/fixtures/map.ts'
-import { publishThumbnails } from '../../../workers/iiif-processing/src/thumbnails.ts'
+import {
+  publishThumbnails,
+  renderThumbnails
+} from '../../../workers/iiif-processing/src/thumbnails.ts'
 import { thumbnailSource } from '../../../workers/iiif-processing/src/thumbnail-source.ts'
 
 it('skips an image without saved metadata until its IIIF import completes', async ({
@@ -90,7 +93,13 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
     expect(put).toHaveBeenCalledTimes(2)
     put.mockClear()
     transform.mockClear()
-    await publishThumbnails(db, bindings, imageId)
+    fetchFn.mockClear()
+    await Promise.all([
+      publishThumbnails(db, bindings, imageId),
+      publishThumbnails(db, bindings, imageId)
+    ])
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+    expect(transform).toHaveBeenCalledTimes(3)
     expect(put.mock.calls.map(([key]) => key)).toEqual(
       [256, 512, 1024].map((size) => `${imageId}/${size}.webp`)
     )
@@ -123,7 +132,8 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
       await storeImage(db, { ...source, width: 1400 })
       return new Response('stale fixture image')
     })
-    await expect(publishThumbnails(db, bindings, imageId)).rejects.toThrow(
+    // PGlite has one connection. Exercise the renderer directly to interleave a source edit.
+    await expect(renderThumbnails(db, bindings, imageId)).rejects.toThrow(
       'Image changed'
     )
     expect(put).toHaveBeenCalledTimes(3)

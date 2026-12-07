@@ -436,6 +436,11 @@
                 Imported {importedMapCount}
                 {importedMapCount === 1 ? 'map' : 'maps'}
               </p>
+              {#if review?.imported?.manifestProcessingWarning}
+                <p class="mt-1 text-amber-800">
+                  {review.imported.manifestProcessingWarning}
+                </p>
+              {/if}
             {:else if existingMapCount}
               <p class="mt-1 font-medium text-amber-800">
                 Conflict · {existingMapCount} existing → {incomingMapCount} incoming

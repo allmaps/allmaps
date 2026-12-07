@@ -3,7 +3,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { expect, it, vi } from 'vitest'
 
 import { schema } from '@allmaps/db'
-import { generateId } from '../../../packages/id/src/index.ts'
+import { generateChecksum, generateId } from '../../../packages/id/src/index.ts'
 import { deriveMetadata } from '../../../workers/iiif-processing/src/derive-metadata.ts'
 import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
 import { createTestContext } from '../test/helpers/context.ts'
@@ -42,6 +42,15 @@ it('derives and refreshes manifest and canvas years from the verified source', a
   const { id } = await importResource(db, task)
   const table = schema.derivedMetadata
   const rows = () => db.select().from(table).where(eq(table.manifestId, id))
+  const planScan = () =>
+    deriveMetadata(db, 'manifest', id, null, { limit: 1, shareLargeScan: true })
+  const [scan, overlap] = await Promise.all([planScan(), planScan()])
+  expect(scan).toMatchObject({
+    offset: 0,
+    scanId: expect.stringMatching(/^scan-/)
+  })
+  expect(overlap).toEqual(scan)
+  expect(await rows()).toEqual([])
   const firstPage = await deriveMetadata(db, 'manifest', id, null, { limit: 1 })
   expect(firstPage?.offset).toBe(1)
   const partial = await rows()
@@ -121,7 +130,10 @@ it('derives and refreshes manifest and canvas years from the verified source', a
   manifest.id = task.url
   manifest.label = { en: ['Revised atlas'] }
   dated.label = { en: ['Map'] }
-  await importResource(db, task)
+  await importResource(db, {
+    ...task,
+    checksum: await generateChecksum(manifest)
+  })
   expect(await deriveMetadata(db, 'manifest', id, firstPage)).toBeNull()
   expect(await rows()).toHaveLength(3)
   expect(await rows()).toContainEqual(
