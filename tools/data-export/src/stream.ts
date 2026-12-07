@@ -46,7 +46,7 @@ export async function streamMaps({
         ST_AsGeoJSON(maps.geo_mask)::json as geo_mask,
         maps.scale,
         maps.area,
-        jsonb_build_object(
+        case when images.id is not null then jsonb_build_object(
           'id', images.id,
           'uri', images.uri,
           'data', images.data,
@@ -68,7 +68,7 @@ export async function streamMaps({
             )
           end,
           'canvases', coalesce(canvases_agg.canvases, '[]'::jsonb)
-        ) as image
+        ) end as image
       from maps
       left join iiif.images on images.id = maps.image_id
       left join organization_urls

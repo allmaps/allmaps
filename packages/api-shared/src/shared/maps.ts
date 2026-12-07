@@ -104,26 +104,24 @@ function getProvider(dbRow: DbRow) {
   }
 }
 
-function getPartOf(dbRow: DbRow) {
-  if (dbRow.image?.canvases.length) {
-    return dbRow.image.canvases.flatMap((canvas) => [
-      {
-        type: 'Canvas' as const,
-        id: canvas.uri,
-        label: parseStoredNullableLanguageString(canvas.label) ?? undefined,
-        partOf: canvas.manifests.flatMap((manifest) => [
-          {
-            type: 'Manifest' as const,
-            id: manifest.uri,
-            label:
-              parseStoredNullableLanguageString(manifest.label) ?? undefined
-          }
-        ])
-      }
-    ])
-  }
+function pageLink(id: string, hasVersion?: string) {
+  return [{ id, type: 'AnnotationPage' as const, hasVersion }]
+}
 
-  return undefined
+function getPartOf(dbRow: DbRow, urls: ReturnType<typeof createUrlFactory>) {
+  if (!dbRow.image?.canvases.length) return
+  return dbRow.image.canvases.map((canvas) => ({
+    type: 'Canvas' as const,
+    id: canvas.uri,
+    label: parseStoredNullableLanguageString(canvas.label) ?? undefined,
+    seeAlso: pageLink(urls.canvas(canvas.id)),
+    partOf: canvas.manifests.map((manifest) => ({
+      type: 'Manifest' as const,
+      id: manifest.uri,
+      label: parseStoredNullableLanguageString(manifest.label) ?? undefined,
+      seeAlso: pageLink(urls.manifest(manifest.id))
+    }))
+  }))
 }
 
 function createUrlFactory(annotationsBaseUrl: string) {
@@ -135,32 +133,6 @@ function createUrlFactory(annotationsBaseUrl: string) {
     canvas: (canvasId: string) => makeCanvasUrl(annotationsBaseUrl, canvasId),
     manifest: (manifestId: string) =>
       makeManifestUrl(annotationsBaseUrl, manifestId)
-  }
-}
-
-function getAllmaps(
-  dbRow: DbRow,
-  mapId: string,
-  urls: ReturnType<typeof createUrlFactory>
-) {
-  return {
-    id: urls.map(mapId),
-    version: urls.map(mapId, dbRow.checksum),
-    image: dbRow.image
-      ? {
-          id: urls.image(dbRow.image.id),
-          version: urls.image(dbRow.image.id, dbRow.imageChecksum),
-          canvases: dbRow.image.canvases.map((canvas) => ({
-            id: urls.canvas(canvas.id),
-            manifests: canvas.manifests.map((manifest) => ({
-              id: urls.manifest(manifest.id)
-            }))
-          }))
-        }
-      : undefined,
-    year: dbRow.year ?? undefined,
-    scale: dbRow.scale ? toFixed(dbRow.scale, 6) : undefined,
-    area: dbRow.area ? toFixed(dbRow.area, 2) : undefined
   }
 }
 
@@ -329,7 +301,7 @@ export function toGeoreferencedMapProjection(
 
 export function fromDbRow(dbRow: DbRow, annotationsBaseUrl: string): ApiMap {
   const urls = createUrlFactory(annotationsBaseUrl)
-  const partOf = getPartOf(dbRow)
+  const partOf = getPartOf(dbRow, urls)
   const provider = getProvider(dbRow)
 
   const dbMap = parseStoredDbMap(dbRow.map)
@@ -345,6 +317,12 @@ export function fromDbRow(dbRow: DbRow, annotationsBaseUrl: string): ApiMap {
     resource: {
       ...map.resource,
       id: map.resource.uri,
+      seeAlso: dbRow.image
+        ? pageLink(
+            urls.image(dbRow.image.id),
+            urls.image(dbRow.image.id, dbRow.imageChecksum)
+          )
+        : undefined,
       partOf,
       provider
     },
@@ -357,7 +335,15 @@ export function fromDbRow(dbRow: DbRow, annotationsBaseUrl: string): ApiMap {
       map.resourceCrs,
       annotationsBaseUrl
     ),
-    _allmaps: getAllmaps(dbRow, dbMap.id, urls)
+    hasVersion: urls.map(dbMap.id, dbRow.checksum),
+    allmapsAnalysis:
+      dbRow.year == null && dbRow.scale === null && dbRow.area === null
+        ? undefined
+        : {
+            year: dbRow.year ?? undefined,
+            scale: dbRow.scale === null ? undefined : toFixed(dbRow.scale, 6),
+            area: dbRow.area === null ? undefined : toFixed(dbRow.area, 2)
+          }
   }
 }
 

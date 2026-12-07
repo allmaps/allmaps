@@ -48,6 +48,20 @@ export default defineConfig({
           source: JSON.stringify(module.map2Context, null, 2) + '\n'
         })
 
+        this.emitFile({
+          type: 'asset',
+          fileName: 'site/annotation-metadata/1/context.json',
+          source:
+            JSON.stringify(module.annotationMetadataContext, null, 2) + '\n'
+        })
+
+        this.emitFile({
+          type: 'asset',
+          fileName: 'site/annotation-metadata/1/vocabulary.json',
+          source:
+            JSON.stringify(module.annotationMetadataVocabulary, null, 2) + '\n'
+        })
+
         for await (const file of glob('**/*', {
           cwd: staticDirectory,
           withFileTypes: true
@@ -68,9 +82,10 @@ export default defineConfig({
           Record<string, Record<string, string>>
         > = {}
         for (const path of Object.keys(bundle).sort()) {
-          const match = /^site\/(\w+)\/(\d+)\/(schema|context)\.json$/.exec(
-            path
-          )
+          const match =
+            /^site\/([\w-]+)\/(\d+)\/(schema|context|vocabulary)\.json$/.exec(
+              path
+            )
           if (!match) continue
           const [, collection, version, kind] = match
           const versions = (collections[

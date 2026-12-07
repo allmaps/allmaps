@@ -6,7 +6,9 @@ import {
   GeoreferencedMap2ResourceSchema
 } from './georeferenced-map.js'
 import {
-  PartOfItemSchema,
+  AnnotationMetadataSchema,
+  resourceLinks,
+  LinkedPartOfItemSchema,
   SerializedProviderItemSchema,
   ValidTransformationSchema
 } from './shared.js'
@@ -21,10 +23,12 @@ export const SerializedGeoreferencedMap1Schema = GeoreferencedMap1Schema.extend(
 
 export const SerializedGeoreferencedMap2Schema = GeoreferencedMap2Schema.extend(
   {
+    ...AnnotationMetadataSchema.shape,
     resource: GeoreferencedMap2ResourceSchema.extend({
       width: GeoreferencedMap2ResourceSchema.shape.width.unwrap(),
       height: GeoreferencedMap2ResourceSchema.shape.height.unwrap(),
-      partOf: z.array(PartOfItemSchema).optional(),
+      seeAlso: resourceLinks.seeAlso,
+      partOf: z.array(LinkedPartOfItemSchema).optional(),
       provider: z.array(SerializedProviderItemSchema).optional()
     }),
     transformation: ValidTransformationSchema.optional()

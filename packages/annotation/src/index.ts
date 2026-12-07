@@ -1,3 +1,4 @@
+export type { LinkedResource } from './schemas/shared.js'
 export { parseAnnotation } from './parser.js'
 export {
   generateAnnotation,
@@ -34,6 +35,8 @@ export {
   Annotation0FeaturePropertiesSchema,
   Annotation1Schema,
   AnnotationPage1Schema,
+  AnnotationWithAllmapsSchema,
+  AnnotationPageWithAllmapsSchema,
   Annotation1FeaturePropertiesSchema,
   SvgSelector0Schema,
 
@@ -50,6 +53,7 @@ export {
 } from './schemas/annotation.js'
 
 export {
+  AnnotationMetadataSchema,
   PartOfSchema,
   ResourceMaskSchema,
   TransformationSchema
@@ -57,8 +61,9 @@ export {
 
 export type {
   GeoreferencedMap2 as GeoreferencedMap,
-  Annotation1 as Annotation,
-  AnnotationPage1 as AnnotationPage,
+  Annotation,
+  AnnotationMetadata,
+  AnnotationPage,
   PartOf,
   PartOfItem
 } from './types.js'
