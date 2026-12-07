@@ -26,6 +26,21 @@ permissions:
   contents: read
 
 jobs:
+  schedule-development:
+    name: Schedule development refresh
+    if: github.event_name == 'schedule' && vars.STATISTICS_DEVELOP_SCHEDULE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      # The development environment only accepts deployments from develop.
+      - name: Dispatch daily statistics on develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh workflow run statistics.yml --repo "$GITHUB_REPOSITORY" --ref develop
+          -f environment=development -f mode=refresh
+
   statistics:
     # Scheduling remains off until migrations and initial backfill are reviewed.
     if: >-
