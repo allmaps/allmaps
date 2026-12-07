@@ -53,7 +53,9 @@ export function backfillCommand() {
       }
       if (!environment.DATABASE_URL)
         throw new Error('Set DATABASE_URL for the selected environment')
-      const { db, close } = getPgContext(environment.DATABASE_URL)
+      const { db, close } = getPgContext(environment.DATABASE_URL, {
+        maxConnections: 1
+      })
       try {
         if (options.dryRun) {
           const eligible = await countCandidates(db, job)

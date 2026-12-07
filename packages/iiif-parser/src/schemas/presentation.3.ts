@@ -95,7 +95,7 @@ export const Agent3Schema = z.object({
   seeAlso: optionalValue(SeeAlso3Schema)
 })
 
-export const Provider3Schema = Agent3Schema.array()
+export const Provider3Schema = parseIfValid(Agent3Schema.array())
 
 export const AnnotationImageBody3Schema = z.object({
   type: z.literal('Image'),
