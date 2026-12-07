@@ -14,6 +14,10 @@ using the declared manifest URI can reuse the first fetch.
 Organization-scoped imports verify the publisher and redirects against their
 current domain permissions.
 
+The Worker uses a dedicated Hyperdrive pool in each environment. Each pool has
+a soft limit of five origin connections and SQL caching disabled. Queued imports
+and metadata jobs use this pool. Each backfill scanner uses one direct connection.
+
 ## Derived metadata
 
 After verifying an import, the workflow runs each registered processor for the
