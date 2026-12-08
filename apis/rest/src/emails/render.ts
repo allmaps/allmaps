@@ -34,7 +34,7 @@ export function signInCodeEmail({
   }
   function render(template: string, html = false) {
     return template.replace(/{{(\w+)}}/g, (_, name: string) => {
-      if (!(name in values)) throw new Error(`Unknown email variable: ${name}`)
+      if (!Object.hasOwn(values, name)) throw new Error(`Unknown email variable: ${name}`)
       return html ? escapeHtml(values[name]) : values[name]
     })
   }
