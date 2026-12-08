@@ -64,15 +64,18 @@
       try {
         const returnTo = window.location.href
         const endpoint = new URL(baseUrl, returnTo)
-        const { providers, emailOtpEnabled } = await loadMethods(
+        const methods = await loadMethods(
           endpoint.href,
           returnTo,
           controller.signal
         )
         if (controller.signal.aborted) return
         const { emailSignIn, lastLoginMethod } = createLoginActions(endpoint)
+        const emailOtpEnabled = methods.some(
+          (method) => method.type === 'email-otp'
+        )
         discovered = {
-          providers,
+          providers: methods.filter((method) => method.type === 'oauth'),
           emailSignIn: emailOtpEnabled ? emailSignIn : undefined,
           lastLoginMethod
         }

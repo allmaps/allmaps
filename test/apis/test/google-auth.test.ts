@@ -364,8 +364,12 @@ describe('Google authentication', () => {
     expect(response.status).toBe(200)
     const metadata = await response.json()
     expect(metadata).not.toHaveProperty('login')
-    expect(metadata.loginProviders).toEqual([
-      { provider: 'google', url: `${env.PUBLIC_REST_BASE_URL}/login/google` }
+    expect(metadata.loginMethods).toEqual([
+      {
+        type: 'oauth',
+        provider: 'google',
+        url: `${env.PUBLIC_REST_BASE_URL}/login/google`
+      }
     ])
   })
 

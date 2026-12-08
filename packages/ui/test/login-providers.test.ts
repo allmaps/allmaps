@@ -6,8 +6,8 @@ const api = 'https://api.example.org/'
 const returnTo = 'https://viewer.example.org/?map=1#details'
 const signal = new AbortController().signal
 
-test('discovers every advertised provider anonymously and preserves the return page', async () => {
-  const { providers, emailOtpEnabled } = await fetchLoginMethods(
+test('discovers typed login methods anonymously and preserves the return page', async () => {
+  const methods = await fetchLoginMethods(
     api,
     returnTo,
     signal,
@@ -16,15 +16,16 @@ test('discovers every advertised provider anonymously and preserves the return p
       assert.equal(init?.credentials, 'omit')
       assert.equal(init?.signal, signal)
       return Response.json({
-        emailOtpEnabled: true,
-        loginProviders: [
-          { provider: 'google', url: '/login/google?locale=nl' },
-          { provider: 'github', url: api + 'login/github' }
+        loginMethods: [
+          { type: 'oauth', provider: 'google', url: '/login/google?locale=nl' },
+          { type: 'oauth', provider: 'github', url: api + 'login/github' },
+          { type: 'email-otp' }
         ]
       })
     }
   )
-  assert.equal(emailOtpEnabled, true)
+  const providers = methods.filter((method) => method.type === 'oauth')
+  assert.deepEqual(methods[2], { type: 'email-otp' })
   assert.deepEqual(
     providers.map(({ provider }) => provider),
     ['google', 'github']
@@ -34,23 +35,26 @@ test('discovers every advertised provider anonymously and preserves the return p
     assert.equal(new URL(url).searchParams.get('returnTo'), returnTo)
 })
 
-test('honors an empty provider list and uses the legacy login URL only when the list is missing', async () => {
+test('prefers the typed list and supports the older REST response', async () => {
   const login = api + 'login/github'
   assert.deepEqual(
     await fetchLoginMethods(api, returnTo, signal, async () =>
-      Response.json({ login, loginProviders: [] })
+      Response.json({ loginMethods: [], login, emailOtpEnabled: true })
     ),
-    { providers: [], emailOtpEnabled: false }
+    []
   )
-  const { providers, emailOtpEnabled } = await fetchLoginMethods(
-    api,
-    returnTo,
-    signal,
-    async () => Response.json({ login })
+  assert.deepEqual(
+    await fetchLoginMethods(api, returnTo, signal, async () =>
+      Response.json({ login, loginProviders: [], emailOtpEnabled: true })
+    ),
+    [{ type: 'email-otp' }]
   )
-  assert.equal(emailOtpEnabled, false)
-  assert.equal(providers[0].provider, 'github')
-  assert.equal(new URL(providers[0].url).pathname, '/login/github')
+  const [github] = await fetchLoginMethods(api, returnTo, signal, async () =>
+    Response.json({ login })
+  )
+  assert.ok(github.type === 'oauth')
+  assert.equal(github.provider, 'github')
+  assert.equal(new URL(github.url).pathname, '/login/github')
 })
 
 test('reports an unavailable API separately from an empty provider list', async () => {

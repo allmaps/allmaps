@@ -287,14 +287,11 @@ describe('email OTP authentication', () => {
         await app.handle(new Request(`${context.env.PUBLIC_REST_BASE_URL}/`))
       ).json()
     }
-    expect(await metadata(configuration().betterAuth)).toHaveProperty(
-      'emailOtpEnabled',
-      true
-    )
-    expect(await metadata(context.betterAuth)).toHaveProperty(
-      'emailOtpEnabled',
-      false
-    )
+    const enabled = await metadata(configuration().betterAuth)
+    expect(enabled.loginMethods).toContainEqual({ type: 'email-otp' })
+    expect(enabled).not.toHaveProperty('emailOtpEnabled')
+    const disabled = await metadata(context.betterAuth)
+    expect(disabled.loginMethods).not.toContainEqual({ type: 'email-otp' })
   })
 
   it('propagates delivery failures instead of reporting a successful send', async () => {

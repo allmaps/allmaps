@@ -199,11 +199,12 @@ for Google. Keep real credentials in `.env.localhost.local` or deployment secret
 never in tracked env files. Leaving both values unset or empty disables that
 provider; supplying only one is a configuration error.
 
-The API root's `loginProviders` array lists enabled providers with their `provider`
-and `url`. `/login/github` and `/login/google` start login and accept a `returnTo`
-URL under the configured trusted origins (or a relative path). The legacy `login`
-field remains the GitHub URL when GitHub is enabled. Console only shows configured
-providers, and still supports the legacy field when talking to an older API.
+The REST API root's `loginMethods` array lists enabled sign-in methods. OAuth
+entries have `type: 'oauth'`, a `provider`, and a `url`. Email OTP uses
+`{ type: 'email-otp' }` when enabled. `/login/github` and `/login/google` accept a
+`returnTo` URL under the configured trusted origins (or a relative path).
+Deploy apps with the updated `@allmaps/ui` dialog before deploying the REST API
+response change. The updated dialog also reads older REST responses.
 
 Register Google's callback as `${BETTER_AUTH_URL}/auth/callback/google`; for the
 default local API this is `http://localhost:5499/auth/callback/google`.

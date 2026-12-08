@@ -47,7 +47,7 @@ describe('optional GitHub authentication with local PGlite', () => {
     await context?.close()
   })
 
-  it('omits the provider and login link when GitHub is not configured', async () => {
+  it('does not advertise GitHub when it is not configured', async () => {
     expect(
       context.betterAuth.auth.options.socialProviders.github
     ).toBeUndefined()
@@ -55,7 +55,7 @@ describe('optional GitHub authentication with local PGlite', () => {
       new Request(`${context.env.PUBLIC_REST_BASE_URL}/`)
     )
     expect(root.status).toBe(200)
-    expect(await root.json()).not.toHaveProperty('login')
+    expect(await root.json()).toHaveProperty('loginMethods', [])
     const login = await context.rest.handle(
       new Request(`${context.env.PUBLIC_REST_BASE_URL}/login/github`)
     )
@@ -85,10 +85,16 @@ describe('optional GitHub authentication with local PGlite', () => {
       new Request(`${env.PUBLIC_REST_BASE_URL}/`)
     )
     expect(response.status).toBe(200)
-    expect(await response.json()).toHaveProperty(
-      'login',
-      `${env.PUBLIC_REST_BASE_URL}/login/github`
-    )
+    const metadata = await response.json()
+    expect(metadata.loginMethods).toEqual([
+      {
+        type: 'oauth',
+        provider: 'github',
+        url: `${env.PUBLIC_REST_BASE_URL}/login/github`
+      }
+    ])
+    expect(metadata).not.toHaveProperty('login')
+    expect(metadata).not.toHaveProperty('loginProviders')
   })
 })
 

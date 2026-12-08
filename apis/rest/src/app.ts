@@ -9,7 +9,7 @@ import { openapi } from '@elysiajs/openapi'
 import {
   createCachePolicy,
   documentMapQueryParameters,
-  getLoginProviders
+  getLoginMethods
 } from '@allmaps/api-shared/elysia'
 
 import {
@@ -198,13 +198,8 @@ export function createApp(
           version: packageJson.version,
           docs: apiDocsUrl,
           terms: termsUrl,
-          login:
-            !session && betterAuth.auth.options.socialProviders.github
-              ? `${env.PUBLIC_REST_BASE_URL}/login/github`
-              : undefined,
-          emailOtpEnabled: betterAuth.emailOtpEnabled,
-          loginProviders: !session
-            ? getLoginProviders(betterAuth, env.PUBLIC_REST_BASE_URL)
+          loginMethods: !session
+            ? getLoginMethods(betterAuth, env.PUBLIC_REST_BASE_URL)
             : [],
           logout: session ? `${env.PUBLIC_REST_BASE_URL}/logout` : undefined,
           user
@@ -214,7 +209,7 @@ export function createApp(
         detail: {
           summary: 'Allmaps REST API',
           description:
-            'Use `GET /` to get the API version, documentation and terms URLs, and available sign-in options. With an active session, the response includes the current user and a logout URL.',
+            'Use `GET /` to get the API version, documentation and terms URLs, and available sign-in options in `loginMethods`. With an active session, the response includes the current user and a logout URL.',
           tags: ['API']
         }
       }

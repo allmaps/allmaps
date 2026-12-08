@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import * as authSchema from '@allmaps/db/schema/auth'
+import type { LoginMethod } from '@allmaps/types'
 
 import { ResponseError } from '../shared/errors.js'
 import { createElysia } from './app.js'
@@ -331,4 +332,15 @@ export function getLoginProviders(
       provider,
       url: `${baseURL}/login/${provider}`
     }))
+}
+
+export function getLoginMethods(
+  betterAuth: BetterAuthContext,
+  baseURL: string
+): LoginMethod[] {
+  const methods: LoginMethod[] = getLoginProviders(betterAuth, baseURL).map(
+    (provider) => ({ type: 'oauth', ...provider })
+  )
+  if (betterAuth.emailOtpEnabled) methods.push({ type: 'email-otp' })
+  return methods
 }

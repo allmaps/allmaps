@@ -20,7 +20,8 @@ export { createElysia } from './elysia/app.js'
 export {
   createBetterAuthPlugin,
   createBetterAuthRoutes,
-  getLoginProviders
+  getLoginProviders,
+  getLoginMethods
 } from './elysia/auth.js'
 export { error, redirect } from './elysia/response.js'
 export { handleApiError } from './elysia/errors.js'
