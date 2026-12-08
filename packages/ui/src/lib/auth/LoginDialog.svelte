@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getContext } from 'svelte'
+  import { getContext, tick } from 'svelte'
+  import Envelope from 'phosphor-svelte/lib/EnvelopeIcon'
   import GithubLogo from 'phosphor-svelte/lib/GithubLogoIcon'
   import GoogleLogo from 'phosphor-svelte/lib/GoogleLogoIcon'
   import AllmapsLogo from '../components/AllmapsLogo.svelte'
@@ -27,9 +28,17 @@
     lastLoginMethod?: string | null
     returnFocus?: HTMLElement | null
   } = $props()
-  let codeSent = $state(false)
+  let emailSelected = $state(false)
+  let emailButton = $state<HTMLButtonElement | HTMLAnchorElement | null>(null)
+
+  async function showLoginMethods() {
+    emailSelected = false
+    await tick()
+    emailButton?.focus()
+  }
+
   $effect(() => {
-    if (!open) codeSent = false
+    if (!open) emailSelected = false
   })
 
   let discovered = $state<{
@@ -97,10 +106,10 @@
     <Dialog.Header>
       <Dialog.Title class="flex items-center gap-2 pe-6">
         <AllmapsLogo alt="" class="size-8 shrink-0" />
-        Log in to Allmaps
+        {emailSelected ? 'Log in with email' : 'Log in to Allmaps'}
       </Dialog.Title>
       <Dialog.Description aria-live="polite">
-        {#if codeSent}Enter the sign-in code from your email.
+        {#if emailSelected}Use a one-time code to log in.
         {:else if loading}Loading login methods…
         {:else if retry}Could not load login methods.
         {:else if providers.length || signInURL || emailSignIn}Choose how you
@@ -109,10 +118,13 @@
       </Dialog.Description>
     </Dialog.Header>
     <div class="grid gap-3">
-      {#if retry}
-        <Button onclick={retry}>Try again</Button>
-      {/if}
-      {#if !codeSent}
+      {#if emailSelected && emailSignIn && open}
+        <EmailSignIn actions={emailSignIn} />
+        <Button onclick={showLoginMethods}>Back to login methods</Button>
+      {:else}
+        {#if retry}
+          <Button onclick={retry}>Try again</Button>
+        {/if}
         {#each providers as { provider, url } (provider)}
           <Button href={url}>
             {#snippet icon()}
@@ -135,16 +147,17 @@
             <Button href={signInURL}>Continue to log in</Button>
           {/if}
         {/each}
-      {/if}
-      {#if emailSignIn && open}
-        {#if !codeSent}
-          <p class="text-center text-xs text-muted-foreground">
-            Continue with email{lastLoginMethod === 'email-otp'
-              ? ' · Last used'
-              : ''}
-          </p>
+        {#if emailSignIn}
+          <Button bind:ref={emailButton} onclick={() => (emailSelected = true)}>
+            {#snippet icon()}<Envelope class="size-5" />{/snippet}
+            Continue with email
+            {#if lastLoginMethod === 'email-otp'}
+              <span class="text-xs font-normal text-muted-foreground"
+                >Last used</span
+              >
+            {/if}
+          </Button>
         {/if}
-        <EmailSignIn actions={emailSignIn} bind:codeSent />
       {/if}
     </div>
   </Dialog.Content>
