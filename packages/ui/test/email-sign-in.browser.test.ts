@@ -23,6 +23,8 @@ for (const name of [
   'HTMLFieldSetElement',
   'HTMLLabelElement',
   'HTMLAnchorElement',
+  'HTMLIFrameElement',
+  'HTMLSlotElement',
   'SVGElement',
   'Event',
   'EventTarget',
@@ -35,6 +37,7 @@ for (const name of [
   'DOMRect',
   'Document',
   'DocumentFragment',
+  'ShadowRoot',
   'Text',
   'Comment',
   'AbortController',
@@ -79,6 +82,8 @@ const { mount, unmount, tick } = await import('svelte')
 const { createAgent } = await import('@ui-sdk/svelte/agent')
 const { default: EmailSignIn } =
   await import('../src/lib/auth/EmailSignIn.svelte')
+const { default: LoginDialog } =
+  await import('../src/lib/auth/LoginDialog.svelte')
 const agent = createAgent()
 let component: ReturnType<typeof mount> | undefined
 
@@ -105,6 +110,64 @@ afterEach(async () => {
 after(() => {
   browserSvelteLoader.deregister()
   dom.window.close()
+})
+
+test('a shared dialog discovers and offers email sign-in with its last-used hint', async (context) => {
+  const apiBaseUrl = 'https://api.example.org/'
+  const requests: Array<{
+    path: string
+    credentials?: RequestCredentials
+    body: unknown
+  }> = []
+  context.mock.method(
+    globalThis,
+    'fetch',
+    async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(input)
+      assert.equal(url.origin, new URL(apiBaseUrl).origin)
+      if (url.pathname === '/') {
+        assert.equal(init?.credentials, 'omit')
+        return Response.json({ emailOtpEnabled: true, loginProviders: [] })
+      }
+      requests.push({
+        path: url.pathname,
+        credentials: init?.credentials,
+        body: JSON.parse(String(init?.body))
+      })
+      return url.pathname === '/auth/email-otp/send-verification-otp'
+        ? Response.json({ success: true })
+        : Response.json({ message: 'Invalid OTP' }, { status: 400 })
+    }
+  )
+  document.cookie = 'allmaps.last_login.api.example.org=email-otp; Path=/'
+  context.after(() => {
+    document.cookie = 'allmaps.last_login.api.example.org=; Max-Age=0; Path=/'
+  })
+  component = mount(LoginDialog, {
+    target: document.body,
+    props: { open: true, apiBaseUrl }
+  })
+  await settle()
+  assert.match(
+    document.body.textContent ?? '',
+    /Continue with email\s*· Last used/
+  )
+  await act('Email address', 'setValue', ['reader@example.org'])
+  await act('Send sign-in code', 'press')
+  await act('Verification code', 'setValue', ['123456'])
+  await act('Sign in', 'press')
+  assert.deepEqual(requests, [
+    {
+      path: '/auth/email-otp/send-verification-otp',
+      credentials: 'include',
+      body: { email: 'reader@example.org', type: 'sign-in' }
+    },
+    {
+      path: '/auth/sign-in/email-otp',
+      credentials: 'include',
+      body: { email: 'reader@example.org', otp: '123456' }
+    }
+  ])
 })
 
 test('an agent can send and submit a code through the real named controls', async () => {

@@ -18,7 +18,7 @@ import LoginPlayground from '../../../starlight/components/LoginPlayground.svelt
 
 <div slot="usage">
 
-Opening LoginDialog loads all login methods advertised by the Allmaps API. If the request fails, choose **Try again** to reload the list.
+Opening LoginDialog loads the sign-in methods advertised by the Allmaps API, including email codes when enabled. The dialog marks the last method used with that API. If the request fails, choose **Try again** to reload the list.
 
 <UsageCode code={`<script lang="ts">
   import { LoginDialog } from '@allmaps/ui/auth'
