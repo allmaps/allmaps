@@ -36,3 +36,5 @@ vite.config.ts.timestamp-*
 .turbo
 .claude
 plans
+
+.email-previews

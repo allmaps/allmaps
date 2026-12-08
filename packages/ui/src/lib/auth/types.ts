@@ -13,3 +13,8 @@ export type AccountLink = {
   label: string
   href: string
 }
+
+export type EmailSignInActions = {
+  sendCode: (email: string) => Promise<void>
+  verifyCode: (email: string, otp: string) => Promise<void>
+}

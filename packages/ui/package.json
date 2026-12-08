@@ -107,6 +107,11 @@
       "svelte": "./dist/north-arrow.js",
       "default": "./dist/north-arrow.js"
     },
+    "./otp-input": {
+      "types": "./dist/otp-input.d.ts",
+      "svelte": "./dist/otp-input.js",
+      "default": "./dist/otp-input.js"
+    },
     "./opacity-slider": {
       "types": "./dist/opacity-slider.d.ts",
       "svelte": "./dist/opacity-slider.js",
@@ -173,6 +178,7 @@
     "@tailwindcss/vite": "catalog:",
     "@types/d3-geo": "catalog:",
     "@types/geojson": "catalog:",
+    "@types/jsdom": "^21.1.7",
     "@types/leaflet": "catalog:",
     "@types/lodash-es": "catalog:",
     "@typescript/native": "catalog:",
@@ -181,6 +187,7 @@
     "eslint-config-prettier": "catalog:",
     "eslint-plugin-svelte": "catalog:",
     "globals": "catalog:",
+    "jsdom": "^26.1.0",
     "prettier": "catalog:",
     "prettier-plugin-svelte": "catalog:",
     "publint": "catalog:",

@@ -9,21 +9,31 @@
     fetchLoginProviders,
     loginProviderLoaderKey
   } from './login-providers.js'
-  import type { SignInProvider } from './types.js'
+  import EmailSignIn from './EmailSignIn.svelte'
+  import type { EmailSignInActions, SignInProvider } from './types.js'
 
   let {
     open = $bindable(false),
     apiBaseUrl = 'https://api.allmaps.org',
     signInProviders,
     signInURL,
+    emailSignIn,
+    lastLoginMethod,
     returnFocus
   }: {
     open?: boolean
     apiBaseUrl?: string
     signInProviders?: SignInProvider[]
     signInURL?: string
+    emailSignIn?: EmailSignInActions
+    lastLoginMethod?: string | null
     returnFocus?: HTMLElement | null
   } = $props()
+  let codeSent = $state(false)
+  $effect(() => {
+    if (!open) codeSent = false
+  })
+
   let discovered = $state<SignInProvider[]>()
   const loadProviders =
     getContext<typeof fetchLoginProviders>(loginProviderLoaderKey) ??
@@ -71,9 +81,11 @@
         Log in to Allmaps
       </Dialog.Title>
       <Dialog.Description aria-live="polite">
-        {#if loading}Loading login methods…
+        {#if codeSent}Enter the sign-in code from your email.
+        {:else if loading}Loading login methods…
         {:else if retry}Could not load login methods.
-        {:else if providers.length || signInURL}Choose how you want to log in.
+        {:else if providers.length || signInURL || emailSignIn}Choose how you
+          want to log in.
         {:else}No login methods are available.{/if}
       </Dialog.Description>
     </Dialog.Header>
@@ -81,23 +93,40 @@
       {#if retry}
         <Button onclick={retry}>Try again</Button>
       {/if}
-      {#each providers as { provider, url } (provider)}
-        <Button href={url}>
-          {#snippet icon()}
-            {#if provider === 'google'}<GoogleLogo class="size-5" />
-            {:else if provider === 'github'}<GithubLogo class="size-5" />{/if}
-          {/snippet}
-          Continue with {provider === 'google'
-            ? 'Google'
-            : provider === 'github'
-              ? 'GitHub'
-              : provider}
-        </Button>
-      {:else}
-        {#if signInURL}
-          <Button href={signInURL}>Continue to log in</Button>
+      {#if !codeSent}
+        {#each providers as { provider, url } (provider)}
+          <Button href={url}>
+            {#snippet icon()}
+              {#if provider === 'google'}<GoogleLogo class="size-5" />
+              {:else if provider === 'github'}<GithubLogo class="size-5" />{/if}
+            {/snippet}
+            Continue with {provider === 'google'
+              ? 'Google'
+              : provider === 'github'
+                ? 'GitHub'
+                : provider}
+            {#if lastLoginMethod === provider}
+              <span class="text-xs font-normal text-muted-foreground"
+                >Last used</span
+              >
+            {/if}
+          </Button>
+        {:else}
+          {#if signInURL}
+            <Button href={signInURL}>Continue to log in</Button>
+          {/if}
+        {/each}
+      {/if}
+      {#if emailSignIn && open}
+        {#if !codeSent}
+          <p class="text-center text-xs text-muted-foreground">
+            Continue with email{lastLoginMethod === 'email-otp'
+              ? ' · Last used'
+              : ''}
+          </p>
         {/if}
-      {/each}
+        <EmailSignIn actions={emailSignIn} bind:codeSent />
+      {/if}
     </div>
   </Dialog.Content>
 </Dialog.Root>

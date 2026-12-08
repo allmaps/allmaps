@@ -1,0 +1,4 @@
+<mj-text font-size="13px" line-height="1.4" font-weight="bold" color="#604515" container-background-color="#fff3d4" padding="8px 12px">
+  {{bannerText}}
+</mj-text>
+<mj-spacer height="16px" padding="0" />
