@@ -79,11 +79,13 @@ declare global {
 globalThis.__UI_SDK_STRICT__ = true
 
 const { mount, unmount, tick } = await import('svelte')
+const { SvelteMap } = await import('svelte/reactivity')
 const { createAgent } = await import('@ui-sdk/svelte/agent')
 const { default: EmailSignIn } =
   await import('../src/lib/auth/EmailSignIn.svelte')
 const { default: LoginDialog } =
   await import('../src/lib/auth/LoginDialog.svelte')
+const { default: LoginMenu } = await import('../src/lib/auth/LoginMenu.svelte')
 const agent = createAgent()
 let component: ReturnType<typeof mount> | undefined
 
@@ -168,6 +170,55 @@ test('a shared dialog discovers and offers email sign-in with its last-used hint
       body: { email: 'reader@example.org', otp: '123456' }
     }
   ])
+})
+
+test('the login menu keeps an email code through a background session refresh', async () => {
+  const session = new SvelteMap([['pending', true]])
+  const verified: Array<[string, string]> = []
+  component = mount(LoginMenu, {
+    target: document.body,
+    props: {
+      get sessionPending() {
+        return session.get('pending')
+      },
+      signInProviders: [],
+      emailSignIn: {
+        async sendCode() {},
+        async verifyCode(email, otp) {
+          verified.push([email, otp])
+        }
+      },
+      onSignOut() {}
+    }
+  })
+
+  await settle()
+  assert.equal(document.querySelector('button[aria-label="Log in"]'), null)
+  session.set('pending', false)
+  await settle()
+
+  const trigger = document.querySelector<HTMLButtonElement>(
+    'button[aria-label="Log in"]'
+  )
+  assert.ok(trigger)
+  trigger.click()
+  await settle()
+  await act('Email address', 'setValue', ['reader@example.org'])
+  await act('Send sign-in code', 'press')
+  await act('Verification code', 'setValue', ['123'])
+  const input = codeInput()
+
+  session.set('pending', true)
+  await settle()
+  assert.equal(codeInput(), input)
+  assert.equal(input.value, '123')
+  session.set('pending', false)
+  await settle()
+  assert.equal(codeInput(), input)
+
+  await act('Verification code', 'setValue', ['123456'])
+  await act('Sign in', 'press')
+  assert.deepEqual(verified, [['reader@example.org', '123456']])
 })
 
 test('an agent can send and submit a code through the real named controls', async () => {

@@ -14,6 +14,7 @@
   let {
     class: className,
     user,
+    sessionPending = false,
     apiBaseUrl,
     signInProviders,
     signInURL,
@@ -24,6 +25,7 @@
   }: {
     class?: string
     user?: LoginUser | null
+    sessionPending?: boolean
     apiBaseUrl?: string
     signInProviders?: SignInProvider[]
     signInURL?: string
@@ -37,6 +39,19 @@
   let accountMenu = $state<HTMLDivElement | null>(null)
   let guestTrigger = $state<HTMLButtonElement | null>(null)
   let loginOpen = $state(false)
+  let sessionChecked = $state(false)
+  let showGuestLogin = $derived(
+    (sessionChecked || !sessionPending) &&
+      (signInProviders === undefined ||
+        signInProviders.length > 0 ||
+        Boolean(signInURL || emailSignIn))
+  )
+
+  $effect(() => {
+    // A background refresh can also report a pending signed-out session.
+    if (!sessionPending) sessionChecked = true
+  })
+
   $effect.pre(() => {
     if (
       !user &&
@@ -55,7 +70,7 @@
       <LoginMenuItems {user} {accountLinks} {onSignOut} />
     </DropdownMenu.Content>
   </DropdownMenu.Root>
-{:else if signInProviders === undefined || signInProviders.length || signInURL || emailSignIn}
+{:else if showGuestLogin}
   <LoginMenuTrigger
     bind:ref={guestTrigger}
     class={className}
