@@ -36,8 +36,9 @@ through pull requests, not remote migrations.
 
 ## What CI checks
 
-The runner uses Node 24, the `packageManager` pnpm version, and
-`pnpm install --frozen-lockfile`. The old workflow that rewrote and pushed the
+Validation uses Node 24 and the pinned pnpm version to install the root tools,
+API test workspace, Editor and IIIF processing Worker with their dependencies
+from the frozen lockfile. The old workflow that rewrote and pushed the
 lockfile is replaced by this validation. Update and commit the lockfile locally
 when dependencies change.
 

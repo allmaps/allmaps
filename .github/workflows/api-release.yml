@@ -71,8 +71,12 @@ jobs:
         if: steps.scope.outputs.enabled != 'false'
         with:
           install: false
-      - run: pnpm install --frozen-lockfile
+      - name: Install API validation dependencies
         if: steps.scope.outputs.enabled != 'false'
+        run: >-
+          pnpm --filter @allmaps/allmaps --filter @allmaps/test-apis...
+          --filter @allmaps/editor... --filter @allmaps/iiif-processing...
+          install --frozen-lockfile
       - run: pnpm build:apis
         if: steps.scope.outputs.enabled != 'false'
       - name: Run full API suite
