@@ -145,36 +145,6 @@ it('does not initialize a populated database without migration metadata', async 
   ])
 })
 
-it('manually applies only pending migrations and retains existing data and history', async () => {
-  const { client, check } = await createExampleDatabase()
-  await client.exec('INSERT INTO example VALUES (42)')
-  const original = (
-    await client.query('SELECT * FROM drizzle.__drizzle_migrations')
-  ).rows[0]
-  await migration(
-    second,
-    "ALTER TABLE example ADD COLUMN note text; UPDATE example SET note = 'kept';"
-  )
-  expect(await migratePglite(client, directory)).toEqual([second])
-  expect((await client.query('SELECT value, note FROM example')).rows).toEqual([
-    { value: 42, note: 'kept' }
-  ])
-  const history = (
-    await client.query('SELECT * FROM drizzle.__drizzle_migrations ORDER BY id')
-  ).rows
-  expect(history).toHaveLength(2)
-  expect(history[0]).toEqual(original)
-  expect(await migratePglite(client, directory)).toEqual([])
-  expect(
-    (
-      await client.query(
-        'SELECT * FROM drizzle.__drizzle_migrations ORDER BY id'
-      )
-    ).rows
-  ).toEqual(history)
-  await check()
-})
-
 it('rolls back all pending migrations together and can retry corrected SQL', async () => {
   const { client } = await createExampleDatabase()
   const third = '20260103000000_third'

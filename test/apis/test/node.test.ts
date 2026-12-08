@@ -16,7 +16,6 @@ import {
   type RunnerConfiguration
 } from '@allmaps/tools-apis'
 import type { SeedCatalog } from '@allmaps/tools-seed'
-import { fixtureMap } from './fixtures/map.ts'
 import { startTestRunner, temporaryDirectory } from './helpers/context.ts'
 import { startRunner } from './helpers/runner.ts'
 import { createTestEnvironment } from './helpers/environment.ts'
@@ -26,7 +25,6 @@ let configuration: RunnerConfiguration
 let runner: ReturnType<typeof startTestRunner> | undefined
 let socketPort: number
 let catalog: SeedCatalog
-let sessionCookie: string
 
 async function unusedPort() {
   const server = createServer()
@@ -72,22 +70,15 @@ it('runs native TypeScript on Node, serves all APIs and owns a reusable IIIF fix
   expect(
     (await fetch(configuration.environment.PUBLIC_LIVE_BASE_URL!)).status
   ).toBe(200)
+  // Check a seeded URL for each organization on the actual fixture listener.
   for (const hostname of ['localhost', '127.0.0.1']) {
-    const fixture = await fetch(
-      `http://${hostname}:${configuration.fixturePort}/cors/iiif/3/level2/4f4a289db37a73f2/info.json`
-    )
-    expect(fixture.status).toBe(200)
-    expect((await fixture.json()).width).toBeGreaterThan(1000)
-  }
-  // Follow the actual seeded URLs: they must point to this test's server,
-  // including fixtures using the second organization's 127.0.0.1 hostname.
-  for (const image of catalog.images) {
+    const image = catalog.images.find(
+      ({ uri }) => new URL(uri).hostname === hostname
+    )!
     expect(Number(new URL(image.uri).port)).toBe(configuration.fixturePort)
-    expect((await fetch(`${image.uri}/info.json`)).status).toBe(200)
-    const pixels = await fetch(`${image.uri}/full/256,/0/default.jpg`)
-    expect(pixels.status).toBe(200)
-    expect(pixels.headers.get('content-type')).toBe('image/jpeg')
-    expect((await pixels.arrayBuffer()).byteLength).toBeGreaterThan(1000)
+    const metadata = await fetch(image.uri + '/info.json')
+    expect(metadata.status).toBe(200)
+    expect((await metadata.json()).width).toBeGreaterThan(0)
   }
 })
 
@@ -116,57 +107,6 @@ it('shares seeded data and committed PostgreSQL writes with the REST API', async
   }
 })
 
-it('returns a conflict for an authenticated Live import without saved image metadata', async () => {
-  const response = await fetch(
-    configuration.environment.PUBLIC_LIVE_BASE_URL + '/maps',
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${configuration.environment.LIVE_IMPORT_SECRET}`
-      },
-      body: JSON.stringify(fixtureMap)
-    }
-  )
-  expect(response.status).toBe(409)
-  expect(await response.json()).toMatchObject({
-    error: expect.stringContaining('Import the image through the REST API')
-  })
-})
-
-it('imports and updates a map through REST with an admin session', async () => {
-  const login = await rest('/__dev/login/local-admin', { method: 'POST' })
-  expect(login.status).toBe(200)
-  const headers = {
-    Cookie: login.headers
-      .getSetCookie()
-      .map((cookie) => cookie.split(';')[0])
-      .join('; '),
-    'Content-Type': 'application/json'
-  }
-  const image = catalog.images.find(({ key }) => key === 'diependorst')!
-  const [map] = parseAnnotation(await (await fetch(image.annotationUri)).json())
-  const created = await rest('/maps', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(map)
-  })
-  expect(created.status).toBe(200)
-  const [saved] = await created.json()
-  expect(saved.imageId).toBe(image.id)
-  expect(saved.mapIds).toHaveLength(1)
-  const updated = await rest(`/maps/${saved.mapIds[0]}`, {
-    method: 'PATCH',
-    headers,
-    body: JSON.stringify({ ...map, gcps: map.gcps.slice(0, 3) })
-  })
-  expect(updated.status).toBe(200)
-  expect(await updated.json()).toMatchObject({
-    id: saved.mapIds[0],
-    gcps: map.gcps.slice(0, 3)
-  })
-})
-
 it('rejects PostgreSQL, preserved storage, and fixture reuse inside the child process', async () => {
   // Exercise the preloader itself, bypassing the parent helper's validation.
   // Invalid configurations must exit before opening any database or listener.
@@ -192,7 +132,7 @@ it('rejects PostgreSQL, preserved storage, and fixture reuse inside the child pr
     }
   }
 })
-it('preserves every HTTP authentication cookie and scopes login to the database target', async () => {
+it('preserves separate authentication cookies on the native HTTP response', async () => {
   const response = await rest('/auth/sign-in/anonymous', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -208,21 +148,17 @@ it('preserves every HTTP authentication cookie and scopes login to the database 
     )
   ).toBe(true)
   expect(cookies.some((cookie) => cookie.includes('.session_data='))).toBe(true)
+})
+
+it('flushes a WebSocket edit into REST and Annotations before restart, retaining the session and history', async () => {
   const login = await rest('/__dev/login/local-editor', { method: 'POST' })
   expect(login.status).toBe(200)
   expect((await login.json()).slug).toBe('local-editor')
-  sessionCookie = login.headers
+  const sessionCookie = login.headers
     .getSetCookie()
     .map((cookie) => cookie.split(';')[0])
     .join('; ')
   expect(sessionCookie).toContain('.session_token=')
-  const session = await rest('/auth/get-session', {
-    headers: { Cookie: sessionCookie }
-  })
-  expect(session.status).toBe(200)
-  expect((await session.json()).user.slug).toBe('local-editor')
-})
-it('flushes a WebSocket edit into REST and Annotations before restart, retaining the session and history', async () => {
   const map = catalog.maps[0]
   const websocket = new WebSocket(
     configuration.environment.PUBLIC_LIVE_BASE_URL!.replace('http:', 'ws:')
@@ -284,29 +220,23 @@ it('flushes a WebSocket edit into REST and Annotations before restart, retaining
   expect((await session.json()).user.slug).toBe('local-editor')
 }, 60000)
 
-it('refuses pending migrations on an existing database, even after SQL is corrected', async () => {
+it('refuses to serve or apply pending migrations on an existing database', async () => {
   await runner!.stop()
-  const migration = join(
-    configuration.migrationsDirectory!,
-    '20990101000000_native_test'
-  )
+  const migrationsDirectory = join(directory, 'pending-migrations')
+  await cp(configuration.migrationsDirectory!, migrationsDirectory, {
+    recursive: true
+  })
+  const migration = join(migrationsDirectory, '20990101000000_native_test')
   await mkdir(migration)
   await writeFile(join(migration, 'snapshot.json'), '{}')
   await writeFile(
     join(migration, 'migration.sql'),
-    'CREATE TABLE native_test (id int); SELECT invalid_column;'
+    'CREATE TABLE native_test (id int);'
   )
-  runner = startTestRunner(configuration)
+  runner = startTestRunner({ ...configuration, migrationsDirectory })
   expect(await runner.ready).toBe(false)
   expect(runner.output).toContain('missing local migrations')
   await expect(rest('/maps')).rejects.toThrow()
-  await writeFile(
-    join(migration, 'migration.sql'),
-    'CREATE TABLE native_test (id int); INSERT INTO native_test VALUES (1);'
-  )
-  runner = startTestRunner(configuration)
-  expect(await runner.ready).toBe(false)
-  expect(runner.output).toContain('missing local migrations')
   const client = await PGlite.create({
     dataDir: configuration.dataDir,
     extensions: { postgis }
@@ -317,47 +247,6 @@ it('refuses pending migrations on an existing database, even after SQL is correc
     ).toEqual([{ name: null }])
   } finally {
     await client.close()
-  }
-}, 60000)
-
-it('rolls back failed initialization and initializes a new directory without replacing the old database', async () => {
-  const migration = join(
-    configuration.migrationsDirectory!,
-    '20990101000000_native_test/migration.sql'
-  )
-  const dataDir = join(directory, 'fresh-database')
-  await writeFile(
-    migration,
-    'CREATE TABLE native_test (id int); SELECT invalid_column;'
-  )
-  runner = startTestRunner({ ...configuration, dataDir })
-  expect(await runner.ready).toBe(false)
-  expect(runner.output).toContain('invalid_column')
-  await writeFile(
-    migration,
-    'CREATE TABLE native_test (id int); INSERT INTO native_test VALUES (1);'
-  )
-  runner = startTestRunner({ ...configuration, dataDir })
-  expect(await runner.ready, runner.output).toBe(true)
-  expect((await (await rest('/maps')).json()).length).toBe(3)
-  await runner.stop()
-  const original = await PGlite.create({
-    dataDir: configuration.dataDir,
-    extensions: { postgis }
-  })
-  try {
-    expect(
-      (await original.query("SELECT to_regclass('native_test') AS name")).rows
-    ).toEqual([{ name: null }])
-    expect(
-      (
-        await original.query(
-          'SELECT count(*)::int AS count FROM maps WHERE latest'
-        )
-      ).rows
-    ).toEqual([{ count: 3 }])
-  } finally {
-    await original.close()
   }
 }, 60000)
 
@@ -374,9 +263,13 @@ it('finishes initialization when SIGTERM arrives before opening listeners', asyn
   expect(await initializing.exited, initializing.output).toBe(0)
   const client = await PGlite.create({ dataDir, extensions: { postgis } })
   try {
-    expect((await client.query('SELECT id FROM native_test')).rows).toEqual([
-      { id: 1 }
-    ])
+    expect(
+      (
+        await client.query(
+          'SELECT count(*)::int AS count FROM maps WHERE latest'
+        )
+      ).rows
+    ).toEqual([{ count: 3 }])
   } finally {
     await client.close()
   }

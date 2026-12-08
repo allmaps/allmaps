@@ -64,6 +64,5 @@ Environment setup tests use temporary environment files and fake connection URLs
 Authentication tests verify optional GitHub configuration against local PGlite;
 they never contact GitHub or PostgreSQL.
 
-Command-line tests create Commander commands with fake actions. They check help,
-argument validation, and PGlite-only migration/seed restrictions without opening
-databases, prompting for settings, or importing fixtures.
+The API command-line tests check database selection and reject PostgreSQL seed
+and migration commands before opening a database.

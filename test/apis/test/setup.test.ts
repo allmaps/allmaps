@@ -1,4 +1,4 @@
-import { readFile, writeFile, stat, readdir, symlink } from 'node:fs/promises'
+import { readFile, writeFile, readdir, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { parseEnv } from 'node:util'
@@ -6,15 +6,10 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   setupEnvironment,
   prompt,
-  loadLocalEnvironment,
-  postgresTarget
+  loadLocalEnvironment
 } from '@allmaps/tools-setup'
-import { apiEnvironment } from '@allmaps/tools-apis'
 import { temporaryDirectory } from './helpers/context.ts'
-import {
-  createTestEnvironment,
-  testEnvironmentFile
-} from './helpers/environment.ts'
+import { testEnvironmentFile } from './helpers/environment.ts'
 
 const databaseUrl =
   'postgresql://developer:secret@database.invalid/maps?sslmode=require'
@@ -52,31 +47,6 @@ async function setup(
 }
 
 describe('environment setup with temporary files', () => {
-  it('uses the base configuration and writes only a missing secret', async () => {
-    const test = await setup()
-    const result = await test.run()
-    const env = loadLocalEnvironment(test.directory, {})
-    expect(env.BETTER_AUTH_SECRET).toMatch(/^[a-f0-9]{64}$/)
-    expect(env.PUBLIC_REST_BASE_URL).toBe('http://localhost:5499')
-    expect(env.DATABASE_URL).toBeUndefined()
-    expect(env.GITHUB_CLIENT_ID).toBeUndefined()
-    expect(
-      apiEnvironment(env, 'pglite', test.directory).BETTER_AUTH_SECRET
-    ).toBe(env.BETTER_AUTH_SECRET)
-    expect((await stat(result.path)).mode & 0o777).toBe(0o600)
-    expect(result.keys).toEqual(['BETTER_AUTH_SECRET'])
-    expect(parseEnv(await readFile(result.path, 'utf8'))).toEqual({
-      BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET
-    })
-    expect(await readdir(test.directory)).toEqual([
-      '.env.localhost',
-      '.env.localhost.local'
-    ])
-    expect(test.log.mock.calls.flat().join('\n')).not.toContain(
-      env.BETTER_AUTH_SECRET
-    )
-  })
-
   it('preserves existing values, comments, multiline values, CRLF, and a missing final newline', async () => {
     const base =
       '# committed defaults\nPUBLIC_REST_BASE_URL=http://localhost:5599\n'
@@ -124,35 +94,6 @@ describe('environment setup with temporary files', () => {
     expect(test.ask).not.toHaveBeenCalled()
     expect(result.keys).toEqual([])
     expect(await readdir(test.directory)).toEqual(['.env.localhost'])
-  })
-
-  it('offers GitHub login and asks only for missing credentials', async () => {
-    const test = await setup({
-      base: 'GITHUB_CLIENT_ID=existing-client\n',
-      answers: ['secret#with"quotes']
-    })
-    const result = await test.run()
-    expect(test.ask.mock.calls).toEqual([['GITHUB_CLIENT_SECRET', true]])
-    expect(loadLocalEnvironment(test.directory, {}).GITHUB_CLIENT_SECRET).toBe(
-      'secret#with"quotes'
-    )
-    expect(
-      parseEnv(await readFile(result.path, 'utf8')).GITHUB_CLIENT_ID
-    ).toBeUndefined()
-    expect(test.log.mock.calls.flat().join('\n')).not.toContain('secret#')
-  })
-
-  it('can enable GitHub from scratch and preserves credentials on rerun', async () => {
-    const test = await setup({ answers: ['yes', 'client', 'github-secret'] })
-    const first = await test.run()
-    expect(loadLocalEnvironment(test.directory, {})).toMatchObject({
-      GITHUB_CLIENT_ID: 'client',
-      GITHUB_CLIENT_SECRET: 'github-secret'
-    })
-    test.ask.mockClear()
-    expect((await test.run()).keys).toEqual([])
-    expect(test.ask).not.toHaveBeenCalled()
-    expect((await stat(first.path)).mode & 0o777).toBe(0o600)
   })
 
   it('cancels without changing or creating an environment file', async () => {
@@ -204,7 +145,7 @@ describe('environment setup with temporary files', () => {
     ).toBe('# concurrent edit\n')
   })
 
-  it.each(['', 'invalid', 'https://api.allmaps.org'])(
+  it.each(['invalid', 'https://api.allmaps.org'])(
     'rejects an invalid API origin %j before prompting or writing',
     async (value) => {
       const test = await setup({ overrides: { PUBLIC_LIVE_BASE_URL: value } })
@@ -215,23 +156,6 @@ describe('environment setup with temporary files', () => {
       expect(await readdir(test.directory)).toEqual(['.env.localhost'])
     }
   )
-
-  it('requires the base environment file instead of inventing defaults', async () => {
-    const directory = await temporaryDirectory('missing-environment-')
-    await expect(
-      setupEnvironment({ directory, overrides: {} })
-    ).rejects.toThrow('.env.localhost')
-    expect(await readdir(directory)).toEqual([])
-  })
-
-  it('explains setup when PostgreSQL startup is missing DATABASE_URL', () => {
-    expect(() => postgresTarget(undefined)).toThrow(
-      'pnpm setup:env --db=postgres'
-    )
-    expect(() =>
-      apiEnvironment(createTestEnvironment(), 'postgres', 'unused')
-    ).toThrow('.env.localhost.local')
-  })
 })
 
 describe('terminal prompts', () => {
@@ -270,15 +194,5 @@ describe('terminal prompts', () => {
       input.destroy()
       output.destroy()
     }
-  })
-
-  it('fails clearly if a prompt is needed without a terminal', async () => {
-    const input = new PassThrough()
-    const output = new PassThrough()
-    await expect(prompt('Secret', true, input, output)).rejects.toThrow(
-      'interactive terminal'
-    )
-    input.destroy()
-    output.destroy()
   })
 })

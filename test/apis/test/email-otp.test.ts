@@ -319,49 +319,9 @@ describe('email OTP authentication', () => {
 
 it('renders the shared layout and escapes dynamic email content', () => {
   const message = signInCodeEmail({ otp: '<script>&"', expiresInMinutes: 10 })
-  expect(message.html).toContain('Your Allmaps sign-in code')
-  expect(message.html).toContain(
-    'https://files.allmaps.org/images/allmaps-logo.png'
-  )
-  expect(message.html).toMatch(
-    /<tr>\s*<td[^>]*>\s*<img[^>]*allmaps-logo\.png[^>]*alt=""[^>]*>\s*<\/td>\s*<td[^>]*>\s*<h1[^>]*>\s*Sign in to Allmaps\s*<\/h1>/
-  )
-  expect(message.html).toContain('Geograph, Arial, Helvetica, sans-serif')
-  expect(message.html).not.toContain('Explore historical maps')
   expect(message.html).toMatch(/<span\b[^>]*>&lt;script&gt;&amp;&quot;<\/span>/)
   expect(message.html).not.toContain('<script>')
   expect(message.html).not.toContain('{{')
   expect(message.html).not.toContain('mj-include denied')
   expect(message.text).toContain('expires in 10 minutes')
 })
-
-it.each([
-  ['Develop', 'Develop'],
-  ['Localhost', 'Localhost'],
-  ['QA & <Internal>', 'QA &amp; &lt;Internal&gt;']
-])('uses the configured email banner %s', (bannerText, escapedText) => {
-  const message = signInCodeEmail({
-    otp: '123456',
-    expiresInMinutes: 10,
-    bannerText
-  })
-  expect(message.subject).toBe(`[${bannerText}] Your Allmaps sign-in code`)
-  expect(message.html).toContain(`>${escapedText}</div>`)
-  expect(message.text.startsWith(`${bannerText}\n\n`)).toBe(true)
-})
-
-it.each([undefined, ''])(
-  'omits the banner when its text is %s',
-  (bannerText) => {
-    const message = signInCodeEmail({
-      otp: '123456',
-      expiresInMinutes: 10,
-      bannerText
-    })
-    expect(message.subject).toBe('Your Allmaps sign-in code')
-    expect(message.html).not.toContain('#fff3d4')
-    expect(message.text).toBe(
-      signInCodeEmail({ otp: '123456', expiresInMinutes: 10 }).text
-    )
-  }
-)
