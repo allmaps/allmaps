@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { LayoutServerLoad } from './$types'
 
 const loginMetadataSchema = z.object({
+  emailOtpEnabled: z.boolean().default(false),
   login: z.string().url().optional(),
   loginProviders: z
     .array(
@@ -15,24 +16,26 @@ const loginMetadataSchema = z.object({
     .optional()
 })
 
-async function fetchLoginProviders(fetch: typeof globalThis.fetch) {
+async function fetchLoginMethods(fetch: typeof globalThis.fetch) {
+  const unavailable = { loginProviders: [], emailOtpEnabled: false }
   try {
     const response = await fetch(`${consoleEnv.PUBLIC_REST_BASE_URL}/`, {
       // Login availability must not depend on the current user's session.
       credentials: 'omit',
       signal: AbortSignal.timeout(10_000)
     })
-    if (!response.ok) return []
-    const { login, loginProviders } = loginMetadataSchema.parse(
-      await response.json()
-    )
-    return (
-      loginProviders ??
-      (login ? [{ provider: 'github' as const, url: login }] : [])
-    )
+    if (!response.ok) return unavailable
+    const { login, loginProviders, emailOtpEnabled } =
+      loginMetadataSchema.parse(await response.json())
+    return {
+      emailOtpEnabled,
+      loginProviders:
+        loginProviders ??
+        (login ? [{ provider: 'github' as const, url: login }] : [])
+    }
   } catch {
     // Optional login metadata should not prevent the page from loading.
-    return []
+    return unavailable
   }
 }
 
@@ -41,10 +44,10 @@ export const load: LayoutServerLoad = async ({ locals, url, fetch }) => {
   // state can change outside this app (for example during OAuth sign-in).
   void url.pathname
 
-  const [session, loginProviders] = await Promise.all([
+  const [session, loginMethods] = await Promise.all([
     locals.getConsoleSession(),
-    fetchLoginProviders(fetch)
+    fetchLoginMethods(fetch)
   ])
 
-  return { env: consoleEnv, session, loginProviders }
+  return { env: consoleEnv, session, ...loginMethods }
 }

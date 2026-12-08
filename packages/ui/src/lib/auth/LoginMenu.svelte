@@ -4,7 +4,12 @@
   import LoginMenuTrigger from './LoginMenuTrigger.svelte'
   import LoginMenuItems from './LoginMenuItems.svelte'
   import LoginDialog from './LoginDialog.svelte'
-  import type { AccountLink, LoginUser, SignInProvider } from './types.js'
+  import type {
+    AccountLink,
+    LoginUser,
+    SignInProvider,
+    EmailSignInActions
+  } from './types.js'
 
   let {
     class: className,
@@ -12,6 +17,8 @@
     apiBaseUrl,
     signInProviders,
     signInURL,
+    emailSignIn,
+    lastLoginMethod,
     accountLinks = [],
     onSignOut
   }: {
@@ -20,6 +27,8 @@
     apiBaseUrl?: string
     signInProviders?: SignInProvider[]
     signInURL?: string
+    emailSignIn?: EmailSignInActions
+    lastLoginMethod?: string | null
     accountLinks?: AccountLink[]
     onSignOut: () => void | Promise<void>
   } = $props()
@@ -46,7 +55,7 @@
       <LoginMenuItems {user} {accountLinks} {onSignOut} />
     </DropdownMenu.Content>
   </DropdownMenu.Root>
-{:else if signInProviders === undefined || signInProviders.length || signInURL}
+{:else if signInProviders === undefined || signInProviders.length || signInURL || emailSignIn}
   <LoginMenuTrigger
     bind:ref={guestTrigger}
     class={className}
@@ -57,6 +66,8 @@
     {apiBaseUrl}
     {signInProviders}
     {signInURL}
+    {emailSignIn}
+    {lastLoginMethod}
     returnFocus={guestTrigger}
   />
 {/if}

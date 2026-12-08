@@ -1,0 +1,43 @@
+---
+title: OTPInput
+description: Enter a six-digit verification code sent by email or text message.
+sections: [Playground, Usage, Props]
+---
+
+import UsageCode from '../../../starlight/components/UsageCode.astro'
+import ComponentPage from '../../../starlight/components/ComponentPage.astro'
+import OTPInputPlayground, {
+  formatUsage
+} from '../../../starlight/components/OTPInputPlayground.svelte'
+
+<ComponentPage>
+<div slot="playground">
+
+<OTPInputPlayground client:load />
+
+</div>
+<div slot="usage">
+
+<UsageCode live code={formatUsage()} />
+
+Use `OTPInput` in a form when a user needs to enter a six-digit code. The six slots share one input, so users can tab to the code, paste it in one step, or use one-time-code autofill where their browser supports it.
+
+Give the input a `name` for native form submission. Use `required` to prevent submission of an empty or incomplete code. Check the code on the server and pass an `error` message if verification fails.
+
+</div>
+<div slot="props">
+
+| Prop            | Behavior                                                       |
+| --------------- | -------------------------------------------------------------- |
+| `value`         | Bind the code as a string to preserve leading zeroes.          |
+| `label`         | Visible and accessible label. Defaults to `Verification code`. |
+| `description`   | Optional Svelte snippet with instructions.                     |
+| `name`          | Field name used when the form is submitted.                    |
+| `required`      | Requires a complete code. Defaults to `false`.                 |
+| `disabled`      | Disables the field. Defaults to `false`.                       |
+| `error`         | Marks the field invalid and displays this message.             |
+| `onValueChange` | Receives the updated code when the input changes.              |
+| `controller`    | Use `createOTPInputController` to focus or clear the field.    |
+
+</div>
+</ComponentPage>

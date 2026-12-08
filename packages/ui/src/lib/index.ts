@@ -48,6 +48,7 @@ import ThinPlateSpline from '$lib/icons/transformations/ThinPlateSpline.svelte'
 
 export { Toggle, type Rounded } from './toggle.js'
 export { StarToggle } from './star-toggle.js'
+export { OTPInput } from './otp-input.js'
 export { ListDialog } from './list-dialog.js'
 export type { ListDialogItem, ListDialogState } from './list-dialog.js'
 export * as Tooltip from './tooltip.js'

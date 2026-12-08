@@ -213,7 +213,7 @@ export function createBetterAuthRoutes<TEnv = Record<string, unknown>>(
     .mount(auth.handler)
     .get(
       '/login/:provider',
-      async ({ set, query, params: { provider } }) => {
+      async ({ set, query, request, params: { provider } }) => {
         setCacheControl(set, 'private-no-store')
         const providerName = provider === 'github' ? 'GitHub' : 'Google'
         if (!auth.options.socialProviders[provider])
@@ -233,7 +233,12 @@ export function createBetterAuthRoutes<TEnv = Record<string, unknown>>(
           new Request(`${baseURL}/auth/sign-in/social`, {
             method: 'POST',
             headers: {
-              'Content-Type': 'application/json'
+              'Content-Type': 'application/json',
+              ...(request.headers.has('cf-connecting-ip')
+                ? {
+                    'cf-connecting-ip': request.headers.get('cf-connecting-ip')!
+                  }
+                : {})
             },
             body: JSON.stringify({
               provider,

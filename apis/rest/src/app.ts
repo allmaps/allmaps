@@ -202,6 +202,7 @@ export function createApp(
             !session && betterAuth.auth.options.socialProviders.github
               ? `${env.PUBLIC_REST_BASE_URL}/login/github`
               : undefined,
+          emailOtpEnabled: betterAuth.emailOtpEnabled,
           loginProviders: !session
             ? getLoginProviders(betterAuth, env.PUBLIC_REST_BASE_URL)
             : [],
