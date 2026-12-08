@@ -71,6 +71,7 @@ jobs:
         if: steps.scope.outputs.enabled != 'false'
         with:
           install: false
+          cache: true
       - name: Install API validation dependencies
         if: steps.scope.outputs.enabled != 'false'
         run: >-
