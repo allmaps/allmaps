@@ -6,7 +6,7 @@ live in [tools/apis](../../tools/apis/README.md), demo data in
 [tools/seed](../../tools/seed/README.md), and environment setup in
 [tools/setup](../../tools/setup/README.md). These share one isolated test suite.
 
-Each Vitest run builds a temporary database template from the checkout's
+The integration project builds a temporary database template from the checkout's
 migrations. In-memory API contexts load independent copies and apply their
 requested seed. Disk-backed restart and first-initialization cases create their
 own databases.

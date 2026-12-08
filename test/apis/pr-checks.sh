@@ -18,7 +18,7 @@ case "$suite" in
     ;;
   node)
     paths=(tools/apis/src apis/live tools/iiif-server tools/seed
-      test/apis/test/node.test.ts ports.json)
+      test/apis/test/fixtures test/apis/test/node.test.ts ports.json)
     ;;
   *) exit 2 ;;
 esac

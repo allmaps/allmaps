@@ -1,7 +1,7 @@
 # API migrations and releases
 
-The `APIs` workflow checks all pull requests, including stacked PRs, and pushes
-to `develop` and `main`.
+The `APIs` workflow checks API-related changes on pull requests, including
+stacked PRs, and on pushes to `develop` and `main`.
 After checks pass, an enabled release validates the target database's migration
 history, applies pending SQL, and deploys REST, Annotations, and Live from the
 checked-out commit. A migration failure prevents all deployment steps.
@@ -30,9 +30,8 @@ migration instead. Keep schema changes compatible with the currently running API
 add new fields first, update callers, and remove old fields in a later release.
 Deployments across Cloudflare and Railway are not atomic.
 
-The workflow runs on all changes, so API releases without schema changes still
-validate history; migration is then a no-op. Feature branches only run checks
-through pull requests, not remote migrations.
+Every API release validates migration history, including releases with no
+pending SQL. Feature branches run validation through pull requests.
 
 ## What CI checks
 
