@@ -43,8 +43,32 @@ env:
   WRANGLER_SEND_METRICS: 'false'
 
 jobs:
-  checks:
-    name: API checks
+  scope:
+    name: Select API checks
+    runs-on: ubuntu-latest
+    outputs:
+      lanes: ${{ steps.select.outputs.lanes }}
+    steps:
+      - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: select
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            bash test/apis/pr-checks.sh HEAD^1 HEAD >> "$GITHUB_OUTPUT"
+          else
+            echo 'lanes=["full"]' >> "$GITHUB_OUTPUT"
+          fi
+
+  validation:
+    name: API validation (${{ matrix.lane }})
+    needs: scope
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(needs.scope.outputs.lanes) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -60,15 +84,44 @@ jobs:
           install: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:apis
-      - run: pnpm test:apis
-      - run: pnpm test:release
-      - run: pnpm types:apis
-      - run: pnpm types:release
+      - name: Run full API suite
+        if: matrix.lane == 'full'
+        run: pnpm test:apis
+      - name: Run PR integration tests
+        if: contains(matrix.lane, '/')
+        env:
+          SHARD: ${{ matrix.lane }}
+        run: >-
+          pnpm test:apis --shard="$SHARD"
+          --exclude test/migrations.test.ts --exclude test/node.test.ts
+      - name: Run migration or native runner tests
+        if: matrix.lane == 'migrations' || matrix.lane == 'node'
+        env:
+          SUITE: ${{ matrix.lane }}
+        run: pnpm test:apis "test/$SUITE.test.ts"
+      - if: matrix.lane == 'static' || matrix.lane == 'full'
+        run: pnpm test:release
+      - if: matrix.lane == 'static' || matrix.lane == 'full'
+        run: pnpm types:apis
+      - if: matrix.lane == 'static' || matrix.lane == 'full'
+        run: pnpm types:release
       - name: Check Worker bundles without deploying
+        if: matrix.lane == 'static' || matrix.lane == 'full'
         run: |
           pnpm --filter @allmaps/iiif-processing exec wrangler versions upload --keep-vars --dry-run --env ''
           pnpm --filter @allmaps/api-rest exec wrangler deploy --dry-run --env ''
           pnpm --filter @allmaps/api-annotations exec wrangler deploy --dry-run --env ''
+
+  checks:
+    name: API checks
+    needs: validation
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every validation job to pass
+        env:
+          VALIDATION_RESULT: ${{ needs.validation.result }}
+        run: test "$VALIDATION_RESULT" = success
 
   release:
     name: Migrate and deploy APIs

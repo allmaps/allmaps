@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { sql } from 'drizzle-orm'
 import { parseAnnotation } from '@allmaps/annotation'
 import { getPgContext, type Db } from '@allmaps/db'
@@ -44,13 +44,11 @@ describe('one database pool for the combined API runner', () => {
     'unused-path'
   )
   let backing: TestContext
-  let dataDir: string
   let backingClosed: boolean
   let runner: Awaited<ReturnType<typeof createPostgresContext>> | undefined
   let close: ReturnType<typeof vi.fn<() => Promise<void>>>
 
-  beforeEach(async () => {
-    dataDir = await temporaryDirectory('postgres-runner-')
+  async function openBackingDatabase(dataDir?: string) {
     backing = await createTestContext({ dataDir, seed: 'map' })
     backingClosed = false
     close = vi.fn(async () => {
@@ -68,7 +66,7 @@ describe('one database pool for the combined API runner', () => {
       close
     }
     vi.mocked(getPgContext).mockClear()
-  })
+  }
 
   async function closeRunner() {
     const current = runner
@@ -87,6 +85,7 @@ describe('one database pool for the combined API runner', () => {
   })
 
   it('creates one pool for migration checks, both HTTP APIs, authentication and Live', async () => {
+    await openBackingDatabase()
     runner = await createPostgresContext(environment)
     expect(getPgContext).toHaveBeenCalledExactlyOnceWith(
       environment.DATABASE_URL,
@@ -133,6 +132,7 @@ describe('one database pool for the combined API runner', () => {
   })
 
   it('closes the pool if the read-only migration check fails', async () => {
+    await openBackingDatabase()
     vi.spyOn(fixture.database!.pool, 'query').mockRejectedValueOnce(
       new Error('migration lookup failed')
     )
@@ -143,6 +143,7 @@ describe('one database pool for the combined API runner', () => {
   })
 
   it('closes the pool after Live, including when Live reports a persistence failure', async () => {
+    await openBackingDatabase()
     runner = await createPostgresContext(environment)
     const finishLive = runner.shareDb.close.bind(runner.shareDb)
     vi.spyOn(runner.shareDb, 'close').mockImplementation(async () => {
@@ -155,6 +156,7 @@ describe('one database pool for the combined API runner', () => {
   })
 
   it('rolls back dependent writes without affecting later API reads', async () => {
+    await openBackingDatabase()
     runner = await createPostgresContext(environment)
     const before = await backing.client.query(
       'SELECT id, latest FROM maps ORDER BY id'
@@ -181,6 +183,8 @@ describe('one database pool for the combined API runner', () => {
   })
 
   it('flushes concurrent Live edits before closing the pool and retains them on restart', async () => {
+    const dataDir = await temporaryDirectory('postgres-runner-')
+    await openBackingDatabase(dataDir)
     runner = await createPostgresContext(environment)
     const {
       rows: [map]

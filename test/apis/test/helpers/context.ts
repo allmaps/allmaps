@@ -1,5 +1,7 @@
 import type { ProcessingQueue } from '@allmaps/api-shared/processing'
 import { schema } from '@allmaps/db'
+import { inject } from 'vitest'
+import { openAsBlob } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -19,6 +21,12 @@ import {
 import { createTestEnvironment } from './environment.ts'
 import { fixtureMap } from '../fixtures/map.ts'
 
+declare module 'vitest' {
+  export interface ProvidedContext {
+    databaseTemplate: string
+  }
+}
+
 export async function temporaryDirectory(prefix: string) {
   return mkdtemp(join(testDirectory(), prefix))
 }
@@ -34,6 +42,9 @@ export async function createTestContext(
   if (options.dataDir) assertTemporaryPath(options.dataDir)
   const context = await createPgliteContext({
     dataDir: options.dataDir,
+    loadDataDir: options.dataDir
+      ? undefined
+      : await openAsBlob(inject('databaseTemplate')),
     processingQueue: options.processingQueue,
     environment: apiEnvironment(
       createTestEnvironment(),

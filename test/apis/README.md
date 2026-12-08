@@ -6,6 +6,11 @@ live in [tools/apis](../../tools/apis/README.md), demo data in
 [tools/seed](../../tools/seed/README.md), and environment setup in
 [tools/setup](../../tools/setup/README.md). These share one isolated test suite.
 
+Each Vitest run builds a temporary database template from the checkout's
+migrations. In-memory API contexts load independent copies and apply their
+requested seed. Disk-backed restart and first-initialization cases create their
+own databases.
+
 Tests always use embedded PGlite with PostGIS. Handler tests use in-memory
 databases; persistence and native Node tests create disposable directories under
 the suite's temporary directory. They never select a development target or load

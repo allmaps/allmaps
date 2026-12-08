@@ -34,8 +34,8 @@ async function migration(name: string, sql: string) {
 }
 const first = '20260101000000_first'
 const second = '20260102000000_second'
-async function createDatabase() {
-  const client = await PGlite.create({ extensions: { postgis } })
+async function createDatabase(loadDataDir?: Blob) {
+  const client = await PGlite.create({ extensions: { postgis }, loadDataDir })
   onTestFinished(() => client.close())
   return {
     client,
@@ -43,6 +43,19 @@ async function createDatabase() {
     check: () => checkMigrations(pgliteMigrations(client), directory),
     migrateCi: () => migrateDatabase(drizzle({ client }), directory)
   }
+}
+
+// Most history checks start after the same first migration. Keep a pristine
+// snapshot and give each case its own writable database and migration files.
+let exampleDatabase: Blob | undefined
+async function createExampleDatabase() {
+  await migration(first, 'CREATE TABLE example (value int);')
+  const database = await createDatabase(exampleDatabase)
+  if (!exampleDatabase) {
+    await database.initialize()
+    exampleDatabase = await database.client.dumpDataDir('none')
+  }
+  return database
 }
 
 it('initializes multi-statement scripts transactionally and can retry a failed empty database', async () => {
@@ -84,9 +97,7 @@ it('rejects changed, missing and inserted historical migrations without resettin
 })
 
 it('checks legacy metadata by hash without upgrading or changing its columns', async () => {
-  const { client, initialize, check } = await createDatabase()
-  await migration(first, 'CREATE TABLE example (value int);')
-  await initialize()
+  const { client, initialize, check } = await createExampleDatabase()
   await client.exec(
     'ALTER TABLE drizzle.__drizzle_migrations DROP COLUMN name; ALTER TABLE drizzle.__drizzle_migrations DROP COLUMN applied_at;'
   )
@@ -106,12 +117,8 @@ it('checks legacy metadata by hash without upgrading or changing its columns', a
 })
 
 it('never applies pending SQL to an existing local database during startup', async () => {
-  const { client, initialize } = await createDatabase()
-  await migration(
-    first,
-    'CREATE TABLE example (value int); INSERT INTO example VALUES (42);'
-  )
-  await initialize()
+  const { client, initialize } = await createExampleDatabase()
+  await client.exec('INSERT INTO example VALUES (42)')
   await migration(second, 'DROP TABLE example;')
   const exec = vi.spyOn(client, 'exec')
   const transaction = vi.spyOn(client, 'transaction')
@@ -139,12 +146,8 @@ it('does not initialize a populated database without migration metadata', async 
 })
 
 it('manually applies only pending migrations and retains existing data and history', async () => {
-  const { client, initialize, check } = await createDatabase()
-  await migration(
-    first,
-    'CREATE TABLE example (value int); INSERT INTO example VALUES (42);'
-  )
-  await initialize()
+  const { client, check } = await createExampleDatabase()
+  await client.exec('INSERT INTO example VALUES (42)')
   const original = (
     await client.query('SELECT * FROM drizzle.__drizzle_migrations')
   ).rows[0]
@@ -173,13 +176,9 @@ it('manually applies only pending migrations and retains existing data and histo
 })
 
 it('rolls back all pending migrations together and can retry corrected SQL', async () => {
-  const { client, initialize } = await createDatabase()
+  const { client } = await createExampleDatabase()
   const third = '20260103000000_third'
-  await migration(
-    first,
-    'CREATE TABLE example (value int); INSERT INTO example VALUES (42);'
-  )
-  await initialize()
+  await client.exec('INSERT INTO example VALUES (42)')
   await migration(
     second,
     'ALTER TABLE example ADD COLUMN note text; UPDATE example SET value = 43;'
@@ -202,12 +201,8 @@ it('rolls back all pending migrations together and can retry corrected SQL', asy
 })
 
 it('supports manual migration of older PGlite metadata without rewriting its history', async () => {
-  const { client, initialize, check } = await createDatabase()
-  await migration(
-    first,
-    'CREATE TABLE example (value int); INSERT INTO example VALUES (42);'
-  )
-  await initialize()
+  const { client, check } = await createExampleDatabase()
+  await client.exec('INSERT INTO example VALUES (42)')
   await client.exec(
     'ALTER TABLE drizzle.__drizzle_migrations DROP COLUMN name; ALTER TABLE drizzle.__drizzle_migrations DROP COLUMN applied_at;'
   )
@@ -286,9 +281,7 @@ it('only sends read queries through the PostgreSQL adapter, for empty and migrat
 })
 
 it('CI validates legacy history before Drizzle upgrades it, migrates and safely repeats', async () => {
-  const { client, initialize, check, migrateCi } = await createDatabase()
-  await migration(first, 'CREATE TABLE example (value int);')
-  await initialize()
+  const { client, check, migrateCi } = await createExampleDatabase()
   await client.exec(`
     INSERT INTO example VALUES (42);
     ALTER TABLE drizzle.__drizzle_migrations DROP COLUMN name;
@@ -304,9 +297,7 @@ it('CI validates legacy history before Drizzle upgrades it, migrates and safely 
 })
 
 it('CI refuses invalid history before invoking Drizzle or upgrading metadata', async () => {
-  const { client, initialize, migrateCi } = await createDatabase()
-  await migration(first, 'CREATE TABLE example (value int);')
-  await initialize()
+  const { client, migrateCi } = await createExampleDatabase()
   await client.exec('ALTER TABLE drizzle.__drizzle_migrations DROP COLUMN name')
   await migration(first, 'DROP TABLE example;')
   await expect(migrateCi()).rejects.toThrow('changed')
@@ -321,9 +312,7 @@ it('CI refuses invalid history before invoking Drizzle or upgrading metadata', a
 })
 
 it('CI rolls back failed migrations and can retry after correcting pending SQL', async () => {
-  const { client, initialize, migrateCi } = await createDatabase()
-  await migration(first, 'CREATE TABLE example (value int);')
-  await initialize()
+  const { client, migrateCi } = await createExampleDatabase()
   await client.exec('INSERT INTO example VALUES (42)')
   await migration(second, 'UPDATE example SET value = 99;')
   await migration('20260103000000_third', 'SELECT nonexistent_column;')
@@ -395,9 +384,7 @@ it('CI requires an explicit direct PostgreSQL URL without loading local environm
 })
 
 it('keeps the advisory lock, metadata upgrade, SQL and verification in one transaction', async () => {
-  const { client, initialize, migrateCi } = await createDatabase()
-  await migration(first, 'CREATE TABLE example (value int);')
-  await initialize()
+  const { client, migrateCi } = await createExampleDatabase()
   await client.exec(`
     INSERT INTO example VALUES (42);
     ALTER TABLE drizzle.__drizzle_migrations DROP COLUMN name;
@@ -434,9 +421,7 @@ it('keeps the advisory lock, metadata upgrade, SQL and verification in one trans
 it.each([false, true])(
   'rejects changed applied folder timestamps (legacy metadata: %s)',
   async (legacy) => {
-    const { client, initialize, migrateCi } = await createDatabase()
-    await migration(first, 'CREATE TABLE example (value int);')
-    await initialize()
+    const { client, migrateCi } = await createExampleDatabase()
     if (legacy)
       await client.exec(`
         ALTER TABLE drizzle.__drizzle_migrations DROP COLUMN name;

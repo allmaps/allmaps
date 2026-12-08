@@ -30,6 +30,7 @@ export default defineConfig({
   test: {
     server: { deps: { inline: [/@jsquash/] } },
     include: ['test/**/*.test.ts', 'worker/**/*.test.ts'],
+    globalSetup: ['./test/helpers/database-template.ts'],
     setupFiles: ['./test/helpers/setup.ts'],
     testTimeout: 30000,
     hookTimeout: 60000,
