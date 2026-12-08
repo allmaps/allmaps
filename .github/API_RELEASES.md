@@ -51,10 +51,18 @@ pnpm --filter @allmaps/api-rest exec wrangler deploy --dry-run
 pnpm --filter @allmaps/api-annotations exec wrangler deploy --dry-run
 ```
 
-On pull requests, four jobs split the API integration files. Type checks, release
-tests and Worker bundle checks run alongside them. The migration-engine and
-native runner suites have dedicated jobs when their inputs change. The path
-rules live in `test/apis/pr-checks.sh`. Pushes and manual runs execute the full
+For pull requests the planner compares GitHub's test merge with its first
+parent. Edits to a test run that file. Isolated production changes run their
+affected suites. For example, a response-cache change runs the Worker cache
+contract, and email rendering changes run the email OTP suite. The IIIF
+processing Worker also has cross-API coverage in the image alias and
+classification suites. Mixed changes take the union. Shared infrastructure,
+deleted suites and unknown inputs select the broad suite. The rules are in
+`test/apis/pr-checks.mjs`.
+
+Type checks and Worker bundle checks run alongside production tests. Changes
+limited to test files check the test project's types. Release-script changes
+run release tests and release types. Pushes and manual runs execute the full
 suite before the release job can start.
 
 API tests use temporary PGlite/PostGIS databases. Release tests replace HTTP and

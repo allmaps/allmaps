@@ -43,65 +43,72 @@ env:
   WRANGLER_SEND_METRICS: 'false'
 
 jobs:
+  plan:
+    name: Select API checks
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: plan
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            node --test test/apis/pr-checks.test.mjs
+            node test/apis/pr-checks.mjs HEAD^1 HEAD >> "$GITHUB_OUTPUT"
+          else
+            echo 'matrix=[{"name":"full","api":true,"release":true}]' >> "$GITHUB_OUTPUT"
+          fi
+
   validation:
-    name: API validation (${{ matrix.lane }})
+    name: API validation (${{ matrix.name }})
+    needs: plan
+    if: needs.plan.outputs.matrix != '[]'
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(github.event_name == 'pull_request' && '["static","1/4","2/4","3/4","4/4","migrations","node"]' || '["full"]') }}
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-          fetch-depth: ${{ (matrix.lane == 'migrations' || matrix.lane == 'node') && 2 || 1 }}
-      - name: Check whether this lifecycle suite is affected
-        if: matrix.lane == 'migrations' || matrix.lane == 'node'
-        id: scope
-        env:
-          SUITE: ${{ matrix.lane }}
-        run: bash test/apis/pr-checks.sh "$SUITE" HEAD^1 HEAD >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v5
-        if: steps.scope.outputs.enabled != 'false'
         with:
           node-version: 24
           package-manager-cache: false
       - uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
-        if: steps.scope.outputs.enabled != 'false'
         with:
           install: false
           cache: true
       - name: Install API validation dependencies
-        if: steps.scope.outputs.enabled != 'false'
         run: >-
           pnpm --filter @allmaps/allmaps --filter @allmaps/test-apis...
           --filter @allmaps/editor... --filter @allmaps/iiif-processing...
           install --frozen-lockfile
       - run: pnpm build:apis
-        if: steps.scope.outputs.enabled != 'false'
-      - name: Run full API suite
-        if: matrix.lane == 'full'
-        run: pnpm test:apis
-      - name: Run PR integration tests
-        if: contains(matrix.lane, '/')
+        if: matrix.name != 'static' || matrix.api || matrix.testTypes
+      - run: pnpm test:apis
+        if: matrix.name == 'full'
+      - name: Run selected API tests
+        if: matrix.files
         env:
-          SHARD: ${{ matrix.lane }}
-        run: >-
-          pnpm test:apis --project integration --shard="$SHARD"
-      - name: Run migration or native runner tests
-        if: steps.scope.outputs.enabled == 'true'
-        env:
-          SUITE: ${{ matrix.lane }}
-        run: pnpm test:apis --project lifecycle "test/$SUITE"
-      - if: matrix.lane == 'static' || matrix.lane == 'full'
-        run: pnpm test:release
-      - if: matrix.lane == 'static' || matrix.lane == 'full'
+          FILES: ${{ toJSON(matrix.files) }}
+        run: |
+          mapfile -d '' -t suites < <(jq -j '.[] | ., "\u0000"' <<< "$FILES")
+          pnpm test:apis "${suites[@]}"
+      - if: matrix.release
+        run: pnpm test:release && pnpm types:release
+      - if: matrix.testTypes
+        run: pnpm --filter @allmaps/test-apis run types
+      - if: matrix.api
         run: pnpm types:apis
-      - if: matrix.lane == 'static' || matrix.lane == 'full'
-        run: pnpm types:release
       - name: Check Worker bundles without deploying
-        if: matrix.lane == 'static' || matrix.lane == 'full'
+        if: matrix.api
         run: |
           pnpm --filter @allmaps/iiif-processing exec wrangler versions upload --keep-vars --dry-run --env ''
           pnpm --filter @allmaps/api-rest exec wrangler deploy --dry-run --env ''
@@ -109,14 +116,18 @@ jobs:
 
   checks:
     name: API checks
-    needs: validation
+    needs: [plan, validation]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Require every validation job to pass
+      - name: Require every selected check to pass
         env:
-          VALIDATION_RESULT: ${{ needs.validation.result }}
-        run: test "$VALIDATION_RESULT" = success
+          PLAN: ${{ needs.plan.result }}
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+          VALIDATION: ${{ needs.validation.result }}
+        run: |
+          [[ "$PLAN" == success ]]
+          [[ "$VALIDATION" == success || ( "$MATRIX" == '[]' && "$VALIDATION" == skipped ) ]]
 
   release:
     name: Migrate and deploy APIs

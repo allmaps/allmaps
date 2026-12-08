@@ -1,6 +1,20 @@
 import { defineConfig } from 'vitest/config'
 import { fileURLToPath } from 'node:url'
 
+// These suites exercise configuration, requests or mocked adapters without a
+// migrated database. All other integration files receive the isolated template.
+const unitSuites = [
+  'test/account-linking.test.ts',
+  'test/cli.test.ts',
+  'test/live-import-auth.test.ts',
+  'test/pg.test.ts',
+  'test/postgres.test.ts',
+  'test/request-database.test.ts',
+  'test/response-cache.test.ts',
+  'test/setup.test.ts',
+  'worker/publisher-response.test.ts',
+  'worker/queue.test.ts'
+]
 const lifecycleSuites = ['test/migrations*.test.ts', 'test/node.test.ts']
 
 export default defineConfig({
@@ -37,9 +51,13 @@ export default defineConfig({
         test: {
           name: 'integration',
           include: ['test/**/*.test.ts', 'worker/**/*.test.ts'],
-          exclude: lifecycleSuites,
+          exclude: [...unitSuites, ...lifecycleSuites],
           globalSetup: ['./test/helpers/database-template.ts']
         }
+      },
+      {
+        extends: true,
+        test: { name: 'unit', include: unitSuites }
       },
       {
         extends: true,
