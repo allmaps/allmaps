@@ -5,10 +5,8 @@
   import AllmapsLogo from '../components/AllmapsLogo.svelte'
   import * as Dialog from '../dialog.js'
   import Button from '../components/ui/button/button.svelte'
-  import {
-    fetchLoginProviders,
-    loginProviderLoaderKey
-  } from './login-providers.js'
+  import { fetchLoginMethods, loginMethodLoaderKey } from './login-methods.js'
+  import { createLoginActions } from './login-actions.js'
   import EmailSignIn from './EmailSignIn.svelte'
   import type { EmailSignInActions, SignInProvider } from './types.js'
 
@@ -17,8 +15,8 @@
     apiBaseUrl = 'https://api.allmaps.org',
     signInProviders,
     signInURL,
-    emailSignIn,
-    lastLoginMethod,
+    emailSignIn: providedEmailSignIn,
+    lastLoginMethod: providedLastLoginMethod,
     returnFocus
   }: {
     open?: boolean
@@ -34,12 +32,22 @@
     if (!open) codeSent = false
   })
 
-  let discovered = $state<SignInProvider[]>()
-  const loadProviders =
-    getContext<typeof fetchLoginProviders>(loginProviderLoaderKey) ??
-    fetchLoginProviders
+  let discovered = $state<{
+    providers: SignInProvider[]
+    emailSignIn?: EmailSignInActions
+    lastLoginMethod: string | null
+  }>()
+  const loadMethods =
+    getContext<typeof fetchLoginMethods>(loginMethodLoaderKey) ??
+    fetchLoginMethods
   let retry = $state<() => void>()
-  let providers = $derived(signInProviders ?? discovered ?? [])
+  let providers = $derived(signInProviders ?? discovered?.providers ?? [])
+  let emailSignIn = $derived(providedEmailSignIn ?? discovered?.emailSignIn)
+  let lastLoginMethod = $derived(
+    providedLastLoginMethod === undefined
+      ? discovered?.lastLoginMethod
+      : providedLastLoginMethod
+  )
   let loading = $derived(
     !signInProviders && !signInURL && !discovered && !retry
   )
@@ -50,16 +58,24 @@
     if (!open || signInProviders !== undefined || signInURL) return
 
     const controller = new AbortController()
-    const endpoint = apiBaseUrl
+    const baseUrl = apiBaseUrl
     async function load() {
       retry = undefined
       try {
-        const result = await loadProviders(
-          endpoint,
-          window.location.href,
+        const returnTo = window.location.href
+        const endpoint = new URL(baseUrl, returnTo)
+        const { providers, emailOtpEnabled } = await loadMethods(
+          endpoint.href,
+          returnTo,
           controller.signal
         )
-        if (!controller.signal.aborted) discovered = result
+        if (controller.signal.aborted) return
+        const { emailSignIn, lastLoginMethod } = createLoginActions(endpoint)
+        discovered = {
+          providers,
+          emailSignIn: emailOtpEnabled ? emailSignIn : undefined,
+          lastLoginMethod
+        }
       } catch {
         if (!controller.signal.aborted) retry = load
       }
