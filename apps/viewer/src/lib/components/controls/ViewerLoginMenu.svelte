@@ -24,8 +24,14 @@
   let account = $derived(
     $session.data?.user?.isAnonymous ? undefined : $session.data?.user
   )
+  let sessionChecked = $state(false)
   let accountTrigger = $state<HTMLButtonElement | null>(null)
   let starredOpen = $state(false)
+
+  $effect(() => {
+    // A background refresh also sets isPending for signed-out users.
+    if (!$session.isPending) sessionChecked = true
+  })
 
   async function signOut() {
     const { error } = await authClient.signOut()
@@ -75,7 +81,7 @@
   class="pointer-events-auto shrink-0 rounded-full border-[0.5px] border-gray-100 bg-white p-0.5 shadow-lg"
 >
   <div class="grid size-7 pointer-coarse:size-9" bind:this={triggerContainer}>
-    {#if !$session.isPending}
+    {#if sessionChecked || !$session.isPending}
       {#if account}
         <DropdownMenu.Root pendingAnnouncement="Logging out…">
           <LoginMenuTrigger
