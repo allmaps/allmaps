@@ -2,10 +2,7 @@ import timers from 'node:timers/promises'
 import { and, asc, gt } from 'drizzle-orm'
 import { schema, type Db } from '@allmaps/db'
 import { manifestNeedsYears, thumbnailEligible } from '@allmaps/api-shared/db'
-import type {
-  ProcessingQueue,
-  ProcessingTask
-} from '@allmaps/api-shared/processing'
+import type { ProcessingQueue } from '@allmaps/api-shared/processing'
 
 export type BackfillJob = 'years' | 'thumbnails'
 
@@ -38,18 +35,18 @@ function thumbnailRounds(images: BackfillResource[]) {
   return rounds
 }
 
-export async function enqueueBackfill(
+export async function runBackfill(
   db: Db,
   job: BackfillJob,
-  queue: ProcessingQueue,
+  processRound: (ids: string[]) => Promise<unknown>,
   limit = Infinity
 ) {
   const { table, where } = candidates(db, job)
   let after: string | undefined
-  let accepted = 0
+  let processed = 0
 
-  while (accepted < limit) {
-    const pageSize = Math.min(100, limit - accepted)
+  while (processed < limit) {
+    const pageSize = Math.min(100, limit - processed)
     const page = await db
       .select({ id: table.id, uri: table.uri })
       .from(table)
@@ -60,20 +57,28 @@ export async function enqueueBackfill(
 
     const rounds = job === 'thumbnails' ? thumbnailRounds(page) : [page]
     for (const round of rounds) {
-      // The accepted count spans pages, so the first round on a new page waits too.
-      if (job === 'thumbnails' && accepted > 0) await timers.setTimeout(2000)
-      const messages = round.map(({ id }) => {
-        const body: ProcessingTask =
-          job === 'years'
-            ? { type: 'metadata', manifestId: id, kind: 'year' }
-            : { type: 'thumbnail', imageId: id }
-        return { body, contentType: 'json' as const }
-      })
-      await queue.sendBatch(messages)
-      accepted += round.length
+      // The processed count spans pages, so the first round on a new page waits too.
+      if (job === 'thumbnails' && processed > 0) await timers.setTimeout(2000)
+      await processRound(round.map(({ id }) => id))
+      processed += round.length
     }
     after = page[page.length - 1].id
     if (page.length < pageSize) break
   }
-  return accepted
+  return processed
+}
+
+export function enqueueYears(db: Db, queue: ProcessingQueue, limit?: number) {
+  return runBackfill(
+    db,
+    'years',
+    (ids) =>
+      queue.sendBatch(
+        ids.map((manifestId) => ({
+          body: { type: 'metadata', manifestId, kind: 'year' },
+          contentType: 'json'
+        }))
+      ),
+    limit
+  )
 }

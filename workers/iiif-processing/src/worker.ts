@@ -15,7 +15,7 @@ import { missingThumbnails } from '@allmaps/api-shared/db'
 import { getMetadataProcessors } from '@allmaps/iiif-inspector'
 import { deriveMetadata, type MetadataPage } from './derive-metadata.js'
 import { importResource } from './import-resource.js'
-import { publishThumbnails } from './thumbnails.js'
+import { publishThumbnails } from '@allmaps/api-shared/thumbnails'
 
 export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
   protected readonly thumbnailsEnabled: boolean = true
@@ -130,8 +130,9 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
     const task = parsed.data
     if (task.type === 'thumbnail') {
       if (!this.thumbnailsEnabled) return
+      const codecs = await import('./encode-thumbnails.js')
       await this.databaseStep(step, 'Publish thumbnails', (db) =>
-        publishThumbnails(db, this.env, task.imageId)
+        publishThumbnails(db, this.env.THUMBNAILS, codecs, task.imageId)
       )
       return
     }

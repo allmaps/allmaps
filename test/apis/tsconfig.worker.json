@@ -3,6 +3,7 @@
   "include": [
     "worker/**/*.ts",
     "../../apis/live/src/*.d.ts",
-    "../../workers/iiif-processing/worker-configuration.d.ts"
+    "../../workers/iiif-processing/worker-configuration.d.ts",
+    "../../workers/iiif-processing/src/*.d.ts"
   ]
 }

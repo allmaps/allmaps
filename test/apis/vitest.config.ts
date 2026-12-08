@@ -2,6 +2,18 @@ import { defineConfig } from 'vitest/config'
 import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
+  plugins: [
+    {
+      name: 'jsquash-worker-wasm',
+      enforce: 'pre',
+      load(id) {
+        // Match Wrangler's compiled Wasm module imports in the Node test runtime.
+        if (id.includes('/@jsquash/') && id.endsWith('.wasm'))
+          return `import { readFileSync } from 'node:fs'
+          export default new WebAssembly.Module(readFileSync(${JSON.stringify(id)}))`
+      }
+    }
+  ],
   resolve: {
     alias: {
       '@allmaps/api-shared/db': fileURLToPath(
@@ -16,6 +28,7 @@ export default defineConfig({
     }
   },
   test: {
+    server: { deps: { inline: [/@jsquash/] } },
     include: ['test/**/*.test.ts', 'worker/**/*.test.ts'],
     setupFiles: ['./test/helpers/setup.ts'],
     testTimeout: 30000,
