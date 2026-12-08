@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte'
+  import { onDestroy, onMount, tick } from 'svelte'
   import { Field, FieldLabel, FieldError } from '@ui-sdk/svelte/field'
   import { Input, createInputController } from '@ui-sdk/svelte/input'
   import { OTPInput, createOTPInputController } from '../otp-input.js'
@@ -20,6 +20,10 @@
   let destroyed = false
   const emailController = createInputController()
   const codeController = createOTPInputController()
+
+  onMount(() => {
+    if (!codeSent) emailController.focus()
+  })
 
   onDestroy(() => {
     destroyed = true

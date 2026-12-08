@@ -129,7 +129,13 @@ test('a shared dialog discovers and offers email sign-in with its last-used hint
       assert.equal(url.origin, new URL(apiBaseUrl).origin)
       if (url.pathname === '/') {
         assert.equal(init?.credentials, 'omit')
-        return Response.json({ loginMethods: [{ type: 'email-otp' }] })
+        return Response.json({
+          loginMethods: [
+            { type: 'oauth', provider: 'github', url: '/login/github' },
+            { type: 'oauth', provider: 'google', url: '/login/google' },
+            { type: 'email-otp' }
+          ]
+        })
       }
       requests.push({
         path: url.pathname,
@@ -150,10 +156,30 @@ test('a shared dialog discovers and offers email sign-in with its last-used hint
     props: { open: true, apiBaseUrl }
   })
   await settle()
-  assert.match(
-    document.body.textContent ?? '',
-    /Continue with email\s*· Last used/
+  assert.equal(document.querySelector('input[name="email"]'), null)
+  assert.deepEqual(
+    [...document.querySelectorAll('a')].map((link) => link.textContent?.trim()),
+    ['Continue with GitHub', 'Continue with Google']
   )
+  const emailButton = [...document.querySelectorAll('button')].find((button) =>
+    button.textContent?.includes('Continue with email')
+  )
+  assert.ok(emailButton)
+  assert.match(emailButton.textContent ?? '', /Last used/)
+  emailButton.click()
+  await settle()
+  const emailInput = document.querySelector('input[name="email"]')
+  assert.ok(emailInput)
+  assert.equal(document.activeElement, emailInput)
+  assert.equal(document.querySelector('a'), null)
+  assert.deepEqual(requests, [])
+  await act('Back to login methods', 'press')
+  const focusedButton = document.activeElement
+  assert.ok(focusedButton instanceof HTMLButtonElement)
+  assert.match(focusedButton.textContent ?? '', /Continue with email/)
+  assert.equal(document.querySelector('input[name="email"]'), null)
+  focusedButton.click()
+  await settle()
   await act('Email address', 'setValue', ['reader@example.org'])
   await act('Send sign-in code', 'press')
   await act('Verification code', 'setValue', ['123456'])
@@ -203,6 +229,7 @@ test('the login menu keeps an email code through a background session refresh', 
   assert.ok(trigger)
   trigger.click()
   await settle()
+  await act('Continue with email', 'press')
   await act('Email address', 'setValue', ['reader@example.org'])
   await act('Send sign-in code', 'press')
   await act('Verification code', 'setValue', ['123'])

@@ -31,8 +31,8 @@ test('the latest login dialog includes OTP and remembers the last email login', 
     }
   }).body
   assert.match(html, /Log in to Allmaps/)
-  assert.match(html, /Email address/)
-  assert.match(html, /Send sign-in code/)
+  assert.match(html, /Continue with email/)
+  assert.doesNotMatch(html, /name="email"|Send sign-in code/)
   assert.match(html, /Last used/)
   assert.doesNotMatch(html, /No login methods are available/)
 })
