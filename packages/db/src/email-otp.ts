@@ -2,6 +2,8 @@ import { lte } from 'drizzle-orm'
 import type { Db } from './db.js'
 import { verifications } from './schema/auth.js'
 
+const mailboxCooldownMs = 60_000
+
 /** One send per mailbox per minute, shared by every Worker instance. */
 export async function reserveEmailOtpSend(db: Db, email: string) {
   const digest = await crypto.subtle.digest(
@@ -13,7 +15,7 @@ export async function reserveEmailOtpSend(db: Db, email: string) {
   ).join('')
   const id = `email-otp-send:${hash}`
   const now = new Date()
-  const expiresAt = new Date(now.getTime() + 60_000)
+  const expiresAt = new Date(now.getTime() + mailboxCooldownMs)
   // The existing primary key makes reservation atomic; no schema migration.
   const reserved = await db
     .insert(verifications)
