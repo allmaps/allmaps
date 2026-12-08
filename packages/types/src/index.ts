@@ -1,3 +1,5 @@
+export type { LoginMethod } from './auth.js'
+
 export type {
   Color,
   ColorWithTransparancy,

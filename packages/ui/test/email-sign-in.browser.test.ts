@@ -127,7 +127,7 @@ test('a shared dialog discovers and offers email sign-in with its last-used hint
       assert.equal(url.origin, new URL(apiBaseUrl).origin)
       if (url.pathname === '/') {
         assert.equal(init?.credentials, 'omit')
-        return Response.json({ emailOtpEnabled: true, loginProviders: [] })
+        return Response.json({ loginMethods: [{ type: 'email-otp' }] })
       }
       requests.push({
         path: url.pathname,

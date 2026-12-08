@@ -32,14 +32,14 @@
   setContext<typeof fetchLoginMethods>(
     loginMethodLoaderKey,
     async (endpoint, returnTo, signal) => {
-      const { providers } = await fetchLoginMethods(endpoint, returnTo, signal)
-      return {
-        emailOtpEnabled: false,
-        providers: providers.map(({ provider }) => ({
+      const methods = await fetchLoginMethods(endpoint, returnTo, signal)
+      return methods
+        .filter((method) => method.type === 'oauth')
+        .map(({ provider }) => ({
+          type: 'oauth',
           provider,
           url: `?demo-provider=${encodeURIComponent(provider)}#playground`
         }))
-      }
     }
   )
 
