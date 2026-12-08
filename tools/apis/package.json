@@ -30,8 +30,7 @@
     "@allmaps/tools-setup": "workspace:*",
     "@allmaps/tools-iiif-server": "workspace:*",
     "commander": "catalog:",
-    "@commander-js/extra-typings": "catalog:",
-    "sharp": "catalog:"
+    "@commander-js/extra-typings": "catalog:"
   },
   "devDependencies": {
     "typescript": "catalog:",

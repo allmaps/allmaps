@@ -20,14 +20,14 @@
     "@allmaps/iiif-inspector": "workspace:^",
     "@allmaps/iiif-parser": "workspace:^",
     "@allmaps/stdlib": "workspace:^",
+    "jpeg-js": "catalog:",
+    "upng-js": "catalog:",
     "wrangler": "catalog:",
-    "drizzle-orm": "catalog:",
-    "@jsquash/jpeg": "^1.6.0",
-    "@jsquash/resize": "^2.1.1",
-    "@jsquash/webp": "^1.5.0"
+    "drizzle-orm": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@types/upng-js": "catalog:",
     "@typescript/native": "catalog:",
     "typescript": "catalog:"
   }

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { Image } from '@allmaps/iiif-parser'
 import { fetchIiifDocument, fetchIiifResource } from '@allmaps/api-shared/db'
-import { thumbnailSource } from '@allmaps/api-shared/thumbnails'
+import { thumbnailSource } from '../../../workers/iiif-processing/src/thumbnail-source.ts'
 
 const requested = 'https://maps.example/one'
 const final = 'https://images.example/two'
@@ -78,36 +78,5 @@ it('identifies HTML returned for a thumbnail before decoding it', async ({
   })
   await expect(thumbnailSource(info)).rejects.toThrow(
     /Expected an image, received HTML: requested https:.*final https:\/\/images.example\/two, HTTP 200, content-type image\/jpeg/
-  )
-})
-
-it('requests a 1024px JPEG even when the publisher prefers PNG, and rejects an oversized response', async ({
-  onTestFinished
-}) => {
-  const { default: sharp } = await import('sharp')
-  const jpeg = await sharp({
-    create: { width: 2001, height: 100, channels: 3, background: 'white' }
-  })
-    .jpeg()
-    .toBuffer()
-  const fetch = vi
-    .spyOn(globalThis, 'fetch')
-    .mockResolvedValue(new Response(new Uint8Array(jpeg)))
-  onTestFinished(() => fetch.mockRestore())
-  const info = Image.parse({
-    id: requested,
-    type: 'ImageService3',
-    protocol: 'http://iiif.io/api/image',
-    profile: 'level2',
-    preferredFormats: ['png'],
-    extraFormats: ['png'],
-    width: 3000,
-    height: 6000
-  })
-  await expect(thumbnailSource(info)).rejects.toThrow(
-    'Expected a bounded IIIF JPEG'
-  )
-  expect(String(fetch.mock.calls[0][0])).toBe(
-    requested + '/full/512,1024/0/default.jpg'
   )
 })

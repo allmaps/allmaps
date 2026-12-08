@@ -9,10 +9,9 @@ import {
   Option
 } from '@commander-js/extra-typings'
 import { httpProcessingQueue } from '@allmaps/api-shared/processing'
-import { publishThumbnails } from '@allmaps/api-shared/thumbnails'
 import { getPgContext } from '@allmaps/db'
 import { root, safeError } from '@allmaps/tools-setup'
-import { countCandidates, enqueueYears, runBackfill } from './backfill.ts'
+import { countCandidates, enqueueBackfill } from './backfill.ts'
 
 function positiveLimit(value: string) {
   const limit = Number(value)
@@ -24,7 +23,7 @@ function positiveLimit(value: string) {
 export function backfillCommand() {
   return new Command()
     .name('pnpm iiif:backfill')
-    .description('Backfill IIIF years or thumbnails')
+    .description('Queue existing IIIF resources for processing')
     .addArgument(
       new Argument('<job>', 'Resources to backfill').choices([
         'years',
@@ -37,8 +36,8 @@ export function backfillCommand() {
         .makeOptionMandatory()
     )
     .showHelpAfterError()
-    .option('--limit <count>', 'Maximum resources to process', positiveLimit)
-    .option('--dry-run', 'Count candidates without processing')
+    .option('--limit <count>', 'Maximum queue messages', positiveLimit)
+    .option('--dry-run', 'Count candidates without queueing')
     .action(async (job, options) => {
       if (job === 'thumbnails' && options.env !== 'production')
         throw new Error('Thumbnail backfills require --env production')
@@ -62,38 +61,8 @@ export function backfillCommand() {
           const eligible = await countCandidates(db, job)
           const selected = Math.min(eligible, options.limit ?? Infinity)
           console.log(
-            `${options.env} ${job}: ${eligible} eligible, ${selected} would be selected`
+            `${options.env} ${job}: ${eligible} eligible, ${selected} would be queued`
           )
-          return
-        }
-
-        if (job === 'thumbnails') {
-          const {
-            encodeThumbnails,
-            productionThumbnailBucket,
-            ThumbnailUploadError
-          } = await import('./thumbnail-backfill.ts')
-          const bucket = productionThumbnailBucket(environment)
-          let failures = 0
-          const attempted = await runBackfill(
-            db,
-            job,
-            async (ids) => {
-              for (const id of ids) {
-                try {
-                  await publishThumbnails(db, bucket, encodeThumbnails, id)
-                } catch (error) {
-                  if (error instanceof ThumbnailUploadError) throw error
-                  failures++
-                  console.error(id, safeError(error))
-                }
-              }
-            },
-            options.limit
-          )
-          console.log(`${attempted} images processed, ${failures} failed`)
-          if (failures)
-            throw new Error('Some thumbnails could not be published')
           return
         }
 
@@ -102,7 +71,7 @@ export function backfillCommand() {
           throw new Error(
             'Set CLOUDFLARE_ACCOUNT_ID, IIIF_QUEUE_ID and IIIF_QUEUE_TOKEN for the selected environment'
           )
-        const accepted = await enqueueYears(db, queue, options.limit)
+        const accepted = await enqueueBackfill(db, job, queue, options.limit)
         console.log(`${options.env} ${job}: ${accepted} queued`)
       } finally {
         await close()
