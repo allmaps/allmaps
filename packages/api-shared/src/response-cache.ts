@@ -44,9 +44,8 @@ function cacheKey(request: Request, namespace: string) {
   const key = new URL(`/.allmaps-response-cache/${namespace}`, url.origin)
   key.searchParams.set('resource', url.pathname + url.search)
   for (const header of representationHeaders) {
-    if (request.headers.has(header)) {
-      key.searchParams.set(header, request.headers.get(header)!)
-    }
+    const value = request.headers.get(header)
+    if (value !== null) key.searchParams.set(header, value)
   }
   return new Request(key)
 }
