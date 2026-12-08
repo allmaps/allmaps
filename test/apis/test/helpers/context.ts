@@ -22,6 +22,7 @@ import { createTestEnvironment } from './environment.ts'
 import { fixtureMap } from '../fixtures/map.ts'
 
 declare module 'vitest' {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- Vitest extends this interface through declaration merging.
   export interface ProvidedContext {
     databaseTemplate: string
   }

@@ -1,6 +1,8 @@
 import { defineConfig } from 'vitest/config'
 import { fileURLToPath } from 'node:url'
 
+const lifecycleSuites = ['test/migrations*.test.ts', 'test/node.test.ts']
+
 export default defineConfig({
   plugins: [
     {
@@ -29,8 +31,21 @@ export default defineConfig({
   },
   test: {
     server: { deps: { inline: [/@jsquash/] } },
-    include: ['test/**/*.test.ts', 'worker/**/*.test.ts'],
-    globalSetup: ['./test/helpers/database-template.ts'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'integration',
+          include: ['test/**/*.test.ts', 'worker/**/*.test.ts'],
+          exclude: lifecycleSuites,
+          globalSetup: ['./test/helpers/database-template.ts']
+        }
+      },
+      {
+        extends: true,
+        test: { name: 'lifecycle', include: lifecycleSuites }
+      }
+    ],
     setupFiles: ['./test/helpers/setup.ts'],
     testTimeout: 30000,
     hookTimeout: 60000,

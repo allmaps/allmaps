@@ -51,7 +51,7 @@ pnpm --filter @allmaps/api-rest exec wrangler deploy --dry-run
 pnpm --filter @allmaps/api-annotations exec wrangler deploy --dry-run
 ```
 
-On pull requests, two jobs split the API integration files. Type checks, release
+On pull requests, four jobs split the API integration files. Type checks, release
 tests and Worker bundle checks run alongside them. The migration-engine and
 native runner suites have dedicated jobs when their inputs change. The path
 rules live in `test/apis/pr-checks.sh`. Pushes and manual runs execute the full
