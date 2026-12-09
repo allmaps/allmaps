@@ -264,6 +264,25 @@ describe('Warnings', () => {
     expect(analysis.errors).to.be.of.length(0)
   })
 
+  test('warns when negative shear exceeds the threshold in magnitude', () => {
+    const georeferencedMap = readJSONFile(
+      path.join(inputDir, 'georeferenced-map-triangulationfoldsover.json')
+    )
+    const analyzer = new Analyzer(georeferencedMap)
+    const maxShear = 0.1
+
+    expect(analyzer.getMeasures()?.polynomial1Measures.shears[0]).toBeLessThan(
+      -maxShear
+    )
+    const analysis = analyzer.analyze({
+      codes: ['polynomial1sheartoohigh'],
+      maxShear
+    })
+    expect(analysis.warnings.map((warning) => warning.code)).toContain(
+      'polynomial1sheartoohigh'
+    )
+  })
+
   test('destinationpolynomial1rmsetoohigh', () => {
     const georeferencedMap = readJSONFile(
       path.join(
