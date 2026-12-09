@@ -1,8 +1,7 @@
 @import '@allmaps/tailwind';
 @import '@allmaps/ui/css/fonts.css';
 
-@source '../../../packages/ui/src/lib/components/CodeBlock.svelte';
-@source '../../../packages/ui/src/lib/components/LoadingSmall.svelte';
+@config '../tailwind.config.ts';
 
 @theme {
   --breakpoint-sm: 38rem;
