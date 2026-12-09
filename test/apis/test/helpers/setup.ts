@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import { afterAll } from 'vitest'
 import { installIsolation } from './isolation.ts'
 
-const directory = await mkdtemp(join(tmpdir(), 'allmaps-api-tests-'))
+const directory = await mkdtemp(
+  join(process.env.ALLMAPS_API_TEST_TMPDIR ?? tmpdir(), 'allmaps-api-tests-')
+)
 const restore = installIsolation(directory)
 afterAll(async () => {
   try {

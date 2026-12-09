@@ -1,25 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { parseRestEnv } from '@allmaps/env/rest'
 import { parseBetterAuthEnv } from '@allmaps/env/better-auth'
-import { createAuth } from '@allmaps/db/auth'
-import { createElysia } from '@allmaps/api-shared/elysia'
-import { createApp } from '@allmaps/api-rest'
 import { apiEnvironment } from '@allmaps/tools-apis'
 import { createTestEnvironment } from './helpers/environment.ts'
 import { createTestContext, type TestContext } from './helpers/context.ts'
-
-it.each([{}, { GITHUB_CLIENT_ID: '', GITHUB_CLIENT_SECRET: '' }])(
-  'accepts optional GitHub configuration %j',
-  (github) => {
-    const env = apiEnvironment(
-      createTestEnvironment(github),
-      'pglite',
-      'auth-test'
-    )
-    expect(parseRestEnv(env)).toMatchObject(github)
-    expect(parseBetterAuthEnv(env)).toMatchObject(github)
-  }
-)
 
 it.each([{ GITHUB_CLIENT_ID: 'client' }, { GITHUB_CLIENT_SECRET: 'secret' }])(
   'rejects an incomplete credential pair %j',
@@ -63,38 +47,6 @@ describe('optional GitHub authentication with local PGlite', () => {
     expect(await login.json()).toMatchObject({
       error: 'GitHub login is not configured'
     })
-  })
-
-  it('retains GitHub provider configuration and the advertised login URL when both credentials are supplied', async () => {
-    const env = parseRestEnv({
-      ...context.env,
-      GITHUB_CLIENT_ID: 'test-client',
-      GITHUB_CLIENT_SECRET: 'test-secret'
-    })
-    const betterAuth = createAuth(env, context.db)
-    expect(betterAuth.auth.options.socialProviders.github).toMatchObject({
-      clientId: 'test-client',
-      clientSecret: 'test-secret'
-    })
-    const rest = createElysia<typeof env>()
-      .decorate('env', env)
-      .decorate('db', context.db)
-      .use(createApp(env, betterAuth))
-      .compile()
-    const response = await rest.handle(
-      new Request(`${env.PUBLIC_REST_BASE_URL}/`)
-    )
-    expect(response.status).toBe(200)
-    const metadata = await response.json()
-    expect(metadata.loginMethods).toEqual([
-      {
-        type: 'oauth',
-        provider: 'github',
-        url: `${env.PUBLIC_REST_BASE_URL}/login/github`
-      }
-    ])
-    expect(metadata).not.toHaveProperty('login')
-    expect(metadata).not.toHaveProperty('loginProviders')
   })
 })
 

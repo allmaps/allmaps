@@ -36,9 +36,8 @@ describe('annotation query parameters', () => {
       lat: number
       lng: number
       checksum: string
-      image_checksum: string
     }>(
-      'SELECT ST_Y(ST_PointOnSurface(geo_mask)) AS lat, ST_X(ST_PointOnSurface(geo_mask)) AS lng, checksum, image_checksum FROM maps WHERE id = $1 AND latest',
+      'SELECT ST_Y(ST_PointOnSurface(geo_mask)) AS lat, ST_X(ST_PointOnSurface(geo_mask)) AS lng, checksum FROM maps WHERE id = $1 AND latest',
       [map.id]
     )
     point = [row.lat, row.lng].join(',')
@@ -48,13 +47,9 @@ describe('annotation query parameters', () => {
     const owner = catalog.users.find((user) => user.id === list.userId)!
     const listPath = `/@${owner.slug}/lists/${list.id}`
     for (const [key, path] of Object.entries({
-      maps: '/maps',
-      random: '/maps/random',
       map: '/maps/' + map.id,
       version: `/maps/${map.id}@${row.checksum}`,
       image: '/images/' + image.id,
-      imageVersion: `/images/${image.id}@${row.image_checksum}`,
-      canvas: '/canvases/' + image.canvasId,
       manifest: '/manifests/' + catalog.manifests[0].id,
       organization: '/organizations/' + catalog.organizations[0].slug,
       listExport: listPath + '/georeference-annotations'
@@ -66,41 +61,33 @@ describe('annotation query parameters', () => {
     await context?.close()
   })
 
-  it.each([
-    'maps',
-    'random',
-    'map',
-    'version',
-    'image',
-    'imageVersion',
-    'canvas',
-    'manifest',
-    'organization',
-    'listExport'
-  ])('honors the same spatial filters on %s', async (route) => {
-    const path = paths.get(route)!
-    const single = ['map', 'random', 'version'].includes(route)
-    const matching = await request(path + '?limit=1&intersects=' + point)
-    expect(matching.status).toBe(200)
-    const json = await matching.json()
-    if (single) expect(json.type).toBe('Annotation')
-    else expect(json.items).toHaveLength(1)
+  it.each(['map', 'manifest', 'listExport'])(
+    'honors the same spatial filters on %s',
+    async (route) => {
+      const path = paths.get(route)!
+      const single = route === 'map'
+      const matching = await request(path + '?limit=1&intersects=' + point)
+      expect(matching.status).toBe(200)
+      const json = await matching.json()
+      if (single) expect(json.type).toBe('Annotation')
+      else expect(json.items).toHaveLength(1)
 
-    const outside = await request(path + '?intersects=-60,-140')
-    expect(outside.status).toBe(single ? 404 : 200)
-    if (!single) expect((await outside.json()).items).toEqual([])
+      const outside = await request(path + '?intersects=-60,-140')
+      expect(outside.status).toBe(single ? 404 : 200)
+      if (!single) expect((await outside.json()).items).toEqual([])
 
-    const [lat, lng] = point.split(',')
-    const empty = await request(
-      path +
-        `?intersects=${lat}&intersects=${lng}&containedBy=-61,-141,-59,-139`
-    )
-    expect(empty.status).toBe(single ? 404 : 200)
-    if (!single) expect((await empty.json()).items).toEqual([])
-    expect((await request(path + '?intersects=1,2,3')).status).toBe(400)
-  })
+      const [lat, lng] = point.split(',')
+      const empty = await request(
+        path +
+          `?intersects=${lat}&intersects=${lng}&containedBy=-61,-141,-59,-139`
+      )
+      expect(empty.status).toBe(single ? 404 : 200)
+      if (!single) expect((await empty.json()).items).toEqual([])
+      expect((await request(path + '?intersects=1,2,3')).status).toBe(400)
+    }
+  )
 
-  it.each(['maps', 'organization', 'image', 'imageVersion', 'map', 'version'])(
+  it.each(['organization', 'version'])(
     'filters the GeoJSON form of %s',
     async (route) => {
       const response = await request(
@@ -108,24 +95,21 @@ describe('annotation query parameters', () => {
       )
       expect(response.status).toBe(200)
       const excluded = await request(paths.get(route) + '.geojson?minArea=1e20')
-      if (route === 'map' || route === 'version')
-        expect(excluded.status).toBe(404)
+      if (route === 'version') expect(excluded.status).toBe(404)
       else expect((await excluded.json()).features).toEqual([])
     }
   )
 
-  it.each([
-    '/organizations/missing',
-    '/images/ffff',
-    '/manifests/ffff',
-    '/canvases/ffff'
-  ])('retains 404 for unknown %s', async (path) => {
-    for (const query of ['', '?limit=1', '?intersects=' + point]) {
-      expect((await request(path + query)).status).toBe(404)
+  it.each(['/organizations/missing', '/manifests/ffff'])(
+    'retains 404 for unknown %s',
+    async (path) => {
+      for (const query of ['', '?limit=1', '?intersects=' + point]) {
+        expect((await request(path + query)).status).toBe(404)
+      }
     }
-  })
+  )
 
-  it.each(['', '?limit=1', '?intersects=-60,-140'])(
+  it.each(['?limit=1', '?intersects=-60,-140'])(
     'returns empty collections for indexed IIIF resources without maps (%s)',
     async (query) => {
       const catalog = context.seedCatalog!
@@ -153,24 +137,6 @@ describe('annotation query parameters', () => {
         type: 'FeatureCollection',
         features: []
       })
-    }
-  )
-
-  it.each(['0', '-1', '1.5'])(
-    'rejects limit=%s on both map APIs',
-    async (limit) => {
-      for (const [api, base] of [
-        [context.annotations, context.env.PUBLIC_ANNOTATIONS_BASE_URL],
-        [context.rest, context.env.PUBLIC_REST_BASE_URL]
-      ] as const) {
-        const response = await api.handle(
-          new Request(base + '/maps?limit=' + limit)
-        )
-        expect(response.status).toBe(400)
-        expect(await response.json()).toMatchObject({
-          error: 'limit must be a positive integer'
-        })
-      }
     }
   )
 

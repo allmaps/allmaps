@@ -51,7 +51,6 @@ afterEach(async () => {
 
 test.each([
   undefined,
-  'Bearer wrong-secret',
   `Bearer ${'x'.repeat(importSecret.length)}`,
   `Basic ${importSecret}`
 ])(

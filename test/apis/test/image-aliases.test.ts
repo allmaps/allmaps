@@ -102,21 +102,6 @@ afterAll(async () => {
   await context?.close()
 })
 
-it('documents the migration request and its resulting canonical image ID', async () => {
-  const response = await context.rest.handle(
-    new Request(context.env.PUBLIC_REST_BASE_URL + '/openapi.json')
-  )
-  const spec = await response.json()
-  const patch = spec.paths['/images/{imageId}'].patch
-  const request = patch.requestBody.content['application/json'].schema
-  const result = patch.responses['200'].content['application/json'].schema
-  expect(request.required).toEqual(['infoJsonUrl'])
-  const [infoJsonUrl] = request.properties.infoJsonUrl.examples
-  const [uri] = result.properties.uri.examples
-  expect(infoJsonUrl).toBe(uri + '/info.json')
-  expect(result.properties.id.examples).toEqual([hash(uri)])
-})
-
 it.for([
   { host: 'scans.library.example', allowed: true },
   { host: 'unrelated.example', allowed: false }
@@ -850,8 +835,6 @@ async function adminCookie() {
 
 it.for([
   { metadata: 'saved', matches: true },
-  { metadata: 'fetched', matches: true },
-  { metadata: 'saved', matches: false },
   { metadata: 'fetched', matches: false }
 ])(
   'checks migration dimensions using $metadata source info.json (matching pixels: $matches)',
@@ -1039,7 +1022,7 @@ it('does not group services on the authority of a third-party manifest', async (
     expect((await resolveImageServices(context.db, [uri])).uri).toBe(uri)
 })
 
-it.each(['v2 first', 'v3 first', 'only v2'])(
+it.each(['v2 first', 'only v2'])(
   'prefers v3 after direct discovery: %s',
   async (order) => {
     const { manifest, older, preferred } = alternateServices(

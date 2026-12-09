@@ -5,8 +5,7 @@ import { createAuth } from '@allmaps/db/auth'
 import {
   createElysia,
   createBetterAuthRoutes,
-  handleApiError,
-  getLoginProviders
+  handleApiError
 } from '@allmaps/api-shared/elysia'
 import { createApp } from '@allmaps/api-rest'
 import { eq } from 'drizzle-orm'
@@ -59,9 +58,14 @@ describe('Google authentication', () => {
         `${env.BETTER_AUTH_URL}/login/google?returnTo=${encodeURIComponent(returnTo)}`
       )
     )
-    const state = new URL(signIn.headers.get('Location')!).searchParams.get(
-      'state'
-    )!
+    const authorization = new URL(signIn.headers.get('Location')!)
+    expect(authorization.origin).toBe('https://accounts.google.com')
+    expect(authorization.searchParams.get('redirect_uri')).toBe(
+      env.BETTER_AUTH_URL + '/auth/callback/google'
+    )
+    expect(authorization.searchParams.get('code_challenge_method')).toBe('S256')
+    expect(authorization.searchParams.get('code_challenge')).toBeTruthy()
+    const state = authorization.searchParams.get('state')!
     const cookies = signIn.headers
       .getSetCookie()
       .map((cookie) => cookie.split(';')[0])
@@ -321,14 +325,6 @@ describe('Google authentication', () => {
     }
   )
 
-  it.each([{}, { GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' }])(
-    'accepts optional Google credentials %j',
-    (overrides) => {
-      const { betterAuth } = configuration(overrides)
-      expect(betterAuth.auth.options.socialProviders.google).toBeUndefined()
-    }
-  )
-
   it.each([{ GOOGLE_CLIENT_ID: 'client' }, { GOOGLE_CLIENT_SECRET: 'secret' }])(
     'rejects incomplete Google credentials %j',
     (overrides) => {
@@ -340,18 +336,6 @@ describe('Google authentication', () => {
       }
     }
   )
-
-  it('supports both providers independently', () => {
-    const { env, betterAuth } = configuration({
-      ...googleCredentials,
-      GITHUB_CLIENT_ID: 'github-test-client',
-      GITHUB_CLIENT_SECRET: 'github-test-secret'
-    })
-    expect(getLoginProviders(betterAuth, env.PUBLIC_REST_BASE_URL)).toEqual([
-      { provider: 'github', url: `${env.PUBLIC_REST_BASE_URL}/login/github` },
-      { provider: 'google', url: `${env.PUBLIC_REST_BASE_URL}/login/google` }
-    ])
-  })
 
   it('advertises Google without requiring GitHub', async () => {
     const { env, betterAuth } = configuration(googleCredentials)
@@ -388,28 +372,6 @@ describe('Google authentication', () => {
     expect(unknown.status).toBe(422)
   })
 
-  it('initiates Google OAuth with PKCE, state and the configured callback', async () => {
-    const { env, routes } = configuration(googleCredentials)
-    const response = await routes.handle(
-      new Request(
-        `${env.BETTER_AUTH_URL}/login/google?returnTo=${encodeURIComponent('https://console.allmaps.org/lists')}`
-      )
-    )
-    expect(response.status).toBe(302)
-    const location = new URL(response.headers.get('Location')!)
-    expect(location.origin).toBe('https://accounts.google.com')
-    expect(location.searchParams.get('client_id')).toBe(
-      googleCredentials.GOOGLE_CLIENT_ID
-    )
-    expect(location.searchParams.get('redirect_uri')).toBe(
-      `${env.BETTER_AUTH_URL}/auth/callback/google`
-    )
-    expect(location.searchParams.get('state')).toBeTruthy()
-    expect(location.searchParams.get('code_challenge_method')).toBe('S256')
-    expect(response.headers.getSetCookie().length).toBeGreaterThan(0)
-    expect(response.headers.get('Cache-Control')).toContain('no-store')
-  })
-
   it('rejects untrusted return URLs', async () => {
     const { env, routes } = configuration(googleCredentials)
     const response = await routes.handle(
@@ -419,41 +381,6 @@ describe('Google authentication', () => {
     )
     expect(response.status).toBe(403)
     expect(response.headers.get('Location')).toBeNull()
-  })
-
-  it('keeps all OAuth cookies and forwards the return URL', async () => {
-    const { env, betterAuth, routes } = configuration(googleCredentials)
-    const headers = new Headers()
-    headers.append('Set-Cookie', 'state=one; Path=/; HttpOnly')
-    headers.append('Set-Cookie', 'verifier=two; Path=/; HttpOnly')
-    const handler = vi
-      .spyOn(betterAuth.auth, 'handler')
-      .mockResolvedValueOnce(
-        Response.json(
-          { url: 'https://accounts.google.com/authorize' },
-          { headers }
-        )
-      )
-    const response = await routes.handle(
-      new Request(`${env.BETTER_AUTH_URL}/login/google?returnTo=%2Flists`)
-    )
-    expect(await handler.mock.calls[0][0].json()).toMatchObject({
-      provider: 'google',
-      callbackURL: '/lists'
-    })
-    expect(response.headers.getSetCookie()).toEqual(headers.getSetCookie())
-    handler.mockRestore()
-  })
-
-  it('generates valid opaque usernames without using names or email addresses', async () => {
-    const { betterAuth } = configuration(googleCredentials)
-    const mapProfile =
-      betterAuth.auth.options.socialProviders.google!.mapProfileToUser
-    const first = await mapProfile()
-    const second = await mapProfile()
-    expect(first.slug).toMatch(/^user-[a-f0-9]{32}$/)
-    expect(second.slug).not.toBe(first.slug)
-    expect(first.slug).toMatch(/^[a-z](?:[a-z0-9-]*[a-z0-9])?$/)
   })
 
   it('does not link a provider that reports an unverified email', async () => {

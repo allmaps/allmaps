@@ -48,6 +48,7 @@ async function closeShareDb(shareDb: AllmapsShareDB) {
 
 export async function createPgliteContext(options: {
   dataDir?: string
+  loadDataDir?: Blob
   seed?: 'demo'
   processingQueue?: ProcessingQueue
   socketPort?: number
@@ -69,6 +70,7 @@ export async function createPgliteContext(options: {
   }
   const client = await PGlite.create({
     dataDir: options.dataDir,
+    loadDataDir: options.loadDataDir,
     extensions: { postgis }
   })
   const resources = new AsyncDisposableStack()

@@ -1,23 +1,25 @@
 import type { ProcessingQueue } from '@allmaps/api-shared/processing'
 import { schema } from '@allmaps/db'
+import { inject } from 'vitest'
+import { openAsBlob } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   createPgliteContext,
   apiEnvironment,
-  type PgliteContext,
-  type RunnerConfiguration
+  type PgliteContext
 } from '@allmaps/tools-apis'
-import { startRunner } from './runner.ts'
-import {
-  assertTemporaryPath,
-  testDirectory,
-  allowTestPort,
-  assertRunnerConfiguration
-} from './isolation.ts'
+import { assertTemporaryPath, testDirectory } from './isolation.ts'
 import { createTestEnvironment } from './environment.ts'
 import { fixtureMap } from '../fixtures/map.ts'
+
+declare module 'vitest' {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- Vitest extends this interface through declaration merging.
+  export interface ProvidedContext {
+    databaseTemplate: string
+  }
+}
 
 export async function temporaryDirectory(prefix: string) {
   return mkdtemp(join(testDirectory(), prefix))
@@ -28,12 +30,22 @@ export async function createTestContext(
     dataDir?: string
     seed?: 'map' | 'demo'
     processingQueue?: ProcessingQueue
-  } = {}
+  } = {},
+  template?: Blob
 ) {
   testDirectory()
-  if (options.dataDir) assertTemporaryPath(options.dataDir)
+  if (options.dataDir) {
+    assertTemporaryPath(options.dataDir)
+    if (template && (await readdir(options.dataDir)).length)
+      throw new Error('Can only restore a fixture into a fresh test directory')
+  }
   const context = await createPgliteContext({
     dataDir: options.dataDir,
+    loadDataDir:
+      template ??
+      (options.dataDir
+        ? undefined
+        : await openAsBlob(inject('databaseTemplate'))),
     processingQueue: options.processingQueue,
     environment: apiEnvironment(
       createTestEnvironment(),
@@ -72,20 +84,28 @@ export async function createTestContext(
   }
 }
 
-export type TestContext = PgliteContext
-
-export function startTestRunner(configuration: RunnerConfiguration) {
-  const ports = [
-    ...['REST', 'ANNOTATIONS', 'LIVE'].map((name) =>
-      Number(
-        new URL(configuration.environment[`PUBLIC_${name}_BASE_URL`]!).port
-      )
-    ),
-    configuration.fixturePort!
-  ]
-  if (configuration.socketPort !== undefined)
-    ports.push(configuration.socketPort)
-  for (const port of ports) allowTestPort(port)
-  assertRunnerConfiguration(configuration)
-  return startRunner(configuration, ports)
+// Start persistence tests from a migrated schema, then reopen the real files.
+export async function createPersistentTestContext(
+  prefix: string,
+  seed: 'map' | 'demo'
+) {
+  const dataDir = await temporaryDirectory(prefix)
+  const template = await openAsBlob(inject('databaseTemplate'))
+  const context = await createTestContext({ dataDir, seed }, template)
+  return { dataDir, context }
 }
+
+// Capture the untouched demo seed once in each test file that resets it per case.
+let demoTemplate: Blob | undefined
+export async function createDemoTestContext() {
+  const context = await createTestContext({ seed: 'demo' }, demoTemplate)
+  try {
+    demoTemplate ??= await context.client.dumpDataDir('none')
+    return context
+  } catch (error) {
+    await context.close()
+    throw error
+  }
+}
+
+export type TestContext = PgliteContext
