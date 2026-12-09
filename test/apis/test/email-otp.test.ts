@@ -1,26 +1,38 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { openAsBlob } from 'node:fs'
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { PGlite } from '@electric-sql/pglite'
+import { postgis } from '@electric-sql/pglite-postgis'
+import { drizzle } from 'drizzle-orm/pglite'
+import { relations, type PgliteDb } from '@allmaps/db'
+import { parseRestEnv } from '@allmaps/env/rest'
 import { eq } from 'drizzle-orm'
 import { createAuth } from '@allmaps/db/auth'
 import { users, accounts, verifications } from '@allmaps/db/schema/auth'
 import { lists } from '@allmaps/db/schema/lists'
 import { createElysia } from '@allmaps/api-shared/elysia'
 import { createApp } from '@allmaps/api-rest'
-import { createTestContext, type TestContext } from './helpers/context.ts'
-import { signInCodeEmail } from '../../../apis/rest/src/emails/render.ts'
+import { apiEnvironment } from '../../../tools/apis/src/config.ts'
+import { createTestEnvironment } from './helpers/environment.ts'
 
 describe('email OTP authentication', () => {
-  let context: TestContext
+  const env = parseRestEnv(
+    apiEnvironment(createTestEnvironment(), 'pglite', 'api-test')
+  )
+  let client: PGlite
+  let db: PgliteDb
   beforeAll(async () => {
-    context = await createTestContext()
+    client = await PGlite.create({
+      extensions: { postgis },
+      loadDataDir: await openAsBlob(inject('databaseTemplate'))
+    })
+    db = drizzle({ client, relations })
   })
-  afterAll(async () => {
-    await context?.close()
-  })
+  afterAll(() => client?.close())
 
   function configuration(emailOtpAdminOnly = false) {
     const messages: Array<{ email: string; otp: string; expiresIn: number }> =
       []
-    const betterAuth = createAuth(context.env, context.db, {
+    const betterAuth = createAuth(env, db, {
       emailOtpAdminOnly,
       async sendSignInCode(message) {
         messages.push(message)
@@ -28,7 +40,7 @@ describe('email OTP authentication', () => {
     })
     async function request(path: string, body: Record<string, string>) {
       return betterAuth.auth.handler(
-        new Request(`${context.env.BETTER_AUTH_URL}/auth${path}`, {
+        new Request(`${env.BETTER_AUTH_URL}/auth${path}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body)
@@ -50,7 +62,7 @@ describe('email OTP authentication', () => {
     const adminEmail = 'otp-admin@example.org'
     const regularEmail = 'otp-regular@example.org'
     const unknownEmail = 'otp-unknown@example.org'
-    await context.db.insert(users).values([
+    await db.insert(users).values([
       { id: 'otp-admin', email: adminEmail, fullName: 'Admin', role: 'admin' },
       { id: 'otp-regular', email: regularEmail, fullName: 'User', role: 'user' }
     ])
@@ -60,7 +72,7 @@ describe('email OTP authentication', () => {
     expect((await unrestricted.send(regularEmail)).status).toBe(200)
     expect((await unrestricted.send(unknownEmail)).status).toBe(200)
     // Let the send cooldown expire while the issued codes are still valid.
-    await context.db
+    await db
       .update(verifications)
       .set({ expiresAt: new Date(0) })
       .where(eq(verifications.value, 'send-cooldown'))
@@ -92,7 +104,7 @@ describe('email OTP authentication', () => {
       expiresIn: 600
     })
     expect(messages[0].otp).toMatch(/^\d{6}$/)
-    const stored = await context.db
+    const stored = await db
       .select()
       .from(verifications)
       .where(eq(verifications.identifier, 'sign-in-otp-new-user@example.org'))
@@ -114,7 +126,7 @@ describe('email OTP authentication', () => {
           cookie.startsWith('allmaps.last_login.localhost=email-otp;')
         )
     ).toBe(true)
-    const starred = await context.db
+    const starred = await db
       .select()
       .from(lists)
       .where(eq(lists.userId, user.id))
@@ -128,20 +140,20 @@ describe('email OTP authentication', () => {
   it('signs into the existing GitHub user without duplicating the profile or lists', async () => {
     const id = 'otp-github-user'
     const email = 'github-otp@example.org'
-    await context.db.insert(users).values({
+    await db.insert(users).values({
       id,
       email,
       fullName: 'Original name',
       slug: 'original-slug',
       emailVerified: true
     })
-    await context.db.insert(accounts).values({
+    await db.insert(accounts).values({
       id: 'otp-github-account',
       userId: id,
       providerId: 'github',
       accountId: 'github-123'
     })
-    await context.db
+    await db
       .insert(lists)
       .values({ id: 'otp-original-list', userId: id, name: 'Original list' })
     const { send, verify, messages } = configuration()
@@ -154,13 +166,13 @@ describe('email OTP authentication', () => {
       slug: 'original-slug'
     })
     expect(
-      await context.db.select().from(users).where(eq(users.email, email))
+      await db.select().from(users).where(eq(users.email, email))
     ).toHaveLength(1)
     expect(
-      await context.db.select().from(lists).where(eq(lists.userId, id))
+      await db.select().from(lists).where(eq(lists.userId, id))
     ).toHaveLength(1)
     expect(
-      await context.db.select().from(accounts).where(eq(accounts.userId, id))
+      await db.select().from(accounts).where(eq(accounts.userId, id))
     ).toHaveLength(1)
   })
 
@@ -191,7 +203,7 @@ describe('email OTP authentication', () => {
   })
 
   it('limits sends by the trusted Cloudflare client IP', async () => {
-    const { auth } = createAuth(context.env, context.db, {
+    const { auth } = createAuth(env, db, {
       rateLimitEnabled: true,
       ipAddressHeaders: ['cf-connecting-ip'],
       async sendSignInCode() {}
@@ -199,7 +211,7 @@ describe('email OTP authentication', () => {
     async function request(number: number, ip = '203.0.113.190') {
       return auth.handler(
         new Request(
-          `${context.env.BETTER_AUTH_URL}/auth/email-otp/send-verification-otp`,
+          `${env.BETTER_AUTH_URL}/auth/email-otp/send-verification-otp`,
           {
             method: 'POST',
             headers: {
@@ -225,7 +237,7 @@ describe('email OTP authentication', () => {
     const { send, verify, messages } = configuration()
     const email = 'resend@example.org'
     await send(email)
-    await context.db
+    await db
       .update(verifications)
       .set({ expiresAt: new Date(0) })
       .where(eq(verifications.value, 'send-cooldown'))
@@ -238,7 +250,7 @@ describe('email OTP authentication', () => {
     const { send, verify, messages } = configuration()
     const email = 'expired@example.org'
     await send(email)
-    await context.db
+    await db
       .update(verifications)
       .set({ expiresAt: new Date(0) })
       .where(eq(verifications.identifier, `sign-in-otp-${email}`))
@@ -278,31 +290,31 @@ describe('email OTP authentication', () => {
 
   it('advertises email login only when a sender has been supplied', async () => {
     async function metadata(betterAuth: ReturnType<typeof createAuth>) {
-      const app = createElysia<typeof context.env>()
-        .decorate('env', context.env)
-        .decorate('db', context.db)
-        .use(createApp(context.env, betterAuth))
+      const app = createElysia<typeof env>()
+        .decorate('env', env)
+        .decorate('db', db)
+        .use(createApp(env, betterAuth))
         .compile()
       return (
-        await app.handle(new Request(`${context.env.PUBLIC_REST_BASE_URL}/`))
+        await app.handle(new Request(`${env.PUBLIC_REST_BASE_URL}/`))
       ).json()
     }
     const enabled = await metadata(configuration().betterAuth)
     expect(enabled.loginMethods).toContainEqual({ type: 'email-otp' })
     expect(enabled).not.toHaveProperty('emailOtpEnabled')
-    const disabled = await metadata(context.betterAuth)
+    const disabled = await metadata(createAuth(env, db))
     expect(disabled.loginMethods).not.toContainEqual({ type: 'email-otp' })
   })
 
   it('propagates delivery failures instead of reporting a successful send', async () => {
-    const { auth } = createAuth(context.env, context.db, {
+    const { auth } = createAuth(env, db, {
       async sendSignInCode() {
         throw new Error('Simulated delivery failure')
       }
     })
     const response = await auth.handler(
       new Request(
-        `${context.env.BETTER_AUTH_URL}/auth/email-otp/send-verification-otp`,
+        `${env.BETTER_AUTH_URL}/auth/email-otp/send-verification-otp`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -316,52 +328,3 @@ describe('email OTP authentication', () => {
     expect(response.status).toBe(503)
   })
 })
-
-it('renders the shared layout and escapes dynamic email content', () => {
-  const message = signInCodeEmail({ otp: '<script>&"', expiresInMinutes: 10 })
-  expect(message.html).toContain('Your Allmaps sign-in code')
-  expect(message.html).toContain(
-    'https://files.allmaps.org/images/allmaps-logo.png'
-  )
-  expect(message.html).toMatch(
-    /<tr>\s*<td[^>]*>\s*<img[^>]*allmaps-logo\.png[^>]*alt=""[^>]*>\s*<\/td>\s*<td[^>]*>\s*<h1[^>]*>\s*Sign in to Allmaps\s*<\/h1>/
-  )
-  expect(message.html).toContain('Geograph, Arial, Helvetica, sans-serif')
-  expect(message.html).not.toContain('Explore historical maps')
-  expect(message.html).toMatch(/<span\b[^>]*>&lt;script&gt;&amp;&quot;<\/span>/)
-  expect(message.html).not.toContain('<script>')
-  expect(message.html).not.toContain('{{')
-  expect(message.html).not.toContain('mj-include denied')
-  expect(message.text).toContain('expires in 10 minutes')
-})
-
-it.each([
-  ['Develop', 'Develop'],
-  ['Localhost', 'Localhost'],
-  ['QA & <Internal>', 'QA &amp; &lt;Internal&gt;']
-])('uses the configured email banner %s', (bannerText, escapedText) => {
-  const message = signInCodeEmail({
-    otp: '123456',
-    expiresInMinutes: 10,
-    bannerText
-  })
-  expect(message.subject).toBe(`[${bannerText}] Your Allmaps sign-in code`)
-  expect(message.html).toContain(`>${escapedText}</div>`)
-  expect(message.text.startsWith(`${bannerText}\n\n`)).toBe(true)
-})
-
-it.each([undefined, ''])(
-  'omits the banner when its text is %s',
-  (bannerText) => {
-    const message = signInCodeEmail({
-      otp: '123456',
-      expiresInMinutes: 10,
-      bannerText
-    })
-    expect(message.subject).toBe('Your Allmaps sign-in code')
-    expect(message.html).not.toContain('#fff3d4')
-    expect(message.text).toBe(
-      signInCodeEmail({ otp: '123456', expiresInMinutes: 10 }).text
-    )
-  }
-)

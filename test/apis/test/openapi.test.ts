@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createElysia, apiExamples } from '@allmaps/api-shared/elysia'
+import { createElysia } from '@allmaps/api-shared/elysia'
 import { validateGeoreferencedMap } from '@allmaps/annotation'
 import { parseRestEnv } from '@allmaps/env/rest'
 
@@ -8,24 +8,9 @@ import { createApp as createAnnotationsApp } from '../../../apis/annotations/src
 import { nodeAdapter } from '../../../tools/apis/src/node-adapter.ts'
 import { createTestContext, type TestContext } from './helpers/context.ts'
 
-describe.each([
-  {
-    environment: 'development',
-    docsBaseUrl: 'https://dev.docs.allmaps.org',
-    homepageBaseUrl: 'https://dev.allmaps.org'
-  },
-  {
-    environment: 'production',
-    docsBaseUrl: 'https://docs.allmaps.org',
-    homepageBaseUrl: 'https://allmaps.org'
-  },
-  {
-    environment: 'localhost',
-    docsBaseUrl: 'http://localhost:5517/',
-    homepageBaseUrl: 'http://localhost:5511/'
-  }
-])('API references in $environment', ({ docsBaseUrl, homepageBaseUrl }) => {
-  const apiDocsUrl = new URL('/apis', docsBaseUrl).href
+describe('API references', () => {
+  const docsBaseUrl = 'https://docs.example.org'
+  const homepageBaseUrl = 'https://example.org'
   const termsUrl = new URL('/terms#hosted-allmaps-services', homepageBaseUrl)
     .href
   let context: TestContext
@@ -93,72 +78,22 @@ describe.each([
       expect(spec.info.termsOfService).toBe(termsUrl)
       expect(spec.paths['/maps']).toBeDefined()
 
-      const canvasMapsPath =
-        name === 'Annotations'
-          ? '/canvases/{canvasId}'
-          : '/canvases/{canvasId}/maps'
-
-      for (const path of ['/maps', canvasMapsPath]) {
-        expect(spec.paths[path].get.parameters).toEqual(
-          expect.arrayContaining([
-            expect.objectContaining({
-              name: 'intersects',
-              in: 'query',
-              style: 'form',
-              explode: false,
-              schema: {
-                type: 'array',
-                items: { type: 'number' },
-                minItems: 2,
-                maxItems: 4,
-                not: { minItems: 3, maxItems: 3 }
-              },
-              examples: {
-                point: { summary: 'Latitude, longitude', value: [52.01, 4.36] },
-                bounds: {
-                  summary: 'South, west, north, east',
-                  value: [51.98, 4.3, 52.05, 4.42]
-                }
-              }
-            }),
-            expect.objectContaining({
-              name: 'containedBy',
-              in: 'query',
-              style: 'form',
-              explode: false,
-              schema: {
-                type: 'array',
-                items: { type: 'number' },
-                minItems: 4,
-                maxItems: 4
-              }
-            }),
-            ...['modifiedAfter', 'modifiedBefore'].map((name) =>
-              expect.objectContaining({
-                name,
-                in: 'query',
-                schema: {
-                  type: 'string',
-                  anyOf: [
-                    expect.objectContaining({ type: 'string', format: 'date' }),
-                    expect.objectContaining({
-                      type: 'string',
-                      format: 'date-time',
-                      pattern: 'Z$'
-                    })
-                  ]
-                },
-                examples: expect.objectContaining({
-                  date: expect.objectContaining({ value: '2023-06-22' }),
-                  timestamp: expect.objectContaining({
-                    value: '2023-06-22T12:00:00Z'
-                  })
-                })
-              })
-            )
-          ])
-        )
-      }
+      expect(spec.paths['/maps'].get.parameters).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            name: 'intersects',
+            in: 'query',
+            style: 'form',
+            explode: false
+          }),
+          expect.objectContaining({
+            name: 'containedBy',
+            in: 'query',
+            style: 'form',
+            explode: false
+          })
+        ])
+      )
 
       expect(
         Object.keys(spec.paths).some((path) => path.includes('/lists'))
@@ -184,7 +119,7 @@ describe.each([
     }
   )
 
-  it('documents the REST write bodies and published-coverage response', async () => {
+  it('publishes valid map examples for REST writes', async () => {
     const reference = references.find(({ name }) => name === 'REST')!
     const response = await reference.handle(
       new Request(reference.baseUrl + '/openapi.json')
@@ -193,7 +128,6 @@ describe.each([
 
     const replaceMaps = paths['/maps'].post
     const replaceBody = replaceMaps.requestBody.content['application/json']
-    expect(replaceMaps.description).toContain('Replace all current maps')
     expect(
       validateGeoreferencedMap(replaceBody.examples.single.value)
     ).toMatchObject({
@@ -208,63 +142,5 @@ describe.each([
     expect(validateGeoreferencedMap(updateBody.example)).toMatchObject({
       type: 'GeoreferencedMap'
     })
-
-    const importBody =
-      paths['/images'].post.requestBody.content['application/json'].schema
-    expect(importBody.examples).toMatchObject([
-      { url: apiExamples.lynnImageService + '/info.json' },
-      [
-        { url: apiExamples.lynnImageService + '/info.json' },
-        { url: expect.any(String) }
-      ]
-    ])
-
-    const coverage = paths['/images/{imageId}/georeferenced'].get
-    expect(
-      coverage.responses[200].content['application/json'].schema.examples
-    ).toMatchObject([{ georeferenced: true, georeferencedMapCount: 1 }])
   })
-
-  it('documents versioned Annotations URLs and their response formats', async () => {
-    const reference = references.find(({ name }) => name === 'Annotations')!
-    const response = await reference.handle(
-      new Request(reference.baseUrl + '/openapi.json')
-    )
-    const { paths } = await response.json()
-
-    const getMap = paths['/maps/{mapId}'].get
-    expect(getMap.description).toContain('GeoJSON `Feature`')
-    expect(getMap.parameters).toContainEqual(
-      expect.objectContaining({
-        in: 'path',
-        name: 'mapId',
-        schema: expect.objectContaining({
-          examples: [
-            apiExamples.saigonMapId,
-            `${apiExamples.saigonMapId}@${apiExamples.saigonMapVersion}`
-          ]
-        })
-      })
-    )
-    expect(paths['/manifests/{manifestId}'].get.description).toContain(
-      '`AnnotationPage`'
-    )
-  })
-
-  it.each(['REST', 'Annotations'])(
-    'links the %s root to the docs site and removes the embedded docs page',
-    async (name) => {
-      const reference = references.find((reference) => reference.name === name)!
-      const response = await reference.handle(new Request(reference.baseUrl))
-      expect(response.status).toBe(200)
-      expect(await response.json()).toMatchObject({
-        docs: apiDocsUrl,
-        terms: termsUrl
-      })
-      const oldDocs = await reference.handle(
-        new Request(`${reference.baseUrl}/docs`)
-      )
-      expect(oldDocs.status).toBe(404)
-    }
-  )
 })

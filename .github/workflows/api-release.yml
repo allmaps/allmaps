@@ -43,32 +43,84 @@ env:
   WRANGLER_SEND_METRICS: 'false'
 
 jobs:
-  checks:
-    name: API checks
-    runs-on: ubuntu-latest
+  validation:
+    name: API validation (${{ matrix.lane }})
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(github.event_name == 'pull_request' && '["static","bundles","integration 1","integration 2","integration 3","integration 4","integration 5","integration 6","integration 7","integration 8","migrations","release migrations","node"]' || '["full"]') }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+      - name: Select checks for this runner
+        id: scope
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          if [[ "$LANE" == full ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+            echo 'config={"name":"full","api":true,"release":true,"fullWorkspace":true}' >> "$GITHUB_OUTPUT"
+          else
+            if [[ "$LANE" == static ]]; then node --test test/apis/pr-checks.test.mjs; fi
+            node test/apis/pr-checks.mjs HEAD^1 HEAD "$LANE" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v5
+        id: node
+        if: steps.scope.outputs.enabled == 'true'
         with:
           node-version: 24
           package-manager-cache: false
       - uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
+        if: steps.scope.outputs.enabled == 'true'
         with:
           install: false
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build:apis
-      - run: pnpm test:apis
-      - run: pnpm test:release
-      - run: pnpm types:apis
-      - run: pnpm types:release
-      - name: Check Worker bundles without deploying
-        run: |
-          pnpm --filter @allmaps/iiif-processing exec wrangler versions upload --keep-vars --dry-run --env ''
-          pnpm --filter @allmaps/api-rest exec wrangler deploy --dry-run --env ''
-          pnpm --filter @allmaps/api-annotations exec wrangler deploy --dry-run --env ''
+          cache: ${{ !fromJSON(steps.scope.outputs.config).fullWorkspace }}
+      - name: Restore installed API workspace
+        id: workspace
+        if: steps.scope.outputs.enabled == 'true' && fromJSON(steps.scope.outputs.config).fullWorkspace
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: api-workspace-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', '**/package.json', '.npmrc', '.pnpmfile.cjs', 'patches/**', 'tsconfig*.json', 'turbo.json', 'test/apis/run-checks.mjs', 'test/apis/test/helpers/database-template.ts', 'packages/db/drizzle/**', 'packages/db/src/migrations.ts', 'tools/apis/src/migrations.ts') }}
+          path: &api-workspace |
+            node_modules
+            packages/*/node_modules
+            apis/*/node_modules
+            apps/*/node_modules
+            tools/*/node_modules
+            workers/*/node_modules
+            test/*/node_modules
+            .turbo/cache
+            ${{ runner.temp }}/api-test-schema.tar
+      - name: Validate selected API workspaces
+        if: steps.scope.outputs.enabled == 'true'
+        env:
+          CHECKS: ${{ steps.scope.outputs.config }}
+          API_WORKSPACE_RESTORED: ${{ steps.workspace.outputs.cache-hit }}
+          # Temporary PGlite directories must survive a child process restart.
+          ALLMAPS_API_TEST_TMPDIR: /dev/shm
+          ALLMAPS_API_SCHEMA_CACHE: ${{ fromJSON(steps.scope.outputs.config).fullWorkspace && format('{0}/api-test-schema.tar', runner.temp) || '' }}
+        run: node test/apis/run-checks.mjs
+      - name: Save installed API workspace
+        if: steps.workspace.outcome == 'success' && steps.workspace.outputs.cache-hit != 'true' && (matrix.lane == 'integration 1' || matrix.lane == 'full')
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.workspace.outputs.cache-primary-key }}
+          path: *api-workspace
+
+  checks:
+    name: API checks
+    needs: validation
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every validation job to pass
+        env:
+          VALIDATION_RESULT: ${{ needs.validation.result }}
+        run: test "$VALIDATION_RESULT" = success
 
   release:
     name: Migrate and deploy APIs
