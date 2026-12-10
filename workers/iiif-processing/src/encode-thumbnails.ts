@@ -41,7 +41,12 @@ export const encodeThumbnails: ThumbnailEncoder = async (input) => {
             linearRGB: false
           })
     const bytes = await encode(resized, { quality: thumbnailQuality })
-    thumbnails.push({ size, bytes: new Uint8Array(bytes) })
+    thumbnails.push({
+      size,
+      width: resized.width,
+      height: resized.height,
+      bytes: new Uint8Array(bytes)
+    })
   }
   return thumbnails
 }

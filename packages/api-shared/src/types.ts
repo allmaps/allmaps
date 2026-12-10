@@ -87,6 +87,10 @@ export type ResponseOptions = {
 
 export type Callback<T> = (err?: Error | null, result?: T) => void
 
+export type ThumbnailMetadata = {
+  sizes: { size: number; width: number; height: number }[]
+}
+
 // Row type returned by Drizzle queries
 
 export type DbRow = {
@@ -96,6 +100,7 @@ export type DbRow = {
     id: string
     uri: string
     embedded: boolean
+    thumbnails?: ThumbnailMetadata | null
     organizationUrl: {
       url: string
       organization: {
@@ -137,6 +142,7 @@ export type ApiMap = GeoreferencedMap & {
       | {
           id: string
           version: string
+          thumbnails?: ThumbnailMetadata
           canvases: {
             id: string
             manifests: {

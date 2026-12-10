@@ -82,12 +82,13 @@ dry-run URL substitutions and invoke the same single-image migration per result.
 
 ## Image thumbnails
 
-An image's `thumbnailUpdatedAt` timestamp indicates that all three WebP
-thumbnails are ready. When present, use the canonical image ID to request
-`https://thumbnails.allmaps.org/{imageId}/{size}.webp`. Choose `256`, `512`
-or `1024` for the maximum long edge in pixels. For a development API response,
-use `dev.thumbnails.allmaps.org` with the same path. A null timestamp means the
-current image has no published set yet.
+Maps and annotation bodies include `_allmaps.image.thumbnails.sizes` when a
+current WebP set has been published for their source image. Each entry contains
+the URL size (`256`, `512`, or `1024`) and the encoded `width` and `height` in
+pixels. Request `https://thumbnails.allmaps.org/{imageId}/{size}.webp` using
+the canonical image ID and the entry’s `size`. For development, use
+`dev.thumbnails.allmaps.org`. Until publication succeeds the API omits
+`_allmaps.image.thumbnails`.
 
 ## Develop OAuth callback proxy
 

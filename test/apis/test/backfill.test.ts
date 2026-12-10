@@ -111,8 +111,20 @@ it('processes a thumbnail only while the georeferenced image needs one', async (
   expect(processRound).toHaveBeenCalledExactlyOnceWith([image.id])
   await db
     .update(schema.images)
-    .set({ thumbnailUpdatedAt: new Date() })
+    .set({ checksum: 'current' })
     .where(eq(schema.images.id, image.id))
+  const record = {
+    imageId: image.id,
+    kind: 'thumbnails',
+    sourceChecksum: 'current',
+    processorVersion: 0
+  }
+  await db.insert(schema.derivedMetadata).values(record)
+  expect(await countCandidates(db, 'thumbnails')).toBe(1)
+  await db
+    .update(schema.derivedMetadata)
+    .set({ processorVersion: 1 })
+    .where(eq(schema.derivedMetadata.imageId, image.id))
   expect(await runBackfill(db, 'thumbnails', processRound)).toBe(0)
   expect(processRound).toHaveBeenCalledTimes(1)
 })
