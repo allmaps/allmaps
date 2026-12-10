@@ -44,10 +44,12 @@ version, including null results.
 
 ## Image thumbnails
 
-Thumbnail generation requires a current georeferenced map and a saved IIIF
-image information document. If an edit arrives first, a later image import can
-queue the thumbnails after saving the document. Both imports and Live edits
-use this eligibility check. Each thumbnail message contains one canonical image ID.
+The queue and the backfill generate one thumbnail set per active image used by
+a latest, non-archived map, including maps without a geographic footprint.
+When the image has no saved IIIF information, both fetch its service’s
+`info.json`, validate its identity, and save the document and checksum before
+rendering. A later retry reuses that document. The metadata request follows redirects on the service hostname. A conflicting
+service ID fails the job and leaves alias reconciliation to the IIIF import.
 
 The workflow requests a JPEG close to 1024 pixels on the longest edge.
 For fixed-size services it chooses the closest supported rendition within
@@ -79,7 +81,7 @@ Each hosted Worker uses the `THUMBNAILS` R2 binding and
 its own `IIIF_QUEUE` producer. Coordinate the column drop with the deployment of the
 updated REST and Live APIs and processing Worker, and enable the [Live API queue producer](../../apis/live/README.md#queue-image-thumbnails).
 
-To test on development, import or edit a single georeferenced image. Only
+To test on development, import or edit a single image with an active map. Only
 images linked to that event become eligible for processing. The local
 Wrangler dev command disables thumbnails.
 
@@ -108,7 +110,8 @@ pnpm iiif:backfill thumbnails --env production
 ```
 
 A dry run counts eligible manifests or images and shows how many the limit
-would select. Each year message covers one saved manifest and its canvases.
+would select. Thumbnail dry runs also report how many eligible images have saved
+image information and how many need a fetch. Each year message covers one saved manifest and its canvases.
 The backfill skips a manifest when its year row matches the saved source
 checksum and both the manifest and canvas processor versions are current.
 This includes completed scans that found no years.
