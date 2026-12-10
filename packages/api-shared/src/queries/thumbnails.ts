@@ -6,7 +6,6 @@ import {
   gt,
   gte,
   inArray,
-  isNotNull,
   notExists,
   sql
 } from 'drizzle-orm'
@@ -38,22 +37,20 @@ export function currentThumbnailMetadata(
 }
 
 export function thumbnailEligible(db: DbOrTx) {
-  const georeferencedMaps = db
+  const activeMaps = db
     .select({ id: maps.id })
     .from(maps)
     .where(
       and(
         eq(maps.imageId, images.id),
         eq(maps.latest, true),
-        eq(maps.archived, false),
-        isNotNull(maps.geoMask)
+        eq(maps.archived, false)
       )
     )
   return and(
     eq(images.archived, false),
-    isNotNull(images.data),
     notExists(currentThumbnailMetadata(db, images)),
-    exists(georeferencedMaps)
+    exists(activeMaps)
   )
 }
 

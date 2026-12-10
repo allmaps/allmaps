@@ -7,6 +7,7 @@ import { schema } from '@allmaps/db'
 import { backfillCommand } from '../../../tools/apis/src/backfill-cli.ts'
 import {
   countCandidates,
+  countThumbnailCandidates,
   enqueueYears,
   runBackfill
 } from '../../../tools/apis/src/backfill.ts'
@@ -94,7 +95,7 @@ it('queues each eligible manifest once across pages and respects the limit', asy
   expect(await countCandidates(db, 'years')).toBe(100)
 })
 
-it('processes a thumbnail only while the georeferenced image needs one', async ({
+it('selects active map images with or without saved info and excludes current thumbnails', async ({
   onTestFinished
 }) => {
   const { db, close } = await createTestContext({ seed: 'map' })
@@ -106,6 +107,33 @@ it('processes a thumbnail only while the georeferenced image needs one', async (
     data: {}
   })
   const processRound = vi.fn()
+  expect(await countThumbnailCandidates(db)).toEqual({
+    eligible: 1,
+    ready: 1,
+    missingInfo: 0
+  })
+  await db
+    .update(schema.images)
+    .set({ data: null })
+    .where(eq(schema.images.id, image.id))
+  await db
+    .update(schema.maps)
+    .set({ geoMask: null })
+    .where(eq(schema.maps.imageId, image.id))
+  expect(await countThumbnailCandidates(db)).toEqual({
+    eligible: 1,
+    ready: 0,
+    missingInfo: 1
+  })
+  await db
+    .update(schema.maps)
+    .set({ archived: true })
+    .where(eq(schema.maps.imageId, image.id))
+  expect(await runBackfill(db, 'thumbnails', processRound)).toBe(0)
+  await db
+    .update(schema.maps)
+    .set({ archived: false })
+    .where(eq(schema.maps.imageId, image.id))
   expect(await countCandidates(db, 'thumbnails')).toBe(1)
   expect(await runBackfill(db, 'thumbnails', processRound)).toBe(1)
   expect(processRound).toHaveBeenCalledExactlyOnceWith([image.id])

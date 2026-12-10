@@ -35,7 +35,7 @@ Set `THUMBNAILS_ENABLED=true` on the hosted Live service in Railway.
 Live uses `PUBLIC_REST_BASE_URL` and the same `LIVE_IMPORT_SECRET` as REST
 in that environment. Keep the local Live service disabled by default.
 
-After committing a georeferenced edit, Live checks whether the image needs
+After committing a map edit, Live checks whether the image needs
 thumbnails and sends its ID to `POST /internal/thumbnails/:imageId` on REST.
 REST authenticates the request and returns `202` after its own queue accepts
 the job. Development uses `iiif-processing-dev` and production uses
