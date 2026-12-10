@@ -3,7 +3,10 @@
   "version": "3.0.1-alpha.1",
   "private": "true",
   "type": "module",
-  "exports": "./dist/app.js",
+  "exports": {
+    ".": "./dist/app.js",
+    "./geo-mask": "./dist/shared/geo-mask.js"
+  },
   "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "PORT=$(../../port.js live) node --env-file=../../.env.localhost --env-file-if-exists=../../.env.localhost.local --watch src/index.ts",
