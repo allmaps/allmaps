@@ -17,7 +17,12 @@ import {
 } from '@allmaps/api-shared/map-processes'
 import { getPgContext, schema } from '@allmaps/db'
 import { root, safeError } from '@allmaps/tools-setup'
-import { countCandidates, enqueueYears, runBackfill } from './backfill.ts'
+import {
+  countCandidates,
+  countThumbnailCandidates,
+  enqueueYears,
+  runBackfill
+} from './backfill.ts'
 
 function positiveLimit(value: string) {
   const limit = Number(value)
@@ -65,7 +70,16 @@ export function backfillCommand() {
       })
       try {
         if (options.dryRun) {
-          const eligible = await countCandidates(db, job)
+          const thumbnails =
+            job === 'thumbnails'
+              ? await countThumbnailCandidates(db)
+              : undefined
+          const eligible =
+            thumbnails?.eligible ?? (await countCandidates(db, job))
+          if (thumbnails)
+            console.log(
+              `${thumbnails.ready} ready to render, ${thumbnails.missingInfo} need info.json`
+            )
           const selected = Math.min(eligible, options.limit ?? Infinity)
           console.log(
             `${options.env} ${job}: ${eligible} eligible, ${selected} would be selected`

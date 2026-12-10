@@ -1,9 +1,12 @@
 import { refreshMapColorInputs } from './queries/map-processes.js'
-import { eq, isNotNull, sql } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import { schema, type Db, type DbOrTx } from '@allmaps/db'
+import { generateId } from '@allmaps/id'
 import { generateIiifChecksum, Image } from '@allmaps/iiif-parser'
+import { fetchIiifDocument, storeImage } from './queries/iiif.js'
 import {
   missingThumbnails,
+  thumbnailEligible,
   thumbnailProcessorVersion
 } from './queries/thumbnails.js'
 import {
@@ -41,17 +44,58 @@ export type ThumbnailBucket = {
   ): Promise<unknown>
 }
 
-export function publishThumbnails(
+async function saveMissingImageInfo(db: DbOrTx, imageId: string) {
+  const { images } = schema
+  const missing = and(
+    eq(images.id, imageId),
+    isNull(images.data),
+    thumbnailEligible(db)
+  )
+  const [source] = await db
+    .select({ uri: images.uri })
+    .from(images)
+    .where(missing)
+  if (!source) return
+
+  const url = new URL(source.uri)
+  url.pathname = url.pathname.replace(/\/$/, '') + '/info.json'
+  const { data } = await fetchIiifDocument(
+    url.href,
+    'image',
+    [url.hostname],
+    AbortSignal.timeout(30000)
+  )
+  const declaredUri = Image.parse(data).uri
+  if (declaredUri !== source.uri || (await generateId(declaredUri)) !== imageId)
+    throw new Error(
+      'Thumbnail info.json declares a different image service on ' +
+        url.hostname
+    )
+
+  // Let a concurrent import win, and never recreate a removed or archived row.
+  const [stillMissing] = await db
+    .select({ id: images.id })
+    .from(images)
+    .where(missing)
+    .for('update')
+  if (stillMissing) await storeImage(db, data)
+}
+
+export async function publishThumbnails(
   db: Db,
   bucket: ThumbnailBucket,
   codecs: ThumbnailCodecs,
   imageId: string
 ) {
+  // Commit fetched metadata even if encoding or uploading later fails.
+  const lock = sql`select pg_advisory_xact_lock(5231, hashtext(${imageId}))`
+  await db.transaction(async (tx) => {
+    await tx.execute(lock)
+    await saveMissingImageInfo(tx, imageId)
+  })
   return db.transaction(async (tx) => {
     // Serialize only thumbnail workers for this image. Edits can still commit during rendering.
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(5231, hashtext(${imageId}))`
-    )
+    await tx.execute(lock)
     return renderThumbnails(tx, bucket, codecs, imageId)
   })
 }

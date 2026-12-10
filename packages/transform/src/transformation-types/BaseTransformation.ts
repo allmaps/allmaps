@@ -7,6 +7,14 @@ import type {
   TransformationType
 } from '../shared/types.js'
 
+/** A transformation cannot be fitted with the supplied number of control points. */
+export class InsufficientControlPointsError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'InsufficientControlPointsError'
+  }
+}
+
 /**
  * Base class for transformation.
  */
@@ -49,7 +57,7 @@ export abstract class BaseTransformation {
     this.pointCountMinimum = pointCountMinimum
 
     if (this.pointCount < this.pointCountMinimum) {
-      throw new Error(
+      throw new InsufficientControlPointsError(
         'Not enough control points. A ' +
           this.type +
           ' transformation requires a minimum of ' +

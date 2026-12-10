@@ -3,8 +3,7 @@ import { expect, it, vi } from 'vitest'
 import { and, eq } from 'drizzle-orm'
 import { schema } from '@allmaps/db'
 import { missingThumbnails } from '@allmaps/api-shared/db'
-import { generateChecksum, generateId } from '../../../packages/id/src/index.ts'
-import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
+import { generateId } from '../../../packages/id/src/index.ts'
 import { Image } from '@allmaps/iiif-parser'
 import { createThumbnailPublisher } from '../../../apis/live/src/thumbnail-publisher.ts'
 import AllmapsShareDB from '../../../apis/live/src/sharedb/sharedb.ts'
@@ -45,48 +44,65 @@ it('encodes JPEGs and assembled tile pixels with the queue codecs', async () => 
   }
 })
 
-it('skips an image without saved metadata until its IIIF import completes', async ({
+it('fetches missing image info for an active map without a footprint and reuses it on retry', async ({
   onTestFinished
 }) => {
   const { db, close } = await createTestContext({ seed: 'map' })
   onTestFinished(close)
   const uri = fixtureMap.resource.id
   const imageId = await generateId(uri)
-  const source = (await db.query.images.findFirst({ where: { id: imageId } }))!
-    .data
-  // Live can persist the map and its image URI before the IIIF import.
+  const { images, maps } = schema
+  const image = () => db.query.images.findFirst({ where: { id: imageId } })
+  const info = (await image())!.data as Record<string, unknown>
+  await db.update(maps).set({ geoMask: null }).where(eq(maps.imageId, imageId))
   await db
-    .update(schema.images)
-    .set({ data: null, embedded: true })
-    .where(eq(schema.images.id, imageId))
-  const fetchSource = vi
-    .spyOn(globalThis, 'fetch')
-    .mockResolvedValue(Response.json(source))
+    .update(images)
+    .set({ data: null, checksum: null, embedded: true })
+    .where(eq(images.id, imageId))
+  const fetchSource = vi.spyOn(globalThis, 'fetch')
   onTestFinished(() => fetchSource.mockRestore())
-  const input = vi.fn()
   const put = vi.fn()
-  expect(await missingThumbnails(db, 'image', imageId)).toEqual([])
-  await publishThumbnails(
-    db,
-    { put },
-    { decodeJpeg: vi.fn(), encodeThumbnails: input },
-    imageId
-  )
+  const publish = () => publishThumbnails(db, { put }, backfillCodecs, imageId)
+
+  await db.update(images).set({ archived: true }).where(eq(images.id, imageId))
+  await publish()
   expect(fetchSource).not.toHaveBeenCalled()
-  expect(input).not.toHaveBeenCalled()
+  await db.update(images).set({ archived: false }).where(eq(images.id, imageId))
+
+  // A similar or redirected service name alone cannot establish identity.
+  fetchSource.mockResolvedValueOnce(
+    Response.json({ ...info, id: uri + '-other' })
+  )
+  await expect(publish()).rejects.toThrow('different image service')
+  expect((await image())!.data).toBeNull()
   expect(put).not.toHaveBeenCalled()
 
-  await importResource(db, {
-    type: 'import',
-    resourceType: 'image',
-    url: uri + '/info.json',
-    expectedId: imageId,
-    checksum: await generateChecksum(source)
+  fetchSource
+    .mockResolvedValueOnce(Response.json(info))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+  await expect(publish()).rejects.toThrow()
+  expect(await image()).toMatchObject({
+    data: info,
+    embedded: false,
+    checksum: expect.any(String)
   })
-  expect(fetchSource).toHaveBeenCalledTimes(1)
   expect(await missingThumbnails(db, 'image', imageId)).toEqual([
     { id: imageId }
   ])
+  const jpg = await sharp({
+    create: { width: 10, height: 10, channels: 3, background: 'navy' }
+  })
+    .jpeg()
+    .toBuffer()
+  fetchSource.mockResolvedValueOnce(new Response(new Uint8Array(jpg)))
+  await publish()
+  expect(
+    fetchSource.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url === uri + '/info.json')
+  ).toHaveLength(2)
+  expect(put).toHaveBeenCalledTimes(3)
+  expect(await missingThumbnails(db, 'image', imageId)).toEqual([])
 })
 
 it('retries partial R2 writes before marking a georeferenced image ready', async ({
@@ -295,12 +311,12 @@ it.for([
   }
 )
 
-it('queues thumbnails after a georeferenced edit commits and recovers on a later edit', async () => {
+it('queues thumbnails after an edit without a footprint commits and recovers on a later edit', async () => {
   const sendBatch = vi
     .fn()
     .mockRejectedValueOnce(new Error('queue unavailable'))
     .mockResolvedValue(undefined)
-  const { db, close, rest, annotations, env } = await createTestContext({
+  const { db, close, rest, env } = await createTestContext({
     seed: 'map',
     processingQueue: { sendBatch }
   })
@@ -332,13 +348,13 @@ it('queues thumbnails after a georeferenced edit commits and recovers on a later
     expect(sendBatch).not.toHaveBeenCalled()
 
     const edited = structuredClone(fixtureMap)
-    edited.gcps[0].geo = [4.891, 52.371]
+    edited.gcps = []
     await live.saveMaps([edited])
     await live.flushPendingSnapshots()
     expect(live.persistErrors).toBe(0)
     expect(
       await db.query.maps.findFirst({ where: { imageId, latest: true } })
-    ).toBeDefined()
+    ).toMatchObject({ geoMask: null })
     await live.saveMaps([fixtureMap])
     await live.flushPendingSnapshots()
     expect(transport).toHaveBeenCalledTimes(2)

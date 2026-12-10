@@ -1,6 +1,6 @@
 import { needsMapColorSchedule } from '@allmaps/api-shared/map-processes'
 import timers from 'node:timers/promises'
-import { and, asc, gt } from 'drizzle-orm'
+import { and, asc, count, gt } from 'drizzle-orm'
 import { schema, type Db } from '@allmaps/db'
 import { manifestNeedsYears, thumbnailEligible } from '@allmaps/api-shared/db'
 import type { ProcessingQueue } from '@allmaps/api-shared/processing'
@@ -23,6 +23,15 @@ function candidates(db: Db, job: BackfillJob) {
 export async function countCandidates(db: Db, job: BackfillJob) {
   const { table, where } = candidates(db, job)
   return db.$count(table, where)
+}
+
+export async function countThumbnailCandidates(db: Db) {
+  const { images } = schema
+  const [result] = await db
+    .select({ eligible: count(), ready: count(images.data) })
+    .from(images)
+    .where(thumbnailEligible(db))
+  return { ...result, missingInfo: result.eligible - result.ready }
 }
 
 type BackfillResource = { id: string; uri: string }

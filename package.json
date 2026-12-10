@@ -34,6 +34,7 @@
     "publish": "npm whoami && lerna publish from-git",
     "publish-resume": "npm whoami && npm_lifecycle_event=publish lerna publish from-package",
     "dev:apis": "pnpm build:apis && node tools/apis/src/cli.ts",
+    "maps:backfill-geo-masks": "node tools/apis/src/geo-mask-backfill.ts",
     "iiif:backfill": "node tools/apis/src/backfill-cli.ts",
     "db:generate": "pnpm --filter @allmaps/db run db:generate",
     "db:migrate": "node tools/apis/src/cli.ts migrate",

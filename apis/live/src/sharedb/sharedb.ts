@@ -17,16 +17,10 @@ import { debuglog } from 'node:util'
 import { sql, eq, and, or } from 'drizzle-orm'
 
 import { generateId, generateChecksum } from '@allmaps/id'
-import { polygonToGeojsonPolygon } from '@allmaps/stdlib'
-import { ProjectedGcpTransformer } from '@allmaps/project'
 import { schema } from '@allmaps/db/schema'
-import { dbMapToDbMap3, getCompleteGcps, toDbMap3 } from '@allmaps/api-shared'
-import {
-  getProjectionsByDbId,
-  getProjectionByDbId
-} from '@allmaps/api-shared/projections'
-
-import { isGcpsValid, isResourceMaskValid } from '../shared/validate.ts'
+import { dbMapToDbMap3, toDbMap3 } from '@allmaps/api-shared'
+import { computeGeoMask, geoMaskGeometry } from '../shared/geo-mask.ts'
+import { isResourceMaskValid } from '../shared/validate.ts'
 import ShareDbPostgresDb from './postgres.ts'
 
 import {
@@ -47,7 +41,6 @@ import type { Db, DbMaps, DbMaps3 } from '@allmaps/db'
 
 ShareDB.types.register(json1.type)
 
-const projectionsByDbId = getProjectionsByDbId()
 const debug = debuglog('allmaps:sharedb')
 
 type PersistEntry = {
@@ -420,53 +413,20 @@ export default class AllmapsShareDB {
 
         let geoMask: Polygon | null = null
 
-        const gcpsValid = isGcpsValid(map)
-        const resourceMaskValid = isResourceMaskValid(map)
-
-        const gcps = getCompleteGcps(map)
-
-        if (gcpsValid && resourceMaskValid) {
-          try {
-            const projectedTransformer = new ProjectedGcpTransformer(
-              gcps,
-              map.transformation,
-              // TODO: make sure the ProjectedGcpTransformer constructor also works when
-              // map.resourceCrs is undefined
-              map.resourceCrs
-                ? {
-                    internalProjection: getProjectionByDbId(
-                      projectionsByDbId,
-                      map.resourceCrs.id
-                    ),
-                    projection: { definition: 'EPSG:4326' }
-                  }
-                : {
-                    internalProjection: { definition: 'EPSG:3857' },
-                    projection: { definition: 'EPSG:4326' }
-                  }
-            )
-            geoMask = polygonToGeojsonPolygon(
-              projectedTransformer.transformToGeo([resourceMask])
-            )
-          } catch (err) {
-            // This is fine! It just means that the polygon is not valid,
-            // a map without a geometry is still inserted
-            console.error('Failed to transform resource mask to geo mask', err)
-          }
+        try {
+          geoMask = computeGeoMask(map)
+        } catch (err) {
+          console.error('Failed to transform resource mask to geo mask', err)
         }
 
-        const wktResourceMask = resourceMaskValid
+        const wktResourceMask = isResourceMaskValid(map)
           ? `POLYGON((${resourceMask.map((p) => `${p[0]} ${p[1]}`).join(',')}))`
           : null
 
         const resourceMaskSql = wktResourceMask
           ? sql`ST_PolygonFromText(${wktResourceMask})`
           : null
-        const geoMaskSql = geoMask
-          ? sql`ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(
-              geoMask
-            )}), 4326)`
-          : null
+        const geoMaskSql = geoMask ? geoMaskGeometry(geoMask) : null
 
         await tx
           .insert(schema.maps)
