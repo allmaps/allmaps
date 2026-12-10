@@ -4,6 +4,7 @@ import { Command, InvalidArgumentError } from '@commander-js/extra-typings'
 import { computeGeoMask, geoMaskGeometry } from '@allmaps/api-live/geo-mask'
 import { dbMapToDbMap3, parseStoredDbMap } from '@allmaps/api-shared'
 import { getPgContext, schema, type Db } from '@allmaps/db'
+import { InsufficientControlPointsError } from '@allmaps/transform'
 import { safeError } from '@allmaps/tools-setup'
 import { and, eq, isNotNull, sql } from 'drizzle-orm'
 
@@ -108,6 +109,13 @@ export async function backfillGeoMasks(
               .returning({ id: maps.id })
         result.changed += matches.length
       } catch (error) {
+        if (
+          !row.hasFootprint &&
+          error instanceof InsufficientControlPointsError
+        ) {
+          result.skipped++
+          continue
+        }
         result.failed++
         console.error(
           'geoMask backfill failed',
