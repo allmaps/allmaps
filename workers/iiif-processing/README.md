@@ -175,7 +175,7 @@ Routine API releases upload a Worker version and deploy it to 100% using the exi
 ## Prominent map colors
 
 After the 512 px thumbnail is published, the producer sends a map-colors message
-on the existing IIIF queue with a 600-second delivery delay. Live requests the
+on the existing IIIF queue with a two-minute delivery delay. Live requests the
 same processing path after saving a new or changed mask on an image with
 published thumbnails. The delay for each map processor is defined in
 `mapProcessors` in `@allmaps/api-shared/processing`.

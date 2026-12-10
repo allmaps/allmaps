@@ -76,7 +76,7 @@ it('delays individual map inputs, rejects stale inputs and publishes masked shar
     return { maps: body.maps, delay: message.delaySeconds }
   }
   const first = await queued()
-  expect(first.delay).toBe(600)
+  expect(first.delay).toBe(120)
   const original = first.maps.find((item) => item.mapId === map.id)!
   const siblingInput = first.maps.find((item) => item.mapId === sibling.id)!
   const notify = vi.fn().mockResolvedValue(undefined)
@@ -187,9 +187,9 @@ it('preserves the Cloudflare delivery delay through the backfill HTTP producer',
     CLOUDFLARE_ACCOUNT_ID: 'account',
     IIIF_QUEUE_ID: 'queue',
     IIIF_QUEUE_TOKEN: 'token'
-  })!.sendBatch([{ body, contentType: 'json', delaySeconds: 600 }])
+  })!.sendBatch([{ body, contentType: 'json', delaySeconds: 120 }])
   const request = JSON.parse(String(fetch.mock.calls[0][1]?.body))
   expect(request.messages).toEqual([
-    { body, content_type: 'json', delay_seconds: 600 }
+    { body, content_type: 'json', delay_seconds: 120 }
   ])
 })
