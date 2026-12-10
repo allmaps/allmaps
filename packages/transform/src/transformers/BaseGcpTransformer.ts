@@ -12,7 +12,10 @@ import {
 
 import { computeDistortionsFromPartialDerivatives } from '../shared/distortion.js'
 
-import { BaseTransformation } from '../transformation-types/BaseTransformation.js'
+import {
+  BaseTransformation,
+  InsufficientControlPointsError
+} from '../transformation-types/BaseTransformation.js'
 
 import { Straight } from '../transformation-types/Straight.js'
 import { Helmert } from '../transformation-types/Helmert.js'
@@ -119,7 +122,7 @@ export abstract class BaseGcpTransformer {
       partialGeneralGcpTransformerOptions
     )
     if (generalGcps.length === 0) {
-      throw new Error('No control points')
+      throw new InsufficientControlPointsError('No control points')
     }
     this.generalGcpsInternal = generalGcps
     this.sourcePointsInternal = this.generalGcpsInternal.map((generalGcp) => {
