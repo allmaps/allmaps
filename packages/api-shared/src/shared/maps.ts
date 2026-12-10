@@ -150,7 +150,6 @@ function getAllmaps(
       ? {
           id: urls.image(dbRow.image.id),
           version: urls.image(dbRow.image.id, dbRow.imageChecksum),
-          thumbnails: dbRow.image.thumbnails ?? undefined,
           canvases: dbRow.image.canvases.map((canvas) => ({
             id: urls.canvas(canvas.id),
             manifests: canvas.manifests.map((manifest) => ({
@@ -159,7 +158,10 @@ function getAllmaps(
           }))
         }
       : undefined,
-    prominentColors: dbRow.prominentColors ?? undefined,
+    prominentColors: dbRow.prominentColors?.map(({ rgb, share }) => ({
+      rgb,
+      share: toFixed(share, 3)
+    })),
     year: dbRow.year ?? undefined,
     scale: dbRow.scale ? toFixed(dbRow.scale, 6) : undefined,
     area: dbRow.area ? toFixed(dbRow.area, 2) : undefined

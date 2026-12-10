@@ -69,8 +69,7 @@ After all three R2 uploads succeed, the publisher records one image row of kind
 `thumbnails` in `iiif.derived_metadata`. Its JSONB `value.sizes` lists the URL
 size, actual width and actual height of each rendition. Images smaller than a
 requested size keep their original dimensions. The source checksum and processor
-version determine whether the set is current. Maps and annotation bodies include the current
-renditions in `_allmaps.image.thumbnails.sizes`.
+version determine whether the set is current.
 
 The migration drops the old publication timestamp. After deploying the updated
 readers and writers, run the production thumbnail backfill without a limit to

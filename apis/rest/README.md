@@ -82,20 +82,17 @@ dry-run URL substitutions and invoke the same single-image migration per result.
 
 ## Image thumbnails
 
-Maps and annotation bodies include `_allmaps.image.thumbnails.sizes` when a
-current WebP set has been published for their source image. Each entry contains
-the URL size (`256`, `512`, or `1024`) and the encoded `width` and `height` in
-pixels. Request `https://thumbnails.allmaps.org/{imageId}/{size}.webp` using
-the canonical image ID and the entry’s `size`. For development, use
-`dev.thumbnails.allmaps.org`. Until publication succeeds the API omits
-`_allmaps.image.thumbnails`.
+Request a published WebP at `https://thumbnails.allmaps.org/{imageId}/{size}.webp`
+using the canonical image ID and a size of `256`, `512`, or `1024`.
+For development, use `dev.thumbnails.allmaps.org`.
 
 ## Map colors
 
 Maps and annotation bodies include `_allmaps.prominentColors` once the current
 mask and published thumbnail have been processed. The array contains up to two
 colors ranked by share of the sampled, nontransparent pixels inside the map
-mask. A result such as `[{"rgb":[224,210,180],"share":0.65}]` means that
+mask. The API rounds each share to at most three decimal places.
+A result such as `[{"rgb":[224,210,180],"share":0.65}]` means that
 65% of sampled pixels belong to that color group. The API omits the field
 while a replacement is pending. A mask with no sampled pixels yields `[]`.
 
