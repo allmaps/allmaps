@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
 import { expect, it } from 'vitest'
 import { validateGeoreferencedMap } from '@allmaps/annotation'
-import { schema } from '@allmaps/db'
+import { schema, type DbMap3 } from '@allmaps/db'
 import { backfillGeoMasks } from '../../../tools/apis/src/geo-mask-backfill.ts'
 import { createTestContext } from './helpers/context.ts'
 import scroll from './fixtures/haikou-quantu.json' with { type: 'json' }
@@ -135,4 +135,83 @@ it('backfills a legacy map with a straight footprint and no stored geometry', as
     .select({ points: sql<number>`ST_NPoints(${schema.maps.geoMask})` })
     .from(schema.maps)
   expect(stored.points).toBe(5)
+})
+
+it('skips missing footprints with too few complete GCPs and preserves existing ones', async ({
+  onTestFinished
+}) => {
+  const { db, close } = await createTestContext()
+  onTestFinished(close)
+  const resource = {
+    id: 'image',
+    uri: 'https://fixtures.allmaps.test/incomplete',
+    type: 'ImageService2' as const,
+    width: 100,
+    height: 100
+  }
+  await db.insert(schema.images).values(resource)
+  const map: DbMap3 = {
+    id: 'incomplete',
+    version: 3,
+    resource,
+    resourceMask: [
+      [0, 0],
+      [100, 0],
+      [0, 100]
+    ],
+    gcps: {
+      a: { id: 'a', resource: [0, 0], geo: [4, 52] },
+      b: { id: 'b', resource: [100, 0], geo: [4.01, 52] },
+      c: { id: 'c', resource: [0, 100] }
+    }
+  }
+  const row = {
+    id: map.id,
+    imageId: resource.id,
+    version: 1,
+    checksum: 'map-version',
+    imageChecksum: 'image-version',
+    map
+  }
+  const polygon = 'POLYGON((0 0,1 0,1 1,0 0))'
+  const { maps } = schema
+  await db.insert(maps).values([
+    row,
+    { ...row, id: 'malformed', map: { ...map, resourceMask: [] } },
+    { ...row, id: 'stored', geoMask: sql`ST_GeomFromText(${polygon}, 4326)` },
+    {
+      ...row,
+      id: 'empty',
+      map: {
+        ...map,
+        gcps: {
+          a: { id: 'a', resource: [0, 0] },
+          b: { id: 'b', resource: [100, 0] }
+        }
+      }
+    },
+    { ...row, id: 'valid', map: { ...map, transformation: 'helmert' } }
+  ])
+  for (const dryRun of [true, false]) {
+    expect(await backfillGeoMasks(db, { dryRun })).toMatchObject({
+      scanned: 5,
+      skipped: 2,
+      failed: 2,
+      changed: 1
+    })
+    const footprints = await db
+      .select({
+        id: maps.id,
+        geometry: sql<string | null>`ST_AsText(${maps.geoMask})`
+      })
+      .from(maps)
+      .orderBy(maps.id)
+    expect(footprints).toEqual([
+      { id: 'empty', geometry: null },
+      { id: 'incomplete', geometry: null },
+      { id: 'malformed', geometry: null },
+      { id: 'stored', geometry: polygon },
+      { id: 'valid', geometry: dryRun ? null : expect.any(String) }
+    ])
+  }
 })

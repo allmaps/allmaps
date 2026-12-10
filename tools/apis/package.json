@@ -16,6 +16,7 @@
     "@allmaps/api-shared": "workspace:^",
     "@allmaps/db": "workspace:^",
     "@allmaps/env": "workspace:^",
+    "@allmaps/transform": "workspace:^",
     "@electric-sql/pglite": "catalog:",
     "@electric-sql/pglite-postgis": "catalog:",
     "@electric-sql/pglite-socket": "catalog:",

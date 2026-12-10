@@ -3632,6 +3632,9 @@ importers:
       '@allmaps/tools-setup':
         specifier: workspace:*
         version: link:../setup
+      '@allmaps/transform':
+        specifier: workspace:^
+        version: link:../../packages/transform
       '@commander-js/extra-typings':
         specifier: 'catalog:'
         version: 13.1.0(commander@13.1.0)
