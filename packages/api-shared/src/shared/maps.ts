@@ -159,6 +159,7 @@ function getAllmaps(
           }))
         }
       : undefined,
+    analysis: dbRow.analysis ?? undefined,
     prominentColors: dbRow.prominentColors ?? undefined,
     year: dbRow.year ?? undefined,
     scale: dbRow.scale ? toFixed(dbRow.scale, 6) : undefined,
@@ -264,7 +265,7 @@ function toDbProjection(
   }
 }
 
-function toGeoreferencedMapTransformation(transformation?: DbTransformation) {
+export function toGeoreferencedMapTransformation(transformation?: DbTransformation) {
   if (transformation === 'polynomial2') {
     return {
       type: 'polynomial' as const,

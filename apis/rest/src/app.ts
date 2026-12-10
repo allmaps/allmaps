@@ -23,7 +23,7 @@ import {
 
 import type { ProcessingQueue } from '@allmaps/api-shared/processing'
 import { createIiifImportRoutes } from './routes/internal/iiif-imports.js'
-import { createThumbnailRoutes } from './routes/thumbnails.js'
+import { createMapProcessingRoute } from './routes/map-processing.js'
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { RestEnv } from '@allmaps/env/rest'
 
@@ -173,7 +173,8 @@ export function createApp(
     .use(createManifestsRoutes(env, betterAuth, queue))
     .use(createCanvasesRoutes(env, betterAuth))
     .use(createImagesRoutes(env, betterAuth, queue))
-    .use(createThumbnailRoutes(queue))
+    .use(createMapProcessingRoute('thumbnails', queue))
+    .use(createMapProcessingRoute('map-analysis', queue))
     .use(createIiifImportRoutes(queue))
     .use(projections)
     .get(

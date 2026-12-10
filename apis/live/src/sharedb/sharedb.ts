@@ -60,6 +60,7 @@ function isEditedImage(snapshot: ShareDB.Snapshot) {
 
 export default class AllmapsShareDB {
   db: Db
+  private readonly queueAnalysis?: (imageId: string) => Promise<void>
   private readonly queueThumbnail?: (imageId: string) => Promise<void>
   shareDb: ShareDB
   connection: ReturnType<ShareDB['connect']>
@@ -88,9 +89,11 @@ export default class AllmapsShareDB {
   constructor(
     postgresContext: { db: Db },
     queueThumbnail?: (imageId: string) => Promise<void>,
-    publishEdit?: PublishEdit
+    publishEdit?: PublishEdit,
+    queueAnalysis?: (imageId: string) => Promise<void>
   ) {
     this.db = postgresContext.db
+    this.queueAnalysis = queueAnalysis
     this.queueThumbnail = queueThumbnail
 
     const shareDbPostgresDb = new ShareDbPostgresDb(postgresContext)
@@ -459,6 +462,13 @@ export default class AllmapsShareDB {
       }
       return { colorsChanged: await refreshMapColorInputs(tx, imageId) }
     })
+    if (saved && this.queueAnalysis) {
+      try {
+        await this.queueAnalysis(imageId)
+      } catch (error) {
+        console.error('Failed to queue map analysis for image', imageId, error)
+      }
+    }
     if (saved && this.queueThumbnail) {
       try {
         const missing = await missingThumbnails(this.db, 'image', imageId)

@@ -600,6 +600,7 @@ export class Analyzer {
           geoPoint: this.warpedMap.projectedTransformer.projectionToLonLat(
             gcpUniquePointsFiltered[0].geo
           ),
+          distortionValue: gcpUniquePointsFiltered[0].distortions?.get('log2sigma'),
           message: `The area distortion (log2sigma) is higher then ${options.maxLog2sigma} or lower then ${options.minLog2sigma}.`
         })
       }
@@ -631,6 +632,7 @@ export class Analyzer {
           geoPoint: this.warpedMap.projectedTransformer.projectionToLonLat(
             gcpUniquePointsFiltered[0].geo
           ),
+          distortionValue: gcpUniquePointsFiltered[0].distortions?.get('twoOmega'),
           message: `The angular (twoOmega) distortion is higher then ${options.maxTwoOmega}.`
         })
       }

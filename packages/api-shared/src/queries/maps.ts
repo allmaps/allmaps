@@ -1,3 +1,4 @@
+import { currentMapAnalysis } from './map-analysis.js'
 import { currentMapColors } from './map-processes.js'
 import { eq, sql, type SQL } from 'drizzle-orm'
 import { schema } from '@allmaps/db/schema'
@@ -89,6 +90,7 @@ export async function queryMaps(
       updatedAt: true
     },
     extras: {
+      analysis: (map) => currentMapAnalysis(db, map),
       prominentColors: (map) => currentMapColors(db, map),
       year: (map) => mapYear(db, map.imageId),
       ...(pagination && !isGeospatialQuery

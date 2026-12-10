@@ -8,16 +8,28 @@ export function createThumbnailPublisher(
   >
 ) {
   if (!env.THUMBNAILS_ENABLED) return
+  return createPublisher(env, 'thumbnails')
+}
+
+export function createAnalysisPublisher(
+  env: Pick<LiveEnv, 'PUBLIC_REST_BASE_URL' | 'LIVE_IMPORT_SECRET'>
+) {
+  if (env.LIVE_IMPORT_SECRET) return createPublisher(env, 'map-analysis')
+}
+
+function createPublisher(
+  env: Pick<LiveEnv, 'PUBLIC_REST_BASE_URL' | 'LIVE_IMPORT_SECRET'>,
+  process: 'thumbnails' | 'map-analysis'
+) {
   const secret = env.LIVE_IMPORT_SECRET
-  if (!secret)
-    throw new Error('Thumbnail processing requires LIVE_IMPORT_SECRET')
+  if (!secret) throw new Error('Map processing requires LIVE_IMPORT_SECRET')
   const url = serviceBaseUrl(env.PUBLIC_REST_BASE_URL)
-  if (!url) throw new Error('Thumbnail processing requires HTTPS or local HTTP')
+  if (!url) throw new Error('Map processing requires HTTPS or local HTTP')
   const base = url.href.replace(/\/+$/, '')
 
   return async (imageId: string) => {
     const response = await fetch(
-      `${base}/internal/thumbnails/${encodeURIComponent(imageId)}`,
+      `${base}/internal/${process}/${encodeURIComponent(imageId)}`,
       {
         method: 'POST',
         headers: { Authorization: `Bearer ${secret}` },
@@ -26,6 +38,8 @@ export function createThumbnailPublisher(
       }
     )
     if (response.status !== 202)
-      throw new Error(`REST thumbnail request failed (HTTP ${response.status})`)
+      throw new Error(
+        `REST ${process} request failed (HTTP ${response.status})`
+      )
   }
 }

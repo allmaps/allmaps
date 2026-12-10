@@ -201,3 +201,29 @@ Older inputs can run immediately. Recent inputs wait for the remaining quiet
 period. Rerunning the backfill also recovers pending work after a failed queue
 submission. Thumbnail backfills now need the same queue credentials as other
 producers in addition to the existing R2 credentials.
+
+## Map analysis
+
+Live asks REST to queue analysis after saving an image. Each message identifies
+one active map and its revision checksum. A map needs at least three GCPs with
+both resource and geographic coordinates. Cloudflare delays delivery until the
+saved revision has been quiet for 60 seconds. Superseded, archived, and already
+processed revisions are skipped before calling the analyzer. Analysis can run
+as soon as a map is eligible, independently of thumbnail availability.
+
+Map and annotation responses expose `_allmaps.analysis` once the current
+revision has a result. Its summary contains `possibleIssue` (any warning or
+error), signed affine `shearDegrees` on each axis when measurable, and distinct
+finding types and codes. The database retains the findings with their messages,
+available point locations, mean area and angular distortion, and local values
+for distortion warnings. Area distortion uses the analyzer's log2sigma scale
+and angular distortion is in degrees.
+
+Use **Backfill map analysis** or the CLI to populate missing results. The
+backfill counts maps, honors the same quiet period, and sends work through the
+queue. An existing, current result is skipped on subsequent runs.
+
+```sh
+pnpm iiif:backfill map-analysis --env production --dry-run
+pnpm iiif:backfill map-analysis --env production --limit 100
+```
