@@ -76,3 +76,24 @@ This phase only adds backend support. The current Editor does not understand
 the marker document yet; its UI, document parsing, and undo/redo support are
 deferred. Do not enable classification in an Editor client until it supports
 all three document shapes.
+
+## Recompute geographic footprints
+
+Live samples points along resource mask edges where the map transformation bends
+them. The local backfill uses the same calculation for the latest active revision
+of each map. Set `DATABASE_URL` to the target PostgreSQL database and run from
+the repository root:
+
+```sh
+pnpm --filter '@allmaps/api-live...' run build
+pnpm maps:backfill-geo-masks --dry-run --limit 100
+pnpm maps:backfill-geo-masks
+```
+
+Dry runs compare the computed and stored coordinates. A write run updates only
+changed `geo_mask` values and checks the map revision again before writing.
+Each completed batch prints a cursor for `--after <cursor>`. Failed maps keep
+their previous geometry and the command exits nonzero. After correcting a
+failure, rerun from the start or from the preceding batch cursor.
+After the production backfill, rebuild Explore’s footprint and bounds archives
+from the updated geometry.
