@@ -1,16 +1,23 @@
+import { needsMapColorSchedule } from '@allmaps/api-shared/map-processes'
 import timers from 'node:timers/promises'
 import { and, asc, gt } from 'drizzle-orm'
 import { schema, type Db } from '@allmaps/db'
 import { manifestNeedsYears, thumbnailEligible } from '@allmaps/api-shared/db'
 import type { ProcessingQueue } from '@allmaps/api-shared/processing'
 
-export type BackfillJob = 'years' | 'thumbnails'
+export type BackfillJob = 'years' | 'thumbnails' | 'prominent-colors'
 
 function candidates(db: Db, job: BackfillJob) {
   if (job === 'years')
     return { table: schema.manifests, where: manifestNeedsYears(db) }
 
-  return { table: schema.images, where: thumbnailEligible(db) }
+  return {
+    table: schema.images,
+    where:
+      job === 'prominent-colors'
+        ? needsMapColorSchedule(db)
+        : thumbnailEligible(db)
+  }
 }
 
 export async function countCandidates(db: Db, job: BackfillJob) {

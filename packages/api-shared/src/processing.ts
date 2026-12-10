@@ -29,9 +29,29 @@ export const thumbnailTaskSchema = z.object({
   imageId: z.string().regex(/^[0-9a-f]{16}$/)
 })
 export type ThumbnailTask = z.infer<typeof thumbnailTaskSchema>
+export const mapProcessors = {
+  prominentColors: { version: 1, quietSeconds: 600 }
+} as const
+
+export const mapColorsTaskSchema = z.object({
+  type: z.literal('map-colors'),
+  imageId: z.string().regex(/^[0-9a-f]{16}$/),
+  maps: z
+    .array(
+      z.object({
+        mapId: z.string().min(1),
+        inputChecksum: z.string().regex(/^[0-9a-f]{32}$/)
+      })
+    )
+    .min(1)
+    .max(8)
+})
+export type MapColorsTask = z.infer<typeof mapColorsTaskSchema>
+
 export const processingTaskSchema = z.discriminatedUnion('type', [
   importTaskSchema,
   thumbnailTaskSchema,
+  mapColorsTaskSchema,
   z.object({
     type: z.literal('scan-manifest'),
     manifestId: z.string().regex(/^[0-9a-f]{16}$/),
@@ -45,7 +65,11 @@ export const processingTaskSchema = z.discriminatedUnion('type', [
 ])
 export type ProcessingTask = z.infer<typeof processingTaskSchema>
 
-type ProcessingMessage<T> = { body: T; contentType: 'json' }
+type ProcessingMessage<T> = {
+  body: T
+  contentType: 'json'
+  delaySeconds?: number
+}
 
 export type ProcessingQueue<T extends ProcessingTask = ProcessingTask> = {
   sendBatch(messages: ProcessingMessage<T>[]): Promise<unknown>
@@ -115,7 +139,11 @@ export function httpProcessingQueue(
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          messages: messages.map(({ body }) => ({ body, content_type: 'json' }))
+          messages: messages.map(({ body, delaySeconds }) => ({
+            body,
+            content_type: 'json',
+            delay_seconds: delaySeconds
+          }))
         })
       })
       if (

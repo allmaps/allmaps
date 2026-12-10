@@ -57,7 +57,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           IIIF_QUEUE_ID: ${{ vars.IIIF_QUEUE_ID }}
-          IIIF_QUEUE_TOKEN: ${{ !inputs.dry_run && inputs.kind == 'years' && (secrets.IIIF_QUEUE_TOKEN || secrets.CLOUDFLARE_API_TOKEN) || '' }}
+          IIIF_QUEUE_TOKEN: ${{ !inputs.dry_run && (secrets.IIIF_QUEUE_TOKEN || secrets.CLOUDFLARE_API_TOKEN) || '' }}
           R2_ACCESS_KEY_ID: ${{ !inputs.dry_run && inputs.kind == 'thumbnails' && secrets.R2_ACCESS_KEY_ID || '' }}
           R2_SECRET_ACCESS_KEY: ${{ !inputs.dry_run && inputs.kind == 'thumbnails' && secrets.R2_SECRET_ACCESS_KEY || '' }}
         shell: bash

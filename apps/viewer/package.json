@@ -33,7 +33,6 @@
   },
   "dependencies": {
     "@allmaps/annotation": "workspace:^",
-    "@allmaps/background-color": "workspace:^",
     "@allmaps/basemap": "workspace:^",
     "@allmaps/bearing": "workspace:^",
     "@allmaps/env": "workspace:^",
@@ -42,6 +41,7 @@
     "@allmaps/iiif-parser": "workspace:^",
     "@allmaps/maplibre": "workspace:^",
     "@allmaps/project": "workspace:^",
+    "@allmaps/prominent-colors": "workspace:^",
     "@allmaps/render": "workspace:^",
     "@allmaps/stdlib": "workspace:^",
     "@allmaps/tailwind": "workspace:^",

@@ -10,7 +10,12 @@ import {
 } from '@commander-js/extra-typings'
 import { httpProcessingQueue } from '@allmaps/api-shared/processing'
 import { publishThumbnails } from '@allmaps/api-shared/thumbnails'
-import { getPgContext } from '@allmaps/db'
+import { eq } from 'drizzle-orm'
+import {
+  enqueueMapColors,
+  refreshMapColorInputs
+} from '@allmaps/api-shared/map-processes'
+import { getPgContext, schema } from '@allmaps/db'
 import { root, safeError } from '@allmaps/tools-setup'
 import { countCandidates, enqueueYears, runBackfill } from './backfill.ts'
 
@@ -24,11 +29,12 @@ function positiveLimit(value: string) {
 export function backfillCommand() {
   return new Command()
     .name('pnpm iiif:backfill')
-    .description('Backfill IIIF years or thumbnails')
+    .description('Backfill IIIF years, thumbnails or map colors')
     .addArgument(
       new Argument('<job>', 'Resources to backfill').choices([
         'years',
-        'thumbnails'
+        'thumbnails',
+        'prominent-colors'
       ] as const)
     )
     .addOption(
@@ -67,6 +73,34 @@ export function backfillCommand() {
           return
         }
 
+        const queue = httpProcessingQueue(environment)
+        if (!queue)
+          throw new Error(
+            'Set CLOUDFLARE_ACCOUNT_ID, IIIF_QUEUE_ID and IIIF_QUEUE_TOKEN for the selected environment'
+          )
+
+        if (job === 'prominent-colors') {
+          const count = await runBackfill(
+            db,
+            job,
+            async (ids) => {
+              for (const id of ids) {
+                await db.transaction(async (tx) => {
+                  await tx
+                    .select({ id: schema.images.id })
+                    .from(schema.images)
+                    .where(eq(schema.images.id, id))
+                    .for('update')
+                  await refreshMapColorInputs(tx, id)
+                })
+                await enqueueMapColors(db, queue, id, true)
+              }
+            },
+            options.limit
+          )
+          console.log(count + ' images checked for map colors')
+          return
+        }
         if (job === 'thumbnails') {
           const backfill = await import('./thumbnail-backfill.ts')
           const bucket = backfill.productionThumbnailBucket(environment)
@@ -78,6 +112,7 @@ export function backfillCommand() {
               for (const id of ids) {
                 try {
                   await publishThumbnails(db, bucket, backfill, id)
+                  await enqueueMapColors(db, queue, id)
                 } catch (error) {
                   if (error instanceof backfill.ThumbnailUploadError)
                     throw error
@@ -94,11 +129,6 @@ export function backfillCommand() {
           return
         }
 
-        const queue = httpProcessingQueue(environment)
-        if (!queue)
-          throw new Error(
-            'Set CLOUDFLARE_ACCOUNT_ID, IIIF_QUEUE_ID and IIIF_QUEUE_TOKEN for the selected environment'
-          )
         const accepted = await enqueueYears(db, queue, options.limit)
         console.log(`${options.env} ${job}: ${accepted} queued`)
       } finally {

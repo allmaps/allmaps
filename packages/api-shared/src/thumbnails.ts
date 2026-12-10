@@ -1,3 +1,4 @@
+import { refreshMapColorInputs } from './queries/map-processes.js'
 import { eq, isNotNull, sql } from 'drizzle-orm'
 import { schema, type Db, type DbOrTx } from '@allmaps/db'
 import { generateIiifChecksum, Image } from '@allmaps/iiif-parser'
@@ -16,9 +17,7 @@ export { thumbnailSource, type ThumbnailInput }
 export const thumbnailSizes = [256, 512, 1024] as const
 export const thumbnailQuality = 82
 
-export type ThumbnailEncoder = (
-  input: ThumbnailInput
-) => Promise<
+export type ThumbnailEncoder = (input: ThumbnailInput) => Promise<
   {
     size: number
     width: number
@@ -132,5 +131,6 @@ export async function renderThumbnails(
         targetWhere: isNotNull(derivedMetadata.imageId),
         set: result
       })
+    await refreshMapColorInputs(tx, imageId)
   })
 }

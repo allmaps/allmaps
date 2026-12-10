@@ -87,6 +87,8 @@ export type ResponseOptions = {
 
 export type Callback<T> = (err?: Error | null, result?: T) => void
 
+export type ProminentColor = { rgb: [number, number, number]; share: number }
+
 export type ThumbnailMetadata = {
   sizes: { size: number; width: number; height: number }[]
 }
@@ -96,6 +98,7 @@ export type ThumbnailMetadata = {
 export type DbRow = {
   map: DbMap
   geoMask: Polygon
+  prominentColors?: ProminentColor[] | null
   image: {
     id: string
     uri: string
@@ -136,6 +139,7 @@ export type DbRow = {
 export type ApiMap = GeoreferencedMap & {
   geoMask?: Polygon
   _allmaps?: {
+    prominentColors?: ProminentColor[]
     id: string
     version: string
     image:

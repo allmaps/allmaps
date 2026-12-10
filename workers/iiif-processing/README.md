@@ -92,9 +92,9 @@ for the target database. The command reads `.env.<environment>`, then
 
 | Local command | Additional credentials |
 | --- | --- |
-| Either dry run | None |
-| Submit years | `CLOUDFLARE_ACCOUNT_ID`, `IIIF_QUEUE_ID` and `IIIF_QUEUE_TOKEN` |
-| Publish thumbnails | `CLOUDFLARE_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` |
+| Any dry run | None |
+| Submit years or map colors | `CLOUDFLARE_ACCOUNT_ID`, `IIIF_QUEUE_ID` and `IIIF_QUEUE_TOKEN` |
+| Publish thumbnails | Queue credentials above, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` |
 
 For thumbnail uploads, create an R2 **Object Read & Write** token scoped to
 `allmaps-thumbnails`. Use its **Access Key ID** and **Secret Access Key** for
@@ -122,16 +122,16 @@ runner allows up to six hours for a thumbnail backfill.
 
 ### Run a production backfill from GitHub
 
-In **Actions**, select **Backfill IIIF years** or **Backfill IIIF thumbnails**,
+In **Actions**, select **Backfill IIIF years**, **Backfill IIIF thumbnails** or **Backfill map prominent colors**,
 then **Run workflow** on `main`. Leave **Dry run** checked to count eligible
 resources. For a trial, uncheck it and enter a **Limit** such as `10`.
 A blank limit selects all eligible resources.
 
-Set the `DATABASE_URL` secret for both jobs. Live thumbnail runs also need
-the `CLOUDFLARE_ACCOUNT_ID` variable and the `R2_ACCESS_KEY_ID` and
-`R2_SECRET_ACCESS_KEY` secrets from the bucket-scoped token. Live year runs use
+Set the `DATABASE_URL` secret for all three jobs. Write runs use
 `CLOUDFLARE_ACCOUNT_ID`, `IIIF_QUEUE_ID` and `IIIF_QUEUE_TOKEN`,
-falling back to `CLOUDFLARE_API_TOKEN` for the queue token.
+falling back to `CLOUDFLARE_API_TOKEN` for the queue token. Publishing thumbnails
+also requires the bucket-scoped `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
+
 
 ## Local development
 
@@ -169,3 +169,32 @@ Provision both queues for the target environment before the first deployment.
 The API release preflight verifies that every Worker already has its environment's Hyperdrive binding. After provisioning the queues, bootstrap the Worker once with `pnpm --filter @allmaps/iiif-processing run deploy:dev` for development or `pnpm --filter @allmaps/iiif-processing run deploy --env ''` for production. Run the same command with Queue and Workflow management permissions when changing the consumer or Workflow configuration.
 
 Routine API releases upload a Worker version and deploy it to 100% using the existing Queue consumer and Workflow. The version tag identifies the GitHub Actions run and attempt.
+
+## Prominent map colors
+
+After the 512 px thumbnail is published, the producer sends a map-colors message
+on the existing IIIF queue with a 600-second delivery delay. Live requests the
+same processing path after saving a new or changed mask on an image with
+published thumbnails. The delay for each map processor is defined in
+`mapProcessors` in `@allmaps/api-shared/processing`.
+
+Each message carries up to eight map IDs with their input checksums. The
+checksum covers the mask, image dimensions and published thumbnail. A
+control-point edit preserves it. The worker decodes the thumbnail once for
+maps whose inputs still match and whose result is pending. Reverting a mask
+can therefore let an earlier message compute the colors before the new delay
+expires. Later deliveries skip the completed result. Cloudflare Queues handles
+the delivery delay and the existing Workflow retries failed work.
+
+The detector samples every other pixel in both directions inside each mask,
+groups similar shades within a CIELAB distance of 10, and returns the two
+largest groups with their mean RGB and share of all sampled pixels.
+
+Deploy the database migration before the new readers and writers. The
+**Backfill map prominent colors** workflow uses existing published thumbnails.
+Its CLI equivalent is `pnpm iiif:backfill prominent-colors --env production`.
+Use `--dry-run` to count eligible images and `--limit` to bound the run.
+Older inputs can run immediately. Recent inputs wait for the remaining quiet
+period. Rerunning the backfill also recovers pending work after a failed queue
+submission. Thumbnail backfills now need the same queue credentials as other
+producers in addition to the existing R2 credentials.
