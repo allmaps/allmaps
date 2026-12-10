@@ -28,7 +28,7 @@ it('delays individual map inputs, rejects stale inputs and publishes masked shar
   const { maps, images, derivedMetadata } = schema
   const [image] = await db.select().from(images)
   const [map] = await db.select().from(maps)
-  // Two masks share one scan. The right half of the thumbnail is blue.
+  // Two masks share one scan. The right two-thirds of the thumbnail are blue.
   const right = structuredClone(fixtureMap)
   right.resourceMask = [
     [500, 0],
@@ -107,12 +107,12 @@ it('delays individual map inputs, rejects stale inputs and publishes masked shar
   )
 
   const bytes = await sharp({
-    create: { width: 8, height: 8, channels: 4, background: '#ff0000' }
+    create: { width: 12, height: 8, channels: 4, background: '#ff0000' }
   })
     .composite([
       {
         input: await sharp({
-          create: { width: 4, height: 8, channels: 4, background: '#0000ff' }
+          create: { width: 8, height: 8, channels: 4, background: '#0000ff' }
         })
           .png()
           .toBuffer(),
@@ -138,8 +138,8 @@ it('delays individual map inputs, rejects stale inputs and publishes masked shar
   expect(colors).toHaveLength(2)
   expect(colors).toEqual(
     expect.arrayContaining([
-      { rgb: [0, 0, 255], share: 0.5 },
-      { rgb: [255, 0, 0], share: 0.5 }
+      { rgb: [0, 0, 255], share: 0.667 },
+      { rgb: [255, 0, 0], share: 0.333 }
     ])
   )
   const annotation = await annotations.handle(
