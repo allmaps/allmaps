@@ -19,6 +19,7 @@
     "@allmaps/id": "workspace:^",
     "@allmaps/iiif-inspector": "workspace:^",
     "@allmaps/iiif-parser": "workspace:^",
+    "@allmaps/prominent-colors": "workspace:^",
     "@allmaps/stdlib": "workspace:^",
     "wrangler": "catalog:",
     "drizzle-orm": "catalog:",

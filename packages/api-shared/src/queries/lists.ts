@@ -1,3 +1,4 @@
+import { currentMapColors } from './map-processes.js'
 import {
   and,
   count,
@@ -195,6 +196,7 @@ async function queryListMapRows(
       updatedAt: true
     },
     extras: {
+      prominentColors: (map) => currentMapColors(db, map),
       year: (map) => mapYear(db, map.imageId),
       geoMask: () => sql<Polygon>`NULL`.as('geoMask')
     },

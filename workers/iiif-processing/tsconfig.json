@@ -13,6 +13,7 @@
     "declaration": false
   },
   "references": [
+    { "path": "../../packages/prominent-colors" },
     {
       "path": "../../packages/api-shared"
     },

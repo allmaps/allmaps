@@ -1,3 +1,4 @@
+import { currentMapColors } from './map-processes.js'
 import { eq, sql, type SQL } from 'drizzle-orm'
 import { schema } from '@allmaps/db/schema'
 import { currentThumbnailMetadata } from './thumbnails.js'
@@ -88,6 +89,7 @@ export async function queryMaps(
       updatedAt: true
     },
     extras: {
+      prominentColors: (map) => currentMapColors(db, map),
       year: (map) => mapYear(db, map.imageId),
       ...(pagination && !isGeospatialQuery
         ? {

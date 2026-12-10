@@ -90,6 +90,15 @@ the canonical image ID and the entry’s `size`. For development, use
 `dev.thumbnails.allmaps.org`. Until publication succeeds the API omits
 `_allmaps.image.thumbnails`.
 
+## Map colors
+
+Maps and annotation bodies include `_allmaps.prominentColors` once the current
+mask and published thumbnail have been processed. The array contains up to two
+colors ranked by share of the sampled, nontransparent pixels inside the map
+mask. A result such as `[{"rgb":[224,210,180],"share":0.65}]` means that
+65% of sampled pixels belong to that color group. The API omits the field
+while a replacement is pending. A mask with no sampled pixels yields `[]`.
+
 ## Develop OAuth callback proxy
 
 The existing develop OAuth applications and registered callbacks remain in use.
