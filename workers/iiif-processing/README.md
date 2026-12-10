@@ -63,13 +63,21 @@ the hostname for the environment.
 | Production  | `thumbnails.allmaps.org`     | `allmaps-thumbnails`     | `iiif-processing`     |
 
 Concurrent thumbnail jobs for one image share a database lock so only one fetches and encodes the image.
-The workflow sets `iiif.images.thumbnail_updated_at` after all three writes
-succeed. Retrying an interrupted upload overwrites the same keys. Importing
-changed image metadata clears the timestamp and makes the image eligible again.
+After all three R2 uploads succeed, the publisher records one image row of kind
+`thumbnails` in `iiif.derived_metadata`. Its JSONB `value.sizes` lists the URL
+size, actual width and actual height of each rendition. Images smaller than a
+requested size keep their original dimensions. The source checksum and processor
+version determine whether the set is current. Maps and annotation bodies include the current
+renditions in `_allmaps.image.thumbnails.sizes`.
+
+The migration drops the old publication timestamp. After deploying the updated
+readers and writers, run the production thumbnail backfill without a limit to
+regenerate all eligible images, including previously published sets. Retries
+overwrite the same R2 keys and skip completed current sets.
 
 Each hosted Worker uses the `THUMBNAILS` R2 binding and
-its own `IIIF_QUEUE` producer. Apply the database migration before deploying
-and enable the [Live API queue producer](../../apis/live/README.md#queue-image-thumbnails).
+its own `IIIF_QUEUE` producer. Coordinate the column drop with the deployment of the
+updated REST and Live APIs and processing Worker, and enable the [Live API queue producer](../../apis/live/README.md#queue-image-thumbnails).
 
 To test on development, import or edit a single georeferenced image. Only
 images linked to that event become eligible for processing. The local
@@ -96,7 +104,7 @@ the S3-compatible API.
 pnpm iiif:backfill years --env dev --dry-run
 pnpm iiif:backfill years --env dev --limit 10
 pnpm iiif:backfill thumbnails --env production --dry-run
-pnpm iiif:backfill thumbnails --env production --limit 10
+pnpm iiif:backfill thumbnails --env production
 ```
 
 A dry run counts eligible manifests or images and shows how many the limit

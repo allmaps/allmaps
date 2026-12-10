@@ -1,5 +1,6 @@
 import { eq, sql, type SQL } from 'drizzle-orm'
 import { schema } from '@allmaps/db/schema'
+import { currentThumbnailMetadata } from './thumbnails.js'
 import { mapYear } from './map-year.js'
 import { canonicalImageIdSql } from './image-aliases.js'
 import { mapFilters, imageFilters } from './map-filters.js'
@@ -106,6 +107,7 @@ export async function queryMaps(
           uri: true,
           embedded: true
         },
+        extras: { thumbnails: (image) => currentThumbnailMetadata(db, image) },
         with: {
           canvases: {
             columns: {

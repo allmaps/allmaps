@@ -21,6 +21,7 @@ import * as iiifSchema from '@allmaps/db/schema/iiif'
 
 import { ResponseError, clampLimit } from '@allmaps/api-shared'
 import { makeMapUrl } from '../shared/urls.js'
+import { currentThumbnailMetadata } from './thumbnails.js'
 import { mapYear } from './map-year.js'
 import { canonicalImageIdSql } from './image-aliases.js'
 import { mapFilters, imageFilters } from './map-filters.js'
@@ -204,6 +205,7 @@ async function queryListMapRows(
           uri: true,
           embedded: true
         },
+        extras: { thumbnails: (image) => currentThumbnailMetadata(db, image) },
         with: {
           canvases: {
             columns: {

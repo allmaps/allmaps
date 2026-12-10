@@ -110,7 +110,6 @@ type DbImage = {
   width: number | null
   height: number | null
   embedded: boolean
-  thumbnailUpdatedAt: Date | null
   containsMaps: boolean | null
   updatedAt: Date
   createdAt: Date
@@ -344,7 +343,6 @@ export async function queryImage(restBaseUrl: string, db: Db, imageId: string) {
       width: true,
       height: true,
       embedded: true,
-      thumbnailUpdatedAt: true,
       containsMaps: true,
       updatedAt: true,
       createdAt: true
@@ -399,9 +397,8 @@ export async function queryImage(restBaseUrl: string, db: Db, imageId: string) {
   const { imageAliases } = schema
   type ImageDetails = Omit<
     NonNullable<Awaited<typeof details>>,
-    'createdAt' | 'updatedAt' | 'thumbnailUpdatedAt'
+    'createdAt' | 'updatedAt'
   > & {
-    thumbnailUpdatedAt: string | null
     createdAt: string
     updatedAt: string
   }
@@ -424,9 +421,6 @@ export async function queryImage(restBaseUrl: string, db: Db, imageId: string) {
   if (!result.image) throw new ResponseError(`Image not found: ${imageId}`, 404)
   const image = fromDbImage(restBaseUrl, {
     ...result.image,
-    thumbnailUpdatedAt: result.image.thumbnailUpdatedAt
-      ? new Date(result.image.thumbnailUpdatedAt)
-      : null,
     createdAt: new Date(result.image.createdAt),
     updatedAt: new Date(result.image.updatedAt)
   })
@@ -463,7 +457,6 @@ export async function queryImages(
       width: true,
       height: true,
       embedded: true,
-      thumbnailUpdatedAt: true,
       containsMaps: true,
       updatedAt: true,
       createdAt: true
@@ -1001,28 +994,42 @@ export async function storeImage(
     options.allowedParsedUriDomains
   )
 
-  await db
-    .insert(schema.images)
-    .values({
-      id: newImageId,
-      uri: newParsedImage.uri,
-      width: newParsedImage.width,
-      height: newParsedImage.height,
-      data: newImageData,
-      checksum: newImageChecksum,
-      embedded: false
-    })
-    .onConflictDoUpdate({
-      target: schema.images.id,
-      set: {
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(schema.images)
+      .values({
+        id: newImageId,
+        uri: newParsedImage.uri,
         width: newParsedImage.width,
         height: newParsedImage.height,
         data: newImageData,
         checksum: newImageChecksum,
-        thumbnailUpdatedAt: sql`CASE WHEN ${schema.images.checksum} IS DISTINCT FROM ${newImageChecksum} THEN NULL ELSE ${schema.images.thumbnailUpdatedAt} END`,
         embedded: false
-      }
-    })
+      })
+      .onConflictDoUpdate({
+        target: schema.images.id,
+        set: {
+          width: newParsedImage.width,
+          height: newParsedImage.height,
+          data: newImageData,
+          checksum: newImageChecksum,
+          embedded: false
+        }
+      })
+
+    // R2 keys are reused. After a partial upload, reverting the source must
+    // not make an older publication look ready again.
+    const { derivedMetadata } = schema
+    await tx
+      .delete(derivedMetadata)
+      .where(
+        and(
+          eq(derivedMetadata.imageId, newImageId),
+          eq(derivedMetadata.kind, 'thumbnails'),
+          ne(derivedMetadata.sourceChecksum, newImageChecksum)
+        )
+      )
+  })
 
   return {
     id: newImageId,

@@ -1,7 +1,10 @@
-import { eq, sql } from 'drizzle-orm'
+import { eq, isNotNull, sql } from 'drizzle-orm'
 import { schema, type Db, type DbOrTx } from '@allmaps/db'
-import { Image } from '@allmaps/iiif-parser'
-import { missingThumbnails } from './queries/thumbnails.js'
+import { generateIiifChecksum, Image } from '@allmaps/iiif-parser'
+import {
+  missingThumbnails,
+  thumbnailProcessorVersion
+} from './queries/thumbnails.js'
 import {
   thumbnailSource,
   type ThumbnailInput,
@@ -15,7 +18,14 @@ export const thumbnailQuality = 82
 
 export type ThumbnailEncoder = (
   input: ThumbnailInput
-) => Promise<{ size: number; bytes: Uint8Array<ArrayBuffer> }[]>
+) => Promise<
+  {
+    size: number
+    width: number
+    height: number
+    bytes: Uint8Array<ArrayBuffer>
+  }[]
+>
 
 type ThumbnailCodecs = {
   decodeJpeg: JpegDecoder
@@ -75,7 +85,7 @@ export async function renderThumbnails(
     })
 
   // Fetch and encode before taking the lock so slow IIIF servers don't block edits.
-  const { images } = schema
+  const { images, derivedMetadata } = schema
   await db.transaction(async (tx) => {
     const [current] = await tx
       .select({ checksum: images.checksum })
@@ -94,9 +104,33 @@ export async function renderThumbnails(
         }
       })
     }
+    const sourceChecksum =
+      source.checksum ?? (await generateIiifChecksum('image', source.data))
+    if (source.checksum === null) {
+      await tx
+        .update(images)
+        .set({ checksum: sourceChecksum })
+        .where(eq(images.id, imageId))
+    }
+    const result = {
+      sourceChecksum,
+      processorVersion: thumbnailProcessorVersion,
+      computedAt: new Date(),
+      value: {
+        sizes: thumbnails.map(({ size, width, height }) => ({
+          size,
+          width,
+          height
+        }))
+      }
+    }
     await tx
-      .update(images)
-      .set({ thumbnailUpdatedAt: new Date() })
-      .where(eq(images.id, imageId))
+      .insert(derivedMetadata)
+      .values({ imageId, kind: 'thumbnails', ...result })
+      .onConflictDoUpdate({
+        target: [derivedMetadata.imageId, derivedMetadata.kind],
+        targetWhere: isNotNull(derivedMetadata.imageId),
+        set: result
+      })
   })
 }

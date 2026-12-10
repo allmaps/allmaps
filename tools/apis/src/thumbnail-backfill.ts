@@ -25,7 +25,7 @@ export const encodeThumbnails: ThumbnailEncoder = async (input) => {
         })
   const thumbnails = []
   for (const size of thumbnailSizes) {
-    const bytes = await image
+    const { data, info } = await image
       .clone()
       .resize({
         width: size,
@@ -34,8 +34,13 @@ export const encodeThumbnails: ThumbnailEncoder = async (input) => {
         withoutEnlargement: true
       })
       .webp({ quality: thumbnailQuality })
-      .toBuffer()
-    thumbnails.push({ size, bytes: new Uint8Array(bytes) })
+      .toBuffer({ resolveWithObject: true })
+    thumbnails.push({
+      size,
+      width: info.width,
+      height: info.height,
+      bytes: new Uint8Array(data)
+    })
   }
   return thumbnails
 }
