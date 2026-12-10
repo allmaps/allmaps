@@ -199,16 +199,16 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
       }
     })
     expect(published?.computedAt).toBeInstanceOf(Date)
-    expect(await apiMap()).toHaveProperty(
-      '_allmaps.image.thumbnails',
-      published!.value
-    )
+    const mapResponse = await apiMap()
+    expect(mapResponse).toHaveProperty('_allmaps.image.id')
+    expect(mapResponse).not.toHaveProperty('_allmaps.image.thumbnails')
     const annotation = await annotations.handle(
       new Request(`${env.PUBLIC_ANNOTATIONS_BASE_URL}/maps/${map.id}`)
     )
-    expect(await annotation.json()).toHaveProperty(
-      'body._allmaps.image.thumbnails',
-      published!.value
+    const annotationResponse = await annotation.json()
+    expect(annotationResponse).toHaveProperty('body._allmaps.image.id')
+    expect(annotationResponse).not.toHaveProperty(
+      'body._allmaps.image.thumbnails'
     )
     for (const path of ['/images', `/images/${imageId}`]) {
       const response = await rest.handle(
@@ -222,12 +222,11 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
     await publishThumbnails(db, { put }, backfillCodecs, imageId)
     expect(put).toHaveBeenCalledTimes(3)
     await storeImage(db, source)
-    expect(await apiMap()).toHaveProperty(
-      '_allmaps.image.thumbnails',
-      published!.value
-    )
+    expect(await missingThumbnails(db, 'image', imageId)).toEqual([])
     await storeImage(db, { ...source, width: 1200 })
-    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnails')
+    expect(await missingThumbnails(db, 'image', imageId)).toEqual([
+      { id: imageId }
+    ])
     fetchFn.mockImplementationOnce(async () => {
       await storeImage(db, { ...source, width: 1400 })
       return new Response(jpg)
@@ -237,7 +236,9 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
       renderThumbnails(db, { put }, backfillCodecs, imageId)
     ).rejects.toThrow('Image changed')
     expect(put).toHaveBeenCalledTimes(3)
-    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnails')
+    expect(await missingThumbnails(db, 'image', imageId)).toEqual([
+      { id: imageId }
+    ])
     await publishThumbnails(db, { put }, backfillCodecs, imageId)
     expect(put).toHaveBeenCalledTimes(6)
     expect((await metadata())?.sourceChecksum).toBe((await image())!.checksum)
@@ -249,7 +250,9 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
       publishThumbnails(db, { put }, backfillCodecs, imageId)
     ).rejects.toThrow('R2 unavailable')
     await storeImage(db, { ...source, width: 1400 })
-    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnails')
+    expect(await missingThumbnails(db, 'image', imageId)).toEqual([
+      { id: imageId }
+    ])
   } finally {
     fetchFn.mockRestore()
   }

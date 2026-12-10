@@ -150,7 +150,6 @@ function getAllmaps(
       ? {
           id: urls.image(dbRow.image.id),
           version: urls.image(dbRow.image.id, dbRow.imageChecksum),
-          thumbnails: dbRow.image.thumbnails ?? undefined,
           canvases: dbRow.image.canvases.map((canvas) => ({
             id: urls.canvas(canvas.id),
             manifests: canvas.manifests.map((manifest) => ({
