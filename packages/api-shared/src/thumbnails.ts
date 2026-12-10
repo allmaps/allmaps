@@ -1,3 +1,4 @@
+import { refreshMapColorInputs } from './queries/map-processes.js'
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import { schema, type Db, type DbOrTx } from '@allmaps/db'
 import { generateId } from '@allmaps/id'
@@ -174,5 +175,6 @@ export async function renderThumbnails(
         targetWhere: isNotNull(derivedMetadata.imageId),
         set: result
       })
+    await refreshMapColorInputs(tx, imageId)
   })
 }

@@ -1,5 +1,5 @@
 {
-  "name": "@allmaps/background-color",
+  "name": "@allmaps/prominent-colors",
   "version": "1.0.0-beta.2",
   "contributors": [
     {
@@ -8,7 +8,7 @@
       "url": "https://bertspaan.nl"
     }
   ],
-  "description": "Detects the background color from an ImageBitmap object",
+  "description": "Detect prominent colors and their shares in a masked image",
   "type": "module",
   "exports": "./dist/index.js",
   "files": [
@@ -20,7 +20,7 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/allmaps/allmaps.git",
-    "directory": "packages/background-color"
+    "directory": "packages/prominent-colors"
   },
   "homepage": "https://allmaps.org",
   "keywords": [
@@ -29,6 +29,7 @@
   "scripts": {
     "watch": "tsc --watch --noCheck",
     "build": "tsc --noCheck",
+    "test": "node --test test/*.test.ts",
     "types": "tsc --noEmit",
     "documentation": "remark . --output --use remark-api",
     "lint": "prettier --ignore-path ../../.gitignore --check src && eslint src --ext .js,.ts",
@@ -36,10 +37,9 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@allmaps/stdlib": "workspace:^"
+    "@allmaps/types": "workspace:^"
   },
   "devDependencies": {
-    "@allmaps/types": "workspace:^",
     "@typescript/native": "catalog:",
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",

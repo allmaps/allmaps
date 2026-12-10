@@ -1,3 +1,4 @@
+import { refreshMapColorInputs } from '@allmaps/api-shared/map-processes'
 import {
   missingThumbnails,
   canonicalImageId,
@@ -456,12 +457,13 @@ export default class AllmapsShareDB {
             }
           })
       }
-      return true
+      return { colorsChanged: await refreshMapColorInputs(tx, imageId) }
     })
     if (saved && this.queueThumbnail) {
       try {
         const missing = await missingThumbnails(this.db, 'image', imageId)
-        if (missing.length) await this.queueThumbnail(imageId)
+        if (missing.length || saved.colorsChanged)
+          await this.queueThumbnail(imageId)
       } catch (error) {
         // The snapshot is committed. A later edit or import can queue the image again.
         console.error('Failed to queue thumbnails for image', imageId, error)

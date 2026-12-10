@@ -102,7 +102,7 @@ export class BackgroundColorsState extends BackgroundColorEventTarget {
         plainResourceMask
       )
 
-      if (this.#mapsState.maps.some((map) => map.id === mapId)) {
+      if (color && this.#mapsState.maps.some((map) => map.id === mapId)) {
         this.#backgroundColors.set(mapId, color)
         this.dispatchEvent(
           new CustomEvent(BackGroundColorEvents.BACKGROUND_COLOR_CHANGE, {

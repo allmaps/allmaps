@@ -25,5 +25,7 @@ jobs:
       limit: ${{ inputs.limit }}
     secrets:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      IIIF_QUEUE_TOKEN: ${{ secrets.IIIF_QUEUE_TOKEN }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}

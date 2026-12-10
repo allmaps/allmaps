@@ -1,4 +1,8 @@
 import {
+  enqueueMapColors,
+  processMapColors
+} from '@allmaps/api-shared/map-processes'
+import {
   WorkflowEntrypoint,
   type WorkflowEvent,
   type WorkflowStep
@@ -128,11 +132,24 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
     if (!parsed.success)
       throw new NonRetryableError('Invalid IIIF processing message')
     const task = parsed.data
+    if (task.type === 'map-colors') {
+      if (!this.thumbnailsEnabled) return
+      const { thumbnailDetector } = await import('./map-colors.js')
+      await this.databaseStep(step, 'Compute prominent colors', (db) =>
+        processMapColors(db, task.imageId, task.maps, () =>
+          thumbnailDetector(this.env.THUMBNAILS, task.imageId)
+        )
+      )
+      return
+    }
     if (task.type === 'thumbnail') {
       if (!this.thumbnailsEnabled) return
       const codecs = await import('./encode-thumbnails.js')
       await this.databaseStep(step, 'Publish thumbnails', (db) =>
         publishThumbnails(db, this.env.THUMBNAILS, codecs, task.imageId)
+      )
+      await this.databaseStep(step, 'Queue prominent colors', (db) =>
+        enqueueMapColors(db, this.env.IIIF_QUEUE, task.imageId)
       )
       return
     }
