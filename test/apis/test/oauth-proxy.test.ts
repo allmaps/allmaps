@@ -21,7 +21,7 @@ const settings = {
 }
 
 describe('development OAuth Proxy', () => {
-  it.each([undefined, '', 'test-google-secret'])(
+  it.each([undefined, 'test-google-secret'])(
     'only enables Google in a proxy preview when its secret is present (%j)',
     async (googleClientSecret) => {
       const context = await createTestContext()

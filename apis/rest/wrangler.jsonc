@@ -24,12 +24,21 @@
         "OAUTH_PROXY_ALLOWED_ORIGINS": "https://pr-*.preview.api.allmaps.org,https://pr-*.preview.console.allmaps.org",
         "BETTER_AUTH_DEVICE_VERIFICATION_URL": "https://dev.console.allmaps.org/cli/login",
         "PUBLIC_DOCS_BASE_URL": "https://dev.docs.allmaps.org",
-        "PUBLIC_HOMEPAGE_BASE_URL": "https://dev.allmaps.org"
+        "PUBLIC_HOMEPAGE_BASE_URL": "https://dev.allmaps.org",
+        "EMAIL_FROM": "noreply@allmaps.org",
+        "EMAIL_OTP_ADMIN_ONLY": "true",
+        "EMAIL_OTP_BANNER_TEXT": "Develop"
       },
       "hyperdrive": [
         {
           "binding": "HYPERDRIVE",
           "id": "d0b30a925f434ccfbd8c15279e7071df"
+        }
+      ],
+      "send_email": [
+        {
+          "name": "EMAIL",
+          "allowed_sender_addresses": ["noreply@allmaps.org"]
         }
       ]
     }
@@ -37,12 +46,22 @@
   "vars": {
     "BETTER_AUTH_DEVICE_VERIFICATION_URL": "https://console.allmaps.org/cli/login",
     "PUBLIC_DOCS_BASE_URL": "https://docs.allmaps.org",
-    "PUBLIC_HOMEPAGE_BASE_URL": "https://allmaps.org"
+    "PUBLIC_HOMEPAGE_BASE_URL": "https://allmaps.org",
+    "EMAIL_FROM": "noreply@allmaps.org"
   },
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
       "id": "90d27742a8a74d57a6fc301ad1f2bc98"
     }
-  ]
+  ],
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "allowed_sender_addresses": ["noreply@allmaps.org"]
+    }
+  ],
+  "build": {
+    "command": "pnpm run emails:build"
+  }
 }

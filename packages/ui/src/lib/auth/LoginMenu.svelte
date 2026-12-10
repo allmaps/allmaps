@@ -4,22 +4,33 @@
   import LoginMenuTrigger from './LoginMenuTrigger.svelte'
   import LoginMenuItems from './LoginMenuItems.svelte'
   import LoginDialog from './LoginDialog.svelte'
-  import type { AccountLink, LoginUser, SignInProvider } from './types.js'
+  import type {
+    AccountLink,
+    LoginUser,
+    SignInProvider,
+    EmailSignInActions
+  } from './types.js'
 
   let {
     class: className,
     user,
+    sessionPending = false,
     apiBaseUrl,
     signInProviders,
     signInURL,
+    emailSignIn,
+    lastLoginMethod,
     accountLinks = [],
     onSignOut
   }: {
     class?: string
     user?: LoginUser | null
+    sessionPending?: boolean
     apiBaseUrl?: string
     signInProviders?: SignInProvider[]
     signInURL?: string
+    emailSignIn?: EmailSignInActions
+    lastLoginMethod?: string | null
     accountLinks?: AccountLink[]
     onSignOut: () => void | Promise<void>
   } = $props()
@@ -28,6 +39,19 @@
   let accountMenu = $state<HTMLDivElement | null>(null)
   let guestTrigger = $state<HTMLButtonElement | null>(null)
   let loginOpen = $state(false)
+  let sessionChecked = $state(false)
+  let showGuestLogin = $derived(
+    (sessionChecked || !sessionPending) &&
+      (signInProviders === undefined ||
+        signInProviders.length > 0 ||
+        Boolean(signInURL || emailSignIn))
+  )
+
+  $effect(() => {
+    // A background refresh can also report a pending signed-out session.
+    if (!sessionPending) sessionChecked = true
+  })
+
   $effect.pre(() => {
     if (
       !user &&
@@ -46,7 +70,7 @@
       <LoginMenuItems {user} {accountLinks} {onSignOut} />
     </DropdownMenu.Content>
   </DropdownMenu.Root>
-{:else if signInProviders === undefined || signInProviders.length || signInURL}
+{:else if showGuestLogin}
   <LoginMenuTrigger
     bind:ref={guestTrigger}
     class={className}
@@ -57,6 +81,8 @@
     {apiBaseUrl}
     {signInProviders}
     {signInURL}
+    {emailSignIn}
+    {lastLoginMethod}
     returnFocus={guestTrigger}
   />
 {/if}

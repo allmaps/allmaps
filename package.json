@@ -34,6 +34,7 @@
     "publish": "npm whoami && lerna publish from-git",
     "publish-resume": "npm whoami && npm_lifecycle_event=publish lerna publish from-package",
     "dev:apis": "pnpm build:apis && node tools/apis/src/cli.ts",
+    "maps:backfill-geo-masks": "node tools/apis/src/geo-mask-backfill.ts",
     "iiif:backfill": "node tools/apis/src/backfill-cli.ts",
     "db:generate": "pnpm --filter @allmaps/db run db:generate",
     "db:migrate": "node tools/apis/src/cli.ts migrate",
@@ -42,7 +43,9 @@
     "test:release": "node --test scripts/api-release.test.ts scripts/hyperdrive-config.test.ts",
     "types:apis": "pnpm --filter @allmaps/iiif-inspector --filter @allmaps/db --filter @allmaps/api-shared --filter @allmaps/api-rest --filter @allmaps/api-annotations --filter @allmaps/api-live --filter @allmaps/tools-apis --filter @allmaps/iiif-processing --filter @allmaps/test-apis run types",
     "types:release": "pnpm --filter @allmaps/db exec tsc --project ../../scripts/tsconfig.release.json",
-    "setup:env": "node tools/setup/src/setup.ts"
+    "setup:env": "node tools/setup/src/setup.ts",
+    "emails:preview": "pnpm --filter @allmaps/api-rest run emails:preview",
+    "emails:build": "pnpm --filter @allmaps/api-rest run emails:build"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

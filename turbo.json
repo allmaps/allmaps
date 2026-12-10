@@ -15,7 +15,9 @@
         "package.json",
         "tsconfig.json",
         "vite.config.ts",
-        "svelte.config.js"
+        "svelte.config.js",
+        "emails/**",
+        "scripts/**"
       ],
       "outputs": [
         "dist/**",
@@ -32,8 +34,10 @@
     "types": {
       "inputs": [
         "src/**",
+        "scripts/**",
+        "emails/**",
         "package.json",
-        "tsconfig.json",
+        "tsconfig*.json",
         "worker-configuration.d.ts",
         "wrangler.jsonc"
       ],

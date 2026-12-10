@@ -1,7 +1,7 @@
 # API migrations and releases
 
-The `APIs` workflow checks all pull requests, including stacked PRs, and pushes
-to `develop` and `main`.
+The `APIs` workflow checks API-related changes on pull requests, including
+stacked PRs, and on pushes to `develop` and `main`.
 After checks pass, an enabled release validates the target database's migration
 history, applies pending SQL, and deploys REST, Annotations, and Live from the
 checked-out commit. A migration failure prevents all deployment steps.
@@ -30,14 +30,14 @@ migration instead. Keep schema changes compatible with the currently running API
 add new fields first, update callers, and remove old fields in a later release.
 Deployments across Cloudflare and Railway are not atomic.
 
-The workflow runs on all changes, so API releases without schema changes still
-validate history; migration is then a no-op. Feature branches only run checks
-through pull requests, not remote migrations.
+Every API release validates migration history, including releases with no
+pending SQL. Feature branches run validation through pull requests.
 
 ## What CI checks
 
-The runner uses Node 24, the `packageManager` pnpm version, and
-`pnpm install --frozen-lockfile`. The old workflow that rewrote and pushed the
+Validation uses Node 24 and the pinned pnpm version to install the root tools,
+API test workspace, Editor and IIIF processing Worker with their dependencies
+from the frozen lockfile. The old workflow that rewrote and pushed the
 lockfile is replaced by this validation. Update and commit the lockfile locally
 when dependencies change.
 
@@ -50,6 +50,32 @@ pnpm types:release
 pnpm --filter @allmaps/api-rest exec wrangler deploy --dry-run
 pnpm --filter @allmaps/api-annotations exec wrangler deploy --dry-run
 ```
+
+For pull requests the planner compares GitHub's test merge with its first
+parent. Edits to a test run that file. Isolated production changes run their
+affected suites. For example, a response-cache change runs the Worker cache
+contract. Email templates run the rendering test without a database. Changes
+to the per-mailbox send limit run the database-backed email OTP suite. The IIIF
+processing Worker also has cross-API coverage in the image alias and
+classification suites. Mixed changes take the union. Shared infrastructure,
+deleted suites and unknown inputs select the broad suite. The rules are in
+`test/apis/pr-checks.mjs`.
+
+The validation jobs start together. Only jobs with selected work install
+dependencies. Known production changes type-check their affected workspaces
+and bundle their affected Workers alongside the tests. Changes
+limited to test files check the test project's types. Release-script changes
+run release tests and release types. Pushes and manual runs execute the full
+suite before the release job can start.
+
+Broad PRs run up to eight integration groups alongside native Node, local
+migration, release migration, type checks, and Worker bundle checks. The broad
+jobs share a cache of installed
+dependencies, Turbo build artifacts and a pristine migrated PGlite snapshot.
+The key includes the Node version, architecture, dependency manifests,
+lockfile, migration inputs and fixture generator. The bundle job verifies the
+frozen install even on a cache hit. Turbo checks its build inputs, and every
+selected test executes on every run.
 
 API tests use temporary PGlite/PostGIS databases. Release tests replace HTTP and
 deployment commands with fakes. Neither suite uses Neon or hosting credentials.

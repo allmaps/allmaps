@@ -7,8 +7,13 @@ import { schema } from '@allmaps/db'
 import { backfillCommand } from '../../../tools/apis/src/backfill-cli.ts'
 import {
   countCandidates,
-  enqueueBackfill
+  enqueueYears,
+  runBackfill
 } from '../../../tools/apis/src/backfill.ts'
+import {
+  productionThumbnailBucket,
+  ThumbnailUploadError
+} from '../../../tools/apis/src/thumbnail-backfill.ts'
 import { fixtureMap } from './fixtures/map.ts'
 import { createTestContext } from './helpers/context.ts'
 
@@ -60,10 +65,10 @@ it('queues each eligible manifest once across pages and respects the limit', asy
   const eligible = ids.slice(2)
   expect(await countCandidates(db, 'years')).toBe(eligible.length)
   const sendBatch = vi.fn().mockResolvedValue(undefined)
-  expect(await enqueueBackfill(db, 'years', { sendBatch }, 1)).toBe(1)
+  expect(await enqueueYears(db, { sendBatch }, 1)).toBe(1)
   expect(sendBatch.mock.calls[0][0]).toHaveLength(1)
   sendBatch.mockClear()
-  expect(await enqueueBackfill(db, 'years', { sendBatch })).toBe(101)
+  expect(await enqueueYears(db, { sendBatch })).toBe(101)
   expect(sendBatch.mock.calls.map(([batch]) => batch.length)).toEqual([100, 1])
   expect(sendBatch.mock.calls.flatMap(([batch]) => batch)).toEqual(
     eligible.map((manifestId) => ({
@@ -89,7 +94,7 @@ it('queues each eligible manifest once across pages and respects the limit', asy
   expect(await countCandidates(db, 'years')).toBe(100)
 })
 
-it('queues a thumbnail only while the georeferenced image needs one', async ({
+it('processes a thumbnail only while the georeferenced image needs one', async ({
   onTestFinished
 }) => {
   const { db, close } = await createTestContext({ seed: 'map' })
@@ -100,18 +105,28 @@ it('queues a thumbnail only while the georeferenced image needs one', async ({
     uri: 'https://maps.example/unused',
     data: {}
   })
-  const sendBatch = vi.fn()
+  const processRound = vi.fn()
   expect(await countCandidates(db, 'thumbnails')).toBe(1)
-  expect(await enqueueBackfill(db, 'thumbnails', { sendBatch })).toBe(1)
-  expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
-    { body: { type: 'thumbnail', imageId: image.id }, contentType: 'json' }
-  ])
+  expect(await runBackfill(db, 'thumbnails', processRound)).toBe(1)
+  expect(processRound).toHaveBeenCalledExactlyOnceWith([image.id])
   await db
     .update(schema.images)
-    .set({ thumbnailUpdatedAt: new Date() })
+    .set({ checksum: 'current' })
     .where(eq(schema.images.id, image.id))
-  expect(await enqueueBackfill(db, 'thumbnails', { sendBatch })).toBe(0)
-  expect(sendBatch).toHaveBeenCalledTimes(1)
+  const record = {
+    imageId: image.id,
+    kind: 'thumbnails',
+    sourceChecksum: 'current',
+    processorVersion: 0
+  }
+  await db.insert(schema.derivedMetadata).values(record)
+  expect(await countCandidates(db, 'thumbnails')).toBe(1)
+  await db
+    .update(schema.derivedMetadata)
+    .set({ processorVersion: 1 })
+    .where(eq(schema.derivedMetadata.imageId, image.id))
+  expect(await runBackfill(db, 'thumbnails', processRound)).toBe(0)
+  expect(processRound).toHaveBeenCalledTimes(1)
 })
 
 it('paces thumbnails by hostname within and between pages', async ({
@@ -146,21 +161,18 @@ it('paces thumbnails by hostname within and between pages', async ({
     }))
   )
 
-  const sendBatch = vi.fn()
+  const processRound = vi.fn()
   const batchesBeforePause: number[] = []
   const pause = vi.spyOn(timers, 'setTimeout').mockImplementation(async () => {
-    batchesBeforePause.push(sendBatch.mock.calls.length)
+    batchesBeforePause.push(processRound.mock.calls.length)
   })
   onTestFinished(() => pause.mockRestore())
 
-  expect(await enqueueBackfill(db, 'thumbnails', { sendBatch }, 101)).toBe(101)
+  expect(await runBackfill(db, 'thumbnails', processRound, 101)).toBe(101)
   expect(batchesBeforePause).toEqual([1, 2])
   expect(pause.mock.calls).toEqual([[2000], [2000]])
-  const messages = images.map(({ id }) => ({
-    body: { type: 'thumbnail', imageId: id },
-    contentType: 'json'
-  }))
-  expect(sendBatch.mock.calls).toEqual([
+  const messages = images.map(({ id }) => id)
+  expect(processRound.mock.calls).toEqual([
     [[messages[0], ...messages.slice(2, 100)]],
     [[messages[1]]],
     [[messages[100]]]
@@ -173,4 +185,47 @@ it('rejects thumbnail backfills on dev before connecting to the database or queu
       from: 'user'
     })
   ).rejects.toThrow('require --env production')
+})
+
+it('signs R2 uploads and treats HTTP and transport errors as fatal', async ({
+  onTestFinished
+}) => {
+  const timeout = new DOMException('Upload timed out', 'TimeoutError')
+  const put = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response(null))
+    .mockResolvedValueOnce(new Response(null, { status: 403 }))
+    .mockRejectedValueOnce(timeout)
+  onTestFinished(() => put.mockRestore())
+  const bucket = productionThumbnailBucket({
+    CLOUDFLARE_ACCOUNT_ID: 'account',
+    R2_ACCESS_KEY_ID: 'test-key',
+    R2_SECRET_ACCESS_KEY: 'test-secret'
+  })
+  const key = 'image/256.webp'
+  const bytes = new Uint8Array([1, 2, 3])
+  const metadata = {
+    httpMetadata: {
+      contentType: 'image/webp',
+      cacheControl: 'public, max-age=3600'
+    }
+  }
+  await bucket.put(key, bytes, metadata)
+  const request = put.mock.calls[0][0] as Request
+  expect(request.url).toBe(
+    'https://account.r2.cloudflarestorage.com/allmaps-thumbnails/' + key
+  )
+  expect(request.method).toBe('PUT')
+  expect(request.headers.get('authorization')).toMatch(
+    /^AWS4-HMAC-SHA256 Credential=test-key\/\d{8}\/auto\/s3\/aws4_request,/
+  )
+  expect(request.headers.get('content-type')).toBe('image/webp')
+  expect(request.headers.get('cache-control')).toBe('public, max-age=3600')
+  expect(new Uint8Array(await request.arrayBuffer())).toEqual(bytes)
+  await expect(bucket.put(key, bytes, metadata)).rejects.toThrow(
+    new ThumbnailUploadError('Could not upload image/256.webp to R2 (HTTP 403)')
+  )
+  const rejected = expect(bucket.put(key, bytes, metadata)).rejects
+  await rejected.toBeInstanceOf(ThumbnailUploadError)
+  await rejected.toMatchObject({ cause: timeout })
 })

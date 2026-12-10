@@ -2,9 +2,9 @@
   import { onMount, setContext } from 'svelte'
   import { LoginMenu, LoginDialog, type LoginUser } from '$lib/auth.js'
   import {
-    fetchLoginProviders,
-    loginProviderLoaderKey
-  } from '$lib/auth/login-providers.js'
+    fetchLoginMethods,
+    loginMethodLoaderKey
+  } from '$lib/auth/login-methods.js'
   import Button from '$lib/components/ui/button/button.svelte'
   import Playground from './Playground.svelte'
   import PlaygroundSelect from './PlaygroundSelect.svelte'
@@ -29,14 +29,17 @@
   let open = $state(false)
   let message = $state('')
 
-  setContext<typeof fetchLoginProviders>(
-    loginProviderLoaderKey,
+  setContext<typeof fetchLoginMethods>(
+    loginMethodLoaderKey,
     async (endpoint, returnTo, signal) => {
-      const providers = await fetchLoginProviders(endpoint, returnTo, signal)
-      return providers.map(({ provider }) => ({
-        provider,
-        url: `?demo-provider=${encodeURIComponent(provider)}#playground`
-      }))
+      const methods = await fetchLoginMethods(endpoint, returnTo, signal)
+      return methods
+        .filter((method) => method.type === 'oauth')
+        .map(({ provider }) => ({
+          type: 'oauth',
+          provider,
+          url: `?demo-provider=${encodeURIComponent(provider)}#playground`
+        }))
     }
   )
 

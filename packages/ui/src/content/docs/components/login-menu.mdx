@@ -49,6 +49,7 @@ Pass `onLogIn` to `LoginMenuItems` to show **Log in…** for guests. Have it ope
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `class`           | Applies classes to the trigger in both session states. Use `size-full` to fill a sized parent.                                                                   |
 | `user`            | Pass the app’s session user to show their photo or the guest account icon and the Log out action. Pass `null` for a guest.                                       |
+| `sessionPending`  | Keep the menu mounted and pass the session loading state. The guest trigger waits for the first check, and an open dialog stays open during later refreshes.   |
 | `apiBaseUrl`      | Allmaps API root used to discover enabled providers when the dialog opens. Defaults to `https://api.allmaps.org`.                                                |
 | `signInProviders` | Optional preloaded list of provider links. Omit to discover all enabled providers and return to the current page after login.                                    |
 | `signInURL`       | Optional direct login URL. Used when no explicit provider links are supplied, and skips discovery.                                                               |

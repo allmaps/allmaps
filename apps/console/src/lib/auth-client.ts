@@ -9,8 +9,6 @@ const consoleEnv = parseConsolePublicEnv(publicEnv)
 
 export const authClient = createAllmapsAuthClient(
   consoleEnv.PUBLIC_REST_BASE_URL,
-  adminClient({
-    roles: { ...defaultRoles, collaborator: userAc }
-  }),
+  adminClient({ roles: { ...defaultRoles, collaborator: userAc } }),
   organizationClient()
 )

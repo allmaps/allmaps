@@ -1,6 +1,6 @@
 import sharp from 'sharp'
 import { expect, it, vi } from 'vitest'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { schema } from '@allmaps/db'
 import { missingThumbnails } from '@allmaps/api-shared/db'
 import { generateChecksum, generateId } from '../../../packages/id/src/index.ts'
@@ -13,9 +13,37 @@ import { createTestContext } from '../test/helpers/context.ts'
 import { fixtureMap } from '../test/fixtures/map.ts'
 import {
   publishThumbnails,
-  renderThumbnails
-} from '../../../workers/iiif-processing/src/thumbnails.ts'
-import { thumbnailSource } from '../../../workers/iiif-processing/src/thumbnail-source.ts'
+  renderThumbnails,
+  thumbnailSource
+} from '@allmaps/api-shared/thumbnails'
+import * as queueCodecs from '../../../workers/iiif-processing/src/encode-thumbnails.ts'
+import * as backfillCodecs from '../../../tools/apis/src/thumbnail-backfill.ts'
+
+it('encodes JPEGs and assembled tile pixels with the queue codecs', async () => {
+  const width = 300
+  const height = 600
+  const image = sharp({
+    create: { width, height, channels: 4, background: 'navy' }
+  })
+  const jpeg = new Uint8Array(await image.clone().jpeg().toBuffer())
+  const pixels = new Uint8ClampedArray(await image.clone().raw().toBuffer())
+  for (const input of [jpeg.buffer, { width, height, data: pixels }]) {
+    const thumbnails = await queueCodecs.encodeThumbnails(input)
+    expect(thumbnails.map(({ size }) => size)).toEqual([256, 512, 1024])
+    for (const { size, bytes, width, height: outputHeight } of thumbnails) {
+      const expectedHeight = Math.min(height, size)
+      expect([width, outputHeight]).toEqual([
+        expectedHeight / 2,
+        expectedHeight
+      ])
+      expect(await sharp(bytes).metadata()).toMatchObject({
+        format: 'webp',
+        height: expectedHeight,
+        width: expectedHeight / 2
+      })
+    }
+  }
+})
 
 it('skips an image without saved metadata until its IIIF import completes', async ({
   onTestFinished
@@ -37,13 +65,13 @@ it('skips an image without saved metadata until its IIIF import completes', asyn
   onTestFinished(() => fetchSource.mockRestore())
   const input = vi.fn()
   const put = vi.fn()
-  const bindings = {
-    IMAGES: { input },
-    THUMBNAILS: { put }
-  } as unknown as Parameters<typeof publishThumbnails>[1]
-
   expect(await missingThumbnails(db, 'image', imageId)).toEqual([])
-  await publishThumbnails(db, bindings, imageId)
+  await publishThumbnails(
+    db,
+    { put },
+    { decodeJpeg: vi.fn(), encodeThumbnails: input },
+    imageId
+  )
   expect(fetchSource).not.toHaveBeenCalled()
   expect(input).not.toHaveBeenCalled()
   expect(put).not.toHaveBeenCalled()
@@ -64,144 +92,215 @@ it('skips an image without saved metadata until its IIIF import completes', asyn
 it('retries partial R2 writes before marking a georeferenced image ready', async ({
   onTestFinished
 }) => {
-  const { db, close, rest, env } = await createTestContext({ seed: 'map' })
+  const { db, close, rest, annotations, env } = await createTestContext({
+    seed: 'map'
+  })
   onTestFinished(close)
   const imageId = await generateId(fixtureMap.resource.id)
   const image = () => db.query.images.findFirst({ where: { id: imageId } })
+  const metadata = async () => {
+    const { derivedMetadata } = schema
+    const [row] = await db
+      .select()
+      .from(derivedMetadata)
+      .where(
+        and(
+          eq(derivedMetadata.imageId, imageId),
+          eq(derivedMetadata.kind, 'thumbnails')
+        )
+      )
+    return row
+  }
+  const [map] = await db
+    .select({ id: schema.maps.id })
+    .from(schema.maps)
+    .where(eq(schema.maps.imageId, imageId))
+  const apiMap = async () => {
+    const response = await rest.handle(
+      new Request(`${env.PUBLIC_REST_BASE_URL}/maps/${map.id}`)
+    )
+    expect(response.status).toBe(200)
+    return response.json()
+  }
   const source = (await image())!.data as Record<string, unknown>
-  await storeImage(db, source)
+  await db
+    .update(schema.images)
+    .set({ checksum: null })
+    .where(eq(schema.images.id, imageId))
+  const jpg = new Uint8Array(
+    await sharp({
+      create: { width: 800, height: 400, channels: 3, background: 'navy' }
+    })
+      .jpeg()
+      .toBuffer()
+  )
   const fetchFn = vi
     .spyOn(globalThis, 'fetch')
-    .mockImplementation(async () => new Response('fixture image'))
+    .mockImplementation(async () => new Response(jpg))
   const put = vi
     .fn()
     .mockResolvedValue({})
     .mockResolvedValueOnce({})
     .mockRejectedValueOnce(new Error('R2 unavailable'))
-  const transform = vi.fn(() => ({
-    output: async () => ({ response: () => new Response('webp') })
-  }))
-  const bindings = {
-    IMAGES: { input: () => ({ transform }) },
-    THUMBNAILS: { put }
-  } as unknown as Parameters<typeof publishThumbnails>[1]
   try {
-    await expect(publishThumbnails(db, bindings, imageId)).rejects.toThrow(
-      'R2 unavailable'
-    )
-    expect((await image())?.thumbnailUpdatedAt).toBeNull()
+    await expect(
+      publishThumbnails(db, { put }, backfillCodecs, imageId)
+    ).rejects.toThrow('R2 unavailable')
+    expect(await metadata()).toBeUndefined()
     expect(put).toHaveBeenCalledTimes(2)
     put.mockClear()
-    transform.mockClear()
     fetchFn.mockClear()
     await Promise.all([
-      publishThumbnails(db, bindings, imageId),
-      publishThumbnails(db, bindings, imageId)
+      publishThumbnails(db, { put }, backfillCodecs, imageId),
+      publishThumbnails(db, { put }, backfillCodecs, imageId)
     ])
     expect(fetchFn).toHaveBeenCalledTimes(1)
-    expect(transform).toHaveBeenCalledTimes(3)
     expect(put.mock.calls.map(([key]) => key)).toEqual(
       [256, 512, 1024].map((size) => `${imageId}/${size}.webp`)
     )
-    for (const [index, size] of [256, 512, 1024].entries()) {
-      expect(transform).toHaveBeenNthCalledWith(index + 1, {
-        width: size,
-        height: size,
-        fit: 'scale-down'
+    for (const [index, width] of [256, 512, 800].entries()) {
+      const [, body, options] = put.mock.calls[index]
+      expect(await sharp(body).metadata()).toMatchObject({
+        format: 'webp',
+        width,
+        height: width / 2
+      })
+      expect(options.httpMetadata).toEqual({
+        contentType: 'image/webp',
+        cacheControl: 'public, max-age=3600'
       })
     }
-    for (const [, body] of put.mock.calls) {
-      expect(body).toBeInstanceOf(ArrayBuffer)
-      expect(new TextDecoder().decode(body)).toBe('webp')
-    }
-    const ready = (await image())!.thumbnailUpdatedAt
-    expect(ready).toBeInstanceOf(Date)
-    const response = await rest.handle(
-      new Request(`${env.PUBLIC_REST_BASE_URL}/images/${imageId}`)
-    )
-    expect(await response.json()).toMatchObject({
-      thumbnailUpdatedAt: ready!.toISOString()
+    const published = await metadata()
+    expect(published).toMatchObject({
+      sourceChecksum: (await image())!.checksum,
+      processorVersion: 1,
+      value: {
+        sizes: [
+          { size: 256, width: 256, height: 128 },
+          { size: 512, width: 512, height: 256 },
+          { size: 1024, width: 800, height: 400 }
+        ]
+      }
     })
-    await publishThumbnails(db, bindings, imageId)
+    expect(published?.computedAt).toBeInstanceOf(Date)
+    expect(await apiMap()).toHaveProperty(
+      '_allmaps.image.thumbnails',
+      published!.value
+    )
+    const annotation = await annotations.handle(
+      new Request(`${env.PUBLIC_ANNOTATIONS_BASE_URL}/maps/${map.id}`)
+    )
+    expect(await annotation.json()).toHaveProperty(
+      'body._allmaps.image.thumbnails',
+      published!.value
+    )
+    for (const path of ['/images', `/images/${imageId}`]) {
+      const response = await rest.handle(
+        new Request(env.PUBLIC_REST_BASE_URL + path)
+      )
+      expect(response.status).toBe(200)
+      const json = await response.json()
+      const image = Array.isArray(json) ? json[0] : json
+      expect(image).not.toHaveProperty('thumbnailUpdatedAt')
+    }
+    await publishThumbnails(db, { put }, backfillCodecs, imageId)
     expect(put).toHaveBeenCalledTimes(3)
     await storeImage(db, source)
-    expect((await image())!.thumbnailUpdatedAt).toEqual(ready)
+    expect(await apiMap()).toHaveProperty(
+      '_allmaps.image.thumbnails',
+      published!.value
+    )
     await storeImage(db, { ...source, width: 1200 })
-    expect((await image())!.thumbnailUpdatedAt).toBeNull()
+    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnails')
     fetchFn.mockImplementationOnce(async () => {
       await storeImage(db, { ...source, width: 1400 })
-      return new Response('stale fixture image')
+      return new Response(jpg)
     })
     // PGlite has one connection. Exercise the renderer directly to interleave a source edit.
-    await expect(renderThumbnails(db, bindings, imageId)).rejects.toThrow(
-      'Image changed'
-    )
+    await expect(
+      renderThumbnails(db, { put }, backfillCodecs, imageId)
+    ).rejects.toThrow('Image changed')
     expect(put).toHaveBeenCalledTimes(3)
-    expect((await image())!.thumbnailUpdatedAt).toBeNull()
+    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnails')
+    await publishThumbnails(db, { put }, backfillCodecs, imageId)
+    expect(put).toHaveBeenCalledTimes(6)
+    expect((await metadata())?.sourceChecksum).toBe((await image())!.checksum)
+    await storeImage(db, source)
+    put
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('R2 unavailable'))
+    await expect(
+      publishThumbnails(db, { put }, backfillCodecs, imageId)
+    ).rejects.toThrow('R2 unavailable')
+    await storeImage(db, { ...source, width: 1400 })
+    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnails')
   } finally {
     fetchFn.mockRestore()
   }
 })
 
-it('checks tile budgets before requesting tiles and uses a coarser level when it fits', async ({
-  onTestFinished
-}) => {
-  const info = (scaleFactors: number[]) =>
-    Image.parse({
-      id: 'https://tiles.example/map',
-      type: 'ImageService3',
-      profile: 'level0',
-      protocol: 'http://iiif.io/api/image',
-      width: 16384,
-      height: 16384,
-      tiles: [{ width: 64, scaleFactors }]
-    })
-  const tileImage = (background: string) =>
-    sharp({ create: { width: 64, height: 64, channels: 3, background } })
-      .jpeg()
-      .toBuffer()
-  const blue = await tileImage('blue')
-  const red = await tileImage('red')
-  const fetchFn = vi
-    .spyOn(globalThis, 'fetch')
-    .mockImplementation(
-      async (url) =>
-        new Response(
-          new Uint8Array(String(url).includes('/14336,14336,') ? red : blue)
-        )
+it.for([
+  { name: 'Sharp', codecs: backfillCodecs },
+  { name: 'jSquash', codecs: queueCodecs }
+])(
+  'checks the tile budget and stitches JPEGs with $name',
+  async ({ codecs }, { onTestFinished }) => {
+    const info = (scaleFactors: number[]) =>
+      Image.parse({
+        id: 'https://tiles.example/map',
+        type: 'ImageService3',
+        profile: 'level0',
+        protocol: 'http://iiif.io/api/image',
+        width: 16384,
+        height: 16384,
+        tiles: [{ width: 64, scaleFactors }]
+      })
+    const tileImage = (background: string) =>
+      sharp({ create: { width: 64, height: 64, channels: 3, background } })
+        .jpeg()
+        .toBuffer()
+    const blue = await tileImage('blue')
+    const red = await tileImage('red')
+    const fetchFn = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(
+        async (url) =>
+          new Response(
+            new Uint8Array(String(url).includes('/14336,14336,') ? red : blue)
+          )
+      )
+    onTestFinished(() => fetchFn.mockRestore())
+    const oversized = info([16])
+    const grid = vi.spyOn(oversized, 'getImageRequest')
+    const tile = vi.spyOn(oversized, 'getTileImageRequest')
+    await expect(thumbnailSource(oversized, codecs.decodeJpeg)).rejects.toThrow(
+      'no bounded thumbnail'
     )
-  onTestFinished(() => fetchFn.mockRestore())
-  const oversized = info([16])
-  const grid = vi.spyOn(oversized, 'getImageRequest')
-  const tile = vi.spyOn(oversized, 'getTileImageRequest')
-  await expect(thumbnailSource(oversized)).rejects.toThrow(
-    'no bounded thumbnail'
-  )
-  expect(grid).not.toHaveBeenCalled()
-  expect(tile).not.toHaveBeenCalled()
-  expect(fetchFn).not.toHaveBeenCalled()
-  const sheet = await thumbnailSource(info([16, 32]))
-  const bytes = Buffer.from(await sheet.blob.arrayBuffer())
-  expect(await sharp(bytes).metadata()).toMatchObject({
-    width: 512,
-    height: 512,
-    format: 'png'
-  })
-  const lastTile = await sharp(bytes)
-    .extract({ left: 500, top: 500, width: 1, height: 1 })
-    .raw()
-    .toBuffer()
-  expect(lastTile[0]).toBeGreaterThan(240)
-  expect(lastTile[2]).toBeLessThan(10)
-  expect(fetchFn).toHaveBeenCalledTimes(64)
-})
+    expect(grid).not.toHaveBeenCalled()
+    expect(tile).not.toHaveBeenCalled()
+    expect(fetchFn).not.toHaveBeenCalled()
+    const sheet = await thumbnailSource(info([16, 32]), codecs.decodeJpeg)
+    if (sheet.input instanceof ArrayBuffer)
+      throw new Error('Expected stitched tile pixels')
+    expect(sheet.input).toMatchObject({ width: 512, height: 512 })
+    // The final tile is red and its left neighbor is blue.
+    const boundary = (448 * sheet.input.width + 448) * 4
+    const pixels = sheet.input.data
+    expect(pixels[boundary - 2]).toBeGreaterThan(240)
+    expect(pixels[boundary - 1]).toBe(255)
+    expect(pixels[boundary]).toBeGreaterThan(240)
+    expect(pixels[boundary + 2]).toBeLessThan(10)
+    expect(pixels[boundary + 3]).toBe(255)
+    expect(fetchFn).toHaveBeenCalledTimes(64)
+  }
+)
 
 it('queues thumbnails after a georeferenced edit commits and recovers on a later edit', async () => {
   const sendBatch = vi
     .fn()
     .mockRejectedValueOnce(new Error('queue unavailable'))
     .mockResolvedValue(undefined)
-  const { db, close, rest, env } = await createTestContext({
+  const { db, close, rest, annotations, env } = await createTestContext({
     seed: 'map',
     processingQueue: { sendBatch }
   })

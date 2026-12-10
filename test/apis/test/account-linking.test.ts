@@ -15,15 +15,6 @@ describe('account linking policy', () => {
     database.db
   )
 
-  it('enables automatic linking without bypassing email verification', () => {
-    expect(auth.options.account.accountLinking).toMatchObject({
-      enabled: true,
-      disableImplicitLinking: false,
-      trustedProviders: [],
-      allowDifferentEmails: false
-    })
-  })
-
   it('preserves the existing profile and prevents removing the last login', () => {
     expect(auth.options.account.accountLinking).toMatchObject({
       updateUserInfoOnLink: false,

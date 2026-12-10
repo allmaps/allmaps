@@ -1,0 +1,1 @@
+ALTER TABLE "iiif"."images" DROP COLUMN "thumbnail_updated_at";

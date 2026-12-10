@@ -75,34 +75,33 @@
   class="pointer-events-auto shrink-0 rounded-full border-[0.5px] border-gray-100 bg-white p-0.5 shadow-lg"
 >
   <div class="grid size-7 pointer-coarse:size-9" bind:this={triggerContainer}>
-    {#if !$session.isPending}
-      {#if account}
-        <DropdownMenu.Root pendingAnnouncement="Logging out…">
-          <LoginMenuTrigger
-            bind:ref={accountTrigger}
-            user={account}
-            class={triggerClass}
-          />
-          <DropdownMenu.Content
-            align="end"
-            sideOffset={8}
-            class="pointer-events-auto"
-          >
-            <LoginMenuItems user={account} onSignOut={signOut}>
-              <DropdownMenu.Item onSelect={openStarred} aria-haspopup="dialog">
-                <StarIcon aria-hidden="true" />
-                View starred maps…
-              </DropdownMenu.Item>
-            </LoginMenuItems>
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
-      {:else}
-        <LoginMenu
+    {#if account}
+      <DropdownMenu.Root pendingAnnouncement="Logging out…">
+        <LoginMenuTrigger
+          bind:ref={accountTrigger}
+          user={account}
           class={triggerClass}
-          apiBaseUrl={restBaseUrl}
-          onSignOut={signOut}
         />
-      {/if}
+        <DropdownMenu.Content
+          align="end"
+          sideOffset={8}
+          class="pointer-events-auto"
+        >
+          <LoginMenuItems user={account} onSignOut={signOut}>
+            <DropdownMenu.Item onSelect={openStarred} aria-haspopup="dialog">
+              <StarIcon aria-hidden="true" />
+              View starred maps…
+            </DropdownMenu.Item>
+          </LoginMenuItems>
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
+    {:else}
+      <LoginMenu
+        class={triggerClass}
+        apiBaseUrl={restBaseUrl}
+        sessionPending={$session.isPending}
+        onSignOut={signOut}
+      />
     {/if}
   </div>
 </div>

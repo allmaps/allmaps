@@ -19,6 +19,7 @@
     "@electric-sql/pglite": "catalog:",
     "@electric-sql/pglite-postgis": "catalog:",
     "@electric-sql/pglite-socket": "catalog:",
+    "aws4fetch": "^1.0.20",
     "better-call": "^1.3.7",
     "drizzle-orm": "catalog:",
     "@elysia/node": "catalog:",
@@ -30,7 +31,8 @@
     "@allmaps/tools-setup": "workspace:*",
     "@allmaps/tools-iiif-server": "workspace:*",
     "commander": "catalog:",
-    "@commander-js/extra-typings": "catalog:"
+    "@commander-js/extra-typings": "catalog:",
+    "sharp": "catalog:"
   },
   "devDependencies": {
     "typescript": "catalog:",

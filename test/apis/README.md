@@ -6,6 +6,16 @@ live in [tools/apis](../../tools/apis/README.md), demo data in
 [tools/seed](../../tools/seed/README.md), and environment setup in
 [tools/setup](../../tools/setup/README.md). These share one isolated test suite.
 
+The integration project builds a temporary database template from the checkout's
+migrations. In-memory API contexts load independent copies and apply their
+requested seed. Restart cases write to fresh directories seeded from that schema and
+reopen the same files. First-initialization cases start with empty storage. The archiving and image classification suites also clone their
+pristine demo seed for each case. The native startup suite interrupts a fresh
+database during initialization. It runs independently of the suite that writes
+through a socket, restarts the server, and checks persisted edits and sessions.
+GitHub uses a memory-backed filesystem for temporary database directories so
+the files survive real process exits and reopens.
+
 Tests always use embedded PGlite with PostGIS. Handler tests use in-memory
 databases; persistence and native Node tests create disposable directories under
 the suite's temporary directory. They never select a development target or load
@@ -24,8 +34,8 @@ loading the API code. They reject PostgreSQL targets, non-temporary storage, and
 of existing fixture servers. The preserved databases and normal development
 ports are never used.
 
-Use `createTestContext`, `temporaryDirectory`, and `startTestRunner` from
-`test/helpers/context.ts` for new tests. Do not invoke the development CLI.
+Use `createTestContext` and `temporaryDirectory` from `test/helpers/context.ts`.
+Native process tests use `startTestRunner` from `test/helpers/runner.ts`.
 The test helper has no database-mode or database-URL option. Import shared
 tooling through its owning package: `@allmaps/tools-apis`, `@allmaps/tools-seed`,
 `@allmaps/tools-setup`, or `@allmaps/tools-iiif-server`.
@@ -59,6 +69,5 @@ Environment setup tests use temporary environment files and fake connection URLs
 Authentication tests verify optional GitHub configuration against local PGlite;
 they never contact GitHub or PostgreSQL.
 
-Command-line tests create Commander commands with fake actions. They check help,
-argument validation, and PGlite-only migration/seed restrictions without opening
-databases, prompting for settings, or importing fixtures.
+The API command-line tests check database selection and reject PostgreSQL seed
+and migration commands before opening a database.

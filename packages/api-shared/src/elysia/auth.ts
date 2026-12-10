@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import * as authSchema from '@allmaps/db/schema/auth'
+import type { LoginMethod } from '@allmaps/types'
 
 import { ResponseError } from '../shared/errors.js'
 import { createElysia } from './app.js'
@@ -213,7 +214,7 @@ export function createBetterAuthRoutes<TEnv = Record<string, unknown>>(
     .mount(auth.handler)
     .get(
       '/login/:provider',
-      async ({ set, query, params: { provider } }) => {
+      async ({ set, query, request, params: { provider } }) => {
         setCacheControl(set, 'private-no-store')
         const providerName = provider === 'github' ? 'GitHub' : 'Google'
         if (!auth.options.socialProviders[provider])
@@ -233,7 +234,12 @@ export function createBetterAuthRoutes<TEnv = Record<string, unknown>>(
           new Request(`${baseURL}/auth/sign-in/social`, {
             method: 'POST',
             headers: {
-              'Content-Type': 'application/json'
+              'Content-Type': 'application/json',
+              ...(request.headers.has('cf-connecting-ip')
+                ? {
+                    'cf-connecting-ip': request.headers.get('cf-connecting-ip')!
+                  }
+                : {})
             },
             body: JSON.stringify({
               provider,
@@ -326,4 +332,15 @@ export function getLoginProviders(
       provider,
       url: `${baseURL}/login/${provider}`
     }))
+}
+
+export function getLoginMethods(
+  betterAuth: BetterAuthContext,
+  baseURL: string
+): LoginMethod[] {
+  const methods: LoginMethod[] = getLoginProviders(betterAuth, baseURL).map(
+    (provider) => ({ type: 'oauth', ...provider })
+  )
+  if (betterAuth.emailOtpEnabled) methods.push({ type: 'email-otp' })
+  return methods
 }

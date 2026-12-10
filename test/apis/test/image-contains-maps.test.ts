@@ -12,7 +12,7 @@ import { toDbMap3 } from '@allmaps/api-shared'
 import { migrateImage } from '@allmaps/api-shared/db'
 import { getIiifFixtureJson } from '@allmaps/tools-iiif-server'
 
-import { createTestContext, type TestContext } from './helpers/context.ts'
+import { createDemoTestContext, type TestContext } from './helpers/context.ts'
 import { fixtureMap } from './fixtures/map.ts'
 import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
 
@@ -74,7 +74,7 @@ describe('image classification through ShareDB', () => {
     vi.stubGlobal('fetch', () => {
       throw new Error('Classification tests must not use the network')
     })
-    context = await createTestContext({ seed: 'demo' })
+    context = await createDemoTestContext()
   })
 
   afterEach(async () => {
