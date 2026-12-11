@@ -21,7 +21,7 @@ export const load: PageServerLoad = ({ url, setHeaders }) => {
     resourceUrl: invalid ? null : (resource?.href ?? null),
     invalid,
     autoRedirect: url.searchParams.get('redirect') !== 'false',
-    trackHandoffs: Boolean(env.PUBLIC_STATS_WEBSITE_ID),
+    statsWebsiteId: env.PUBLIC_STATS_WEBSITE_ID || '',
     ...openConfig()
   }
 }
