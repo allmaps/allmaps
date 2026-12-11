@@ -7,6 +7,7 @@
     "enabled": true
   },
   "name": "iiif-processing",
+  "limits": { "cpu_ms": 120000 },
   "vars": {
     "PUBLIC_LIVE_BASE_URL": "https://live.allmaps.org",
     "THUMBNAILS_ENABLED": "true"
