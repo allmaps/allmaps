@@ -4,6 +4,8 @@ on:
   pull_request:
     paths: &api-paths
       - '.github/workflows/api-release.yml'
+      - '.env.dev'
+      - '.env.production'
       - 'apis/**'
       # API tests run SvelteKit sync for the Editor and import its API client.
       - 'apps/editor/**'
@@ -65,8 +67,8 @@ jobs:
             echo 'enabled=true' >> "$GITHUB_OUTPUT"
             echo 'config={"name":"full","api":true,"release":true,"fullWorkspace":true}' >> "$GITHUB_OUTPUT"
           else
-            if [[ "$LANE" == static ]]; then node --test test/apis/pr-checks.test.mjs; fi
-            node test/apis/pr-checks.mjs HEAD^1 HEAD "$LANE" >> "$GITHUB_OUTPUT"
+            if [[ "$LANE" == static ]]; then node --test test/apis/pr-checks.test.js; fi
+            node test/apis/pr-checks.js HEAD^1 HEAD "$LANE" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-node@v5
         id: node
@@ -84,7 +86,7 @@ jobs:
         if: steps.scope.outputs.enabled == 'true' && fromJSON(steps.scope.outputs.config).fullWorkspace
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          key: api-workspace-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', '**/package.json', '.npmrc', '.pnpmfile.cjs', 'patches/**', 'tsconfig*.json', 'turbo.json', 'test/apis/run-checks.mjs', 'test/apis/test/helpers/database-template.ts', 'packages/db/drizzle/**', 'packages/db/src/migrations.ts', 'tools/apis/src/migrations.ts') }}
+          key: api-workspace-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', '**/package.json', '.npmrc', '.pnpmfile.cjs', 'patches/**', 'tsconfig*.json', 'turbo.json', 'test/apis/run-checks.js', 'test/apis/test/helpers/database-template.ts', 'packages/db/drizzle/**', 'packages/db/src/migrations.ts', 'tools/apis/src/migrations.ts') }}
           path: &api-workspace |
             node_modules
             packages/*/node_modules
@@ -103,7 +105,7 @@ jobs:
           # Temporary PGlite directories must survive a child process restart.
           ALLMAPS_API_TEST_TMPDIR: /dev/shm
           ALLMAPS_API_SCHEMA_CACHE: ${{ fromJSON(steps.scope.outputs.config).fullWorkspace && format('{0}/api-test-schema.tar', runner.temp) || '' }}
-        run: node test/apis/run-checks.mjs
+        run: node test/apis/run-checks.js
       - name: Save installed API workspace
         if: steps.workspace.outcome == 'success' && steps.workspace.outputs.cache-hit != 'true' && (matrix.lane == 'integration 1' || matrix.lane == 'full')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

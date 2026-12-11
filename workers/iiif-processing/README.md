@@ -10,8 +10,8 @@ The map workflow resolves image services before saving to Live. It checkpoints
 the save before scheduling parent manifests, so retrying the scheduling step
 does not repeat the map replacement. Set the processing Worker's
 `LIVE_IMPORT_SECRET` to the same value configured on Live for that environment
-before deploying the async REST endpoint. Apply the Workflow concurrency setting
-with the full Worker deploy described under First deployment.
+before deploying the async REST endpoint. Change the concurrency limit in the
+selected environment’s `workflows` entry in `wrangler.jsonc`.
 
 Saving maps through REST also schedules their parent manifests. REST follows
 nested `resource.partOf` references and looks up previously indexed canvas
@@ -87,13 +87,21 @@ readers and writers, run the production thumbnail backfill without a limit to
 regenerate all eligible images, including previously published sets. Retries
 overwrite the same R2 keys and skip completed current sets.
 
-Each hosted Worker uses the `THUMBNAILS` R2 binding and
-its own `IIIF_QUEUE` producer. Coordinate the column drop with the deployment of the
-updated REST and Live APIs and processing Worker, and enable the [Live API queue producer](../../apis/live/README.md#queue-image-thumbnails).
+Set `THUMBNAILS_ENABLED` to `true` or `false` in the root environment file.
+The API release reads `.env.dev` on `develop` and `.env.production` on `main`
+and applies the value to both the [Live publisher](../../apis/live/README.md#queue-image-thumbnails)
+on Railway and the processing Worker on Cloudflare. Each hosted Worker has
+its own `THUMBNAILS` R2 binding and `IIIF_QUEUE` producer.
 
-To test on development, import or edit a single image with an active map. Only
-images linked to that event become eligible for processing. The local
-Wrangler dev command disables thumbnails.
+With generation disabled, Live skips thumbnail requests on edits, imports
+skip thumbnail scheduling, and the Worker skips thumbnail and prominent
+color jobs. Imports, year inference and map analysis still run. The production
+thumbnail backfill also checks the setting before writing. Dry runs can still
+count eligible images.
+
+For local testing, set `THUMBNAILS_ENABLED=true` in `.env.localhost.local`
+and restart both the API runner in PGlite socket mode and the local Wrangler
+Worker. Wrangler uses its local R2 storage. Local generation defaults to off.
 
 ## Backfill existing resources
 
@@ -187,9 +195,13 @@ Provision both queues for the target environment before the first deployment.
 | Development | iiif-processing-dev | iiif-processing-dev-dead | iiif-processing-develop |
 | Production  | iiif-processing     | iiif-processing-dead     | iiif-processing         |
 
-The API release preflight verifies that every Worker already has its environment's Hyperdrive binding. After provisioning the queues, bootstrap the Worker once with `pnpm --filter @allmaps/iiif-processing run deploy:dev` for development or `pnpm --filter @allmaps/iiif-processing run deploy --env ''` for production. Run the same command with Queue and Workflow management permissions when changing the consumer or Workflow configuration.
+The API release preflight verifies that every Worker already has its environment's Hyperdrive binding. After provisioning the queues, bootstrap the Worker once with `pnpm --filter @allmaps/iiif-processing run deploy:dev` for development or `pnpm --filter @allmaps/iiif-processing run deploy --env ''` for production.
 
-Routine API releases upload a Worker version and deploy it to 100% using the existing Queue consumer and Workflow. The version tag identifies the GitHub Actions run and attempt.
+Subsequent API releases run `wrangler deploy` for the selected environment.
+This applies the Workflow configuration, including its concurrency limit, and
+the Queue consumer settings from `wrangler.jsonc`. The Worker version tag
+identifies the GitHub Actions run and attempt. The [release token](../../.github/API_RELEASES.md#one-time-configuration)
+must be able to update both resources.
 
 ## Prominent map colors
 

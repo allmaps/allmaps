@@ -69,6 +69,12 @@ export function backfillCommand() {
           : {}),
         ...process.env
       }
+      if (
+        job === 'thumbnails' &&
+        !options.dryRun &&
+        environment.THUMBNAILS_ENABLED !== 'true'
+      )
+        throw new Error('Thumbnail generation is disabled for this environment')
       if (!environment.DATABASE_URL)
         throw new Error('Set DATABASE_URL for the selected environment')
       const { db, close } = getPgContext(environment.DATABASE_URL, {

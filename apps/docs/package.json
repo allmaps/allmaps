@@ -45,7 +45,7 @@
     "preview": "pnpm run astro preview",
     "astro": "node --env-file=../../.env.production ./node_modules/astro/bin/astro.mjs",
     "copy-readmes": "node --experimental-strip-types ./scripts/copy-readmes.ts",
-    "test": "node --test test/*.test.mjs test/*.test.ts"
+    "test": "node --test test/*.test.js test/*.test.ts"
   },
   "dependencies": {
     "@allmaps/annotation": "workspace:^",

@@ -9,8 +9,8 @@
     "dev": "node scripts/dev.ts",
     "types": "wrangler types --check && tsc --noEmit",
     "cf-typegen": "wrangler types",
-    "deploy": "wrangler deploy",
-    "deploy:dev": "wrangler deploy --env dev",
+    "deploy": "node ../../scripts/wrangler-deploy.ts --cwd . --dotenv-file ../../.env.production --",
+    "deploy:dev": "node ../../scripts/wrangler-deploy.ts --cwd . --wrangler-env dev --dotenv-file ../../.env.dev --",
     "lint": "prettier --check src package.json tsconfig.json && eslint src"
   },
   "dependencies": {

@@ -397,6 +397,32 @@ it('queues thumbnails after an edit without a footprint commits and recovers on 
   }
 })
 
+it.for([true, false])(
+  'honors THUMBNAILS_ENABLED=%s in the local API runner',
+  async (enabled, { onTestFinished }) => {
+    const sendBatch = vi.fn()
+    const { close } = await createTestContext({
+      seed: 'map',
+      thumbnailsEnabled: enabled,
+      processingQueue: { sendBatch }
+    })
+    onTestFinished(close)
+    if (enabled) {
+      expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
+        {
+          body: {
+            type: 'thumbnail',
+            imageId: await generateId(fixtureMap.resource.id)
+          },
+          contentType: 'json'
+        }
+      ])
+    } else {
+      expect(sendBatch).not.toHaveBeenCalled()
+    }
+  }
+)
+
 it('enables the Live publisher only with a secure REST URL and service credential', () => {
   const options = {
     PUBLIC_REST_BASE_URL: 'https://dev.api.allmaps.org',
