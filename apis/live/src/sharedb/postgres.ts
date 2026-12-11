@@ -1,7 +1,8 @@
 import { canonicalImageId, lockImageIds } from '@allmaps/api-shared/db'
 import ShareDB from 'sharedb'
+import { DbImageDocumentSchema, getImageDocumentMaps } from '@allmaps/db/maps'
 
-import { sql, type InferModel } from 'drizzle-orm'
+import { and, eq, sql, type InferModel } from 'drizzle-orm'
 
 import { schema } from '@allmaps/db/schema'
 
@@ -39,7 +40,7 @@ export default class PostgresDB extends DB {
     id: string,
     op: unknown,
     snapshot: ShareDB.Snapshot,
-    options: unknown,
+    options: { onlyIfEmpty?: boolean } | null,
     callback: Callback<boolean>
   ) {
     const serializedSnapshotData = JSON.stringify(snapshot.data)
@@ -77,6 +78,32 @@ export default class PostgresDB extends DB {
         await lockImageIds(tx, [id])
         if ((await canonicalImageId(tx, id)) !== id)
           throw new Error('Image moved; reopen it before editing')
+        if (options?.onlyIfEmpty) {
+          const [current] = await tx
+            .select({ data: schema.snapshots.data })
+            .from(schema.snapshots)
+            .where(
+              and(
+                eq(schema.snapshots.collection, collection),
+                eq(schema.snapshots.docId, id)
+              )
+            )
+          // The document can be newer than its debounced map projection.
+          // Also protect current map rows from imports that predate snapshots.
+          const hasMaps =
+            (current &&
+              Object.keys(
+                getImageDocumentMaps(DbImageDocumentSchema.parse(current.data))
+              ).length > 0) ||
+            !!(await tx.query.maps.findFirst({
+              where: { imageId: id, latest: true },
+              columns: { id: true }
+            }))
+          if (hasMaps)
+            throw Object.assign(new Error('Image already has maps'), {
+              code: 'IMAGE_ALREADY_HAS_MAPS'
+            })
+        }
       }
       return tx.execute<{ version: number }>(sql`WITH snapshot_id AS (
         INSERT INTO snapshots (collection, doc_id, doc_type, version, data)

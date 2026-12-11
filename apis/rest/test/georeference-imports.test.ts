@@ -2,6 +2,7 @@ import { Elysia } from 'elysia'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Db } from '@allmaps/db'
 import type { RestEnv } from '@allmaps/env/rest'
+import { handleApiError } from '../src/elysia.js'
 import { createMapsRoutes } from '../src/routes/maps.js'
 import { createTestAuth, env, request, sessionForRole } from './helpers.js'
 
@@ -9,28 +10,33 @@ import { fixtureMap } from '../../../test/apis/test/fixtures/map.js'
 
 vi.mock('@allmaps/api-shared/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@allmaps/api-shared/db')>()),
-  uploadedMapManifestTasks: vi.fn(async () => []),
-  resolveImageServices: vi.fn()
+  uploadedMapManifestTasks: vi.fn(async () => [])
+}))
+
+vi.mock('@allmaps/api-shared/map-imports', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@allmaps/api-shared/map-imports')>()),
+  resolveMapImages: vi.fn()
 }))
 
 const importSecret = 'test-live-import-secret-never-use-in-production'
-const importRoutes = [
-  ['/maps', 'POST'],
-  ['/maps/map-id', 'PATCH']
-] as const
+const updatePath = '/maps/map-id'
 
 function createImportApp(
   role: string | null,
   overrides: Partial<RestEnv> = {}
 ) {
+  const sendBatch = vi.fn()
   const { betterAuth, getSession } = createTestAuth(
     role === null ? null : sessionForRole(role)
   )
   const app = new Elysia()
+    .onError(handleApiError)
     .decorate('db', {} as Db)
     .decorate('env', { ...env, LIVE_IMPORT_SECRET: importSecret, ...overrides })
-    .use(createMapsRoutes(betterAuth, env.PUBLIC_SCHEMAS_BASE_URL))
-  return { app, getSession }
+    .use(
+      createMapsRoutes(betterAuth, env.PUBLIC_SCHEMAS_BASE_URL, { sendBatch })
+    )
+  return { app, getSession, sendBatch }
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -46,44 +52,40 @@ test.each([
     const fetch = vi.fn(async () => Response.json({ success: true }))
     vi.stubGlobal('fetch', fetch)
     const { app, getSession } = createImportApp(role)
-    for (const [path, method] of importRoutes) {
-      expect((await app.handle(request(path, fixtureMap, method))).status).toBe(
-        status
-      )
-    }
-    expect(fetch).toHaveBeenCalledTimes(status === 200 ? 2 : 0)
+    expect(
+      (await app.handle(request(updatePath, fixtureMap, 'PATCH'))).status
+    ).toBe(status)
+    expect(fetch).toHaveBeenCalledTimes(status === 200 ? 1 : 0)
+    const post = await app.handle(request('/maps', fixtureMap))
+    expect(post.status).toBe(status === 200 ? 202 : status)
     expect(getSession).toHaveBeenCalledWith(
       expect.objectContaining({ query: { disableCookieCache: true } })
     )
   }
 )
 
-test('forwards only the service credential and blocks redirects for both import routes', async () => {
+test('forwards only the service credential and blocks redirects for map updates', async () => {
   const fetch = vi.fn(async (_url: string, _init: RequestInit) =>
     Response.json({ success: true })
   )
   vi.stubGlobal('fetch', fetch)
   const { app } = createImportApp('admin')
-  for (const [path, method] of importRoutes) {
-    const incoming = request(path, fixtureMap, method)
-    incoming.headers.set('Cookie', 'allmaps.session_token=private-user-session')
-    incoming.headers.set('Authorization', 'Bearer incoming-user-credential')
-    const response = await app.handle(incoming)
-    expect(response.status).toBe(200)
-    expect(response.headers.get('cache-control')).toContain('no-store')
-    expect(fetch).toHaveBeenLastCalledWith(`https://live.example${path}`, {
-      method,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${importSecret}`
-      },
-      redirect: 'manual',
-      body: expect.any(String)
-    })
-    expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body))).toEqual(
-      fixtureMap
-    )
-  }
+  const incoming = request(updatePath, fixtureMap, 'PATCH')
+  incoming.headers.set('Cookie', 'allmaps.session_token=private-user-session')
+  incoming.headers.set('Authorization', 'Bearer incoming-user-credential')
+  const response = await app.handle(incoming)
+  expect(response.status).toBe(200)
+  expect(response.headers.get('cache-control')).toContain('no-store')
+  expect(fetch).toHaveBeenLastCalledWith(`https://live.example${updatePath}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${importSecret}`
+    },
+    redirect: 'manual',
+    body: expect.any(String)
+  })
+  expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body))).toEqual(fixtureMap)
 })
 
 test.each([undefined, ''])(
@@ -92,7 +94,10 @@ test.each([undefined, ''])(
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
     const { app } = createImportApp('admin', { LIVE_IMPORT_SECRET: secret })
-    for (const [path, method] of importRoutes) {
+    for (const [path, method] of [
+      ['/maps', 'POST'],
+      [updatePath, 'PATCH']
+    ]) {
       const response = await app.handle(request(path, {}, method))
       expect(response.status).toBe(503)
       expect(await response.json()).toEqual({
@@ -113,7 +118,7 @@ test.each([
   const fetch = vi.fn()
   vi.stubGlobal('fetch', fetch)
   const { app } = createImportApp('admin', { PUBLIC_LIVE_BASE_URL: url })
-  expect((await app.handle(request('/maps', {}))).status).toBe(503)
+  expect((await app.handle(request(updatePath, {}, 'PATCH'))).status).toBe(503)
   expect(fetch).not.toHaveBeenCalled()
 })
 
@@ -125,7 +130,9 @@ test.each([
   const fetch = vi.fn(async () => Response.json({ success: true }))
   vi.stubGlobal('fetch', fetch)
   const { app } = createImportApp('admin', { PUBLIC_LIVE_BASE_URL: url })
-  expect((await app.handle(request('/maps', fixtureMap))).status).toBe(200)
+  expect(
+    (await app.handle(request(updatePath, fixtureMap, 'PATCH'))).status
+  ).toBe(200)
   expect(fetch).toHaveBeenCalledOnce()
 })
 
@@ -143,86 +150,117 @@ test.each([
       )
     )
     const { app } = createImportApp('admin')
-    expect((await app.handle(request('/maps', fixtureMap))).status).toBe(
-      restStatus
-    )
+    expect(
+      (await app.handle(request(updatePath, fixtureMap, 'PATCH'))).status
+    ).toBe(restStatus)
   }
 )
 
-test('rejects a Live redirect for both import routes', async () => {
+test('rejects a Live redirect for map updates', async () => {
   const fetch = vi.fn(async () => Response.redirect('https://other.example'))
   vi.stubGlobal('fetch', fetch)
   const { app } = createImportApp('admin')
 
-  for (const [path, method] of importRoutes) {
-    const response = await app.handle(request(path, fixtureMap, method))
-    expect(response.status).toBe(502)
-    expect(response.headers.has('location')).toBe(false)
-  }
-  expect(fetch).toHaveBeenCalledTimes(importRoutes.length)
+  const response = await app.handle(request(updatePath, fixtureMap, 'PATCH'))
+  expect(response.status).toBe(502)
+  expect(response.headers.has('location')).toBe(false)
+  expect(fetch).toHaveBeenCalledOnce()
 })
 
-test.each(importRoutes)(
-  'queues manifest work only after %s succeeds',
-  async (path, method) => {
-    const { uploadedMapManifestTasks } = await import('@allmaps/api-shared/db')
-    const manifest = 'https://publisher.example/atlas'
-    const task = {
-      type: 'import',
-      resourceType: 'manifest',
-      url: manifest
-    } as const
-    const sendBatch = vi.fn()
-    const { betterAuth } = createTestAuth(sessionForRole('admin'))
-    const app = new Elysia()
-      .decorate('db', {} as Db)
-      .decorate('env', { ...env, LIVE_IMPORT_SECRET: importSecret })
-      .use(
-        createMapsRoutes(betterAuth, env.PUBLIC_SCHEMAS_BASE_URL, { sendBatch })
-      )
-    const map = {
-      ...fixtureMap,
-      resource: {
-        ...fixtureMap.resource,
-        partOf: [
-          {
-            type: 'Canvas',
-            id: manifest + '/sheet',
-            partOf: [{ type: 'Manifest', id: manifest }]
-          }
-        ]
-      }
+test('queues manifest work only after a map update succeeds', async () => {
+  const { uploadedMapManifestTasks } = await import('@allmaps/api-shared/db')
+  const manifest = 'https://publisher.example/atlas'
+  const task = {
+    type: 'import',
+    resourceType: 'manifest',
+    url: manifest
+  } as const
+  const sendBatch = vi.fn()
+  const { betterAuth } = createTestAuth(sessionForRole('admin'))
+  const app = new Elysia()
+    .onError(handleApiError)
+    .decorate('db', {} as Db)
+    .decorate('env', { ...env, LIVE_IMPORT_SECRET: importSecret })
+    .use(
+      createMapsRoutes(betterAuth, env.PUBLIC_SCHEMAS_BASE_URL, { sendBatch })
+    )
+  const map = {
+    ...fixtureMap,
+    resource: {
+      ...fixtureMap.resource,
+      partOf: [
+        {
+          type: 'Canvas',
+          id: manifest + '/sheet',
+          partOf: [{ type: 'Manifest', id: manifest }]
+        }
+      ]
     }
-    const saved =
-      method === 'POST'
-        ? [{ imageId: '0123456789abcdef', mapIds: ['map'] }]
-        : map
-    vi.mocked(uploadedMapManifestTasks).mockResolvedValue([task])
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValueOnce(Response.json({}, { status: 503 }))
-        .mockImplementation(() => Response.json(saved))
-    )
-    expect((await app.handle(request(path, map, method))).status).toBe(503)
-    expect(sendBatch).not.toHaveBeenCalled()
-    const response = await app.handle(request(path, map, method))
-    expect(await response.json()).toEqual(saved)
-    expect(uploadedMapManifestTasks).toHaveBeenLastCalledWith(
-      expect.anything(),
-      [map]
-    )
-    expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
-      { contentType: 'json', body: task }
-    ])
-    sendBatch.mockRejectedValueOnce(new Error('queue unavailable'))
-    const partial = await app.handle(request(path, map, method))
-    expect(partial.status).toBe(200)
-    const data = await partial.json()
-    expect(Array.isArray(data) ? data[0] : data).toMatchObject({
-      manifestProcessingWarning: expect.stringContaining('Maps saved')
-    })
-    vi.mocked(uploadedMapManifestTasks).mockResolvedValue([])
   }
-)
+  const saved = map
+  vi.mocked(uploadedMapManifestTasks).mockResolvedValue([task])
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+      .mockImplementation(() => Response.json(saved))
+  )
+  expect((await app.handle(request(updatePath, map, 'PATCH'))).status).toBe(503)
+  expect(sendBatch).not.toHaveBeenCalled()
+  const response = await app.handle(request(updatePath, map, 'PATCH'))
+  expect(await response.json()).toEqual(saved)
+  expect(uploadedMapManifestTasks).toHaveBeenLastCalledWith(expect.anything(), [
+    map
+  ])
+  expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
+    { contentType: 'json', body: task }
+  ])
+  sendBatch.mockRejectedValueOnce(new Error('queue unavailable'))
+  const partial = await app.handle(request(updatePath, map, 'PATCH'))
+  expect(partial.status).toBe(200)
+  const data = await partial.json()
+  expect(Array.isArray(data) ? data[0] : data).toMatchObject({
+    manifestProcessingWarning: expect.stringContaining('Maps saved')
+  })
+  vi.mocked(uploadedMapManifestTasks).mockResolvedValue([])
+})
+
+test('queues the write-time empty-image condition', async () => {
+  const { app, sendBatch } = createImportApp('admin')
+  const response = await app.handle(request('/maps/if-empty', fixtureMap))
+  expect(response.status).toBe(202)
+  expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
+    {
+      contentType: 'json',
+      body: { type: 'save-maps-if-empty', maps: [fixtureMap] }
+    }
+  ])
+})
+
+test('accepts a complete map replacement only after the queue accepts it', async () => {
+  const { app, sendBatch } = createImportApp('admin')
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const response = await app.handle(request('/maps', [fixtureMap, fixtureMap]))
+  expect(response.status).toBe(202)
+  expect(await response.text()).toBe('')
+  expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
+    {
+      body: { type: 'replace-maps', maps: [fixtureMap, fixtureMap] },
+      contentType: 'json'
+    }
+  ])
+  expect((await app.handle(request('/maps', {}))).status).toBe(400)
+  sendBatch.mockRejectedValueOnce(new Error('unavailable'))
+  expect((await app.handle(request('/maps', fixtureMap))).status).toBe(503)
+  expect(
+    (
+      await app.handle(
+        request('/maps', { ...fixtureMap, id: 'a'.repeat(102400) })
+      )
+    ).status
+  ).toBe(413)
+  expect(sendBatch).toHaveBeenCalledTimes(2)
+  expect(fetch).not.toHaveBeenCalled()
+})

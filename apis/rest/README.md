@@ -298,8 +298,14 @@ resource IDs must match configured organization domains. A scoped import can
 refresh an existing IIIF resource.
 
 Georeference imports through `POST /maps` and `PATCH /maps/:mapId` require an
-Allmaps admin. REST checks the current session, then forwards the import to Live
-using the shared `LIVE_IMPORT_SECRET`. Configure both services before deployment.
+Allmaps admin. `POST /maps` validates the complete upload (up to 100 KiB) and
+returns an empty HTTP 202 after the IIIF queue accepts it. The processing Worker
+resolves image services, replaces the maps in Live, and schedules parent manifest
+imports. Concurrent replacements for the same image apply in completion order.
+Use `POST /maps/if-empty` with the same body to skip images that already have
+maps at save time. The Console uses this endpoint for “Import only images without maps”.
+`PATCH /maps/:mapId` waits for Live to save the update and returns the saved map.
+REST, the processing Worker and Live use the same `LIVE_IMPORT_SECRET`.
 See the [Live API setup instructions](../live/README.md#configure-http-imports).
 
 Image import POSTs accept a service base URL or its `info.json` URL.

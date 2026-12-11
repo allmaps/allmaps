@@ -3,7 +3,9 @@ import {
   batchImportTasks,
   type ImportTask
 } from '@allmaps/api-shared/processing'
-import worker from '../../../workers/iiif-processing/src/worker.ts'
+import worker, {
+  IiifProcessing
+} from '../../../workers/iiif-processing/src/worker.ts'
 import { IiifProcessing as LocalIiifProcessing } from '../../../workers/iiif-processing/src/local.ts'
 
 vi.mock('cloudflare:workers', () => ({
@@ -129,7 +131,7 @@ it('skips thumbnail workflow steps when disabled locally', async () => {
   expect(step.do).not.toHaveBeenCalled()
 })
 
-it('joins the same large manifest scan and waits for it to finish', async () => {
+it('continues both imports to thumbnails while their shared manifest scan is queued', async () => {
   const manifestId = '0123456789abcdef'
   const checksum = '00abcdef01234567'
   const scanId = 'scan-' + manifestId + '-' + checksum
@@ -140,23 +142,25 @@ it('joins the same large manifest scan and waits for it to finish', async () => 
     instances.add(request.id)
     return { errors: [] }
   })
-  const status = vi
-    .fn()
-    .mockResolvedValueOnce({ status: 'running' })
-    .mockResolvedValueOnce({ status: 'running' })
-    .mockResolvedValue({ status: 'complete' })
+  const status = vi.fn().mockResolvedValue({ status: 'queued' })
   const env = {
     PROCESS: { createBatch, get: async () => ({ status }) }
   } as unknown as Env
-  const workflow = new LocalIiifProcessing({} as ExecutionContext, env)
+  const workflow = new IiifProcessing({} as ExecutionContext, env)
   const step = {
-    do: async (name: string, operation: () => Promise<unknown>) =>
-      name.startsWith('Inspect metadata')
-        ? { offset: 0, checksum, scanId }
-        : operation(),
-    sleep: vi.fn()
+    do: vi.fn(async (name: string, operation: () => Promise<unknown>) => {
+      if (name === 'Verify and save source') return { id: manifestId }
+      if (name === 'Inspect metadata, canvas offset 0')
+        return { offset: 0, checksum, scanId }
+      if (name === 'Queue thumbnails after start') return ''
+      return operation()
+    })
   }
-  const task = { type: 'metadata', kind: 'year', manifestId } as const
+  const task = {
+    type: 'import',
+    resourceType: 'manifest',
+    url: 'https://publisher.example/manifest'
+  } as const
   const run = () =>
     workflow.run(
       { payload: task } as Parameters<typeof workflow.run>[0],
@@ -169,7 +173,12 @@ it('joins the same large manifest scan and waits for it to finish', async () => 
       { id: scanId, params: { type: 'scan-manifest', manifestId, checksum } }
     ]
   })
-  expect(step.sleep).toHaveBeenCalled()
+  expect(status).toHaveBeenCalledTimes(1)
+  expect(
+    step.do.mock.calls.filter(
+      ([name]) => name === 'Queue thumbnails after start'
+    )
+  ).toHaveLength(2)
 })
 
 it('processes the pages of a shared scan without starting another workflow', async () => {

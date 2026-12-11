@@ -16,6 +16,7 @@
     "./db": "./dist/db.js",
     "./service-auth": "./dist/service-auth.js",
     "./map-analysis": "./dist/queries/map-analysis.js",
+    "./map-imports": "./dist/map-imports.js",
     "./map-processes": "./dist/queries/map-processes.js",
     "./processing": "./dist/processing.js",
     "./elysia": "./dist/elysia.js",

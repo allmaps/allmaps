@@ -13,10 +13,19 @@ import { ResourceFetchError } from '@allmaps/stdlib'
 import { getPgContext, type PgDb } from '@allmaps/db'
 import { ResponseError } from '@allmaps/api-shared'
 import {
+  batchImportTasks,
   processingTaskSchema,
   type ProcessingTask
 } from '@allmaps/api-shared/processing'
-import { missingThumbnails } from '@allmaps/api-shared/db'
+import {
+  liveMapTarget,
+  resolveMapImages,
+  saveMapsToLive
+} from '@allmaps/api-shared/map-imports'
+import {
+  missingThumbnails,
+  uploadedMapManifestTasks
+} from '@allmaps/api-shared/db'
 import { getMetadataProcessors } from '@allmaps/iiif-inspector'
 import { deriveMetadata, type MetadataPage } from './derive-metadata.js'
 import { importResource } from './import-resource.js'
@@ -72,25 +81,20 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
       )
     let nextPage = await processPage(firstPage)
     if (nextPage?.scanId) {
-      await this.waitForManifestScan(
-        step,
-        id,
-        nextPage.checksum,
-        nextPage.scanId
-      )
+      await this.startManifestScan(step, id, nextPage.checksum, nextPage.scanId)
       return
     }
     while (nextPage) nextPage = await processPage(nextPage)
   }
 
-  private async waitForManifestScan(
+  private startManifestScan(
     step: WorkflowStep,
     manifestId: string,
     checksum: string,
     scanId: string
   ) {
     const workflows = this.env.PROCESS
-    const id = await step.do('Join manifest scan', async () => {
+    return step.do('Join manifest scan', async () => {
       // A later submission can retry an exhausted scan. Concurrent callers
       // choose the same successor and Cloudflare admits only one instance.
       for (let attempt = 0; ; attempt++) {
@@ -110,22 +114,6 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
         if (status !== 'errored' && status !== 'terminated') return id
       }
     })
-    for (let poll = 0; ; poll++) {
-      const result = await step.do('Check manifest scan ' + poll, async () => {
-        const instance = await workflows.get(id)
-        const { status, error } = await instance.status()
-        return { status, message: error?.message }
-      })
-      if (result.status === 'complete') return
-      if (result.status === 'errored' || result.status === 'terminated')
-        throw new NonRetryableError(
-          result.message ?? 'Manifest scan ' + result.status
-        )
-      await step.sleep(
-        'Wait for manifest scan ' + poll,
-        poll ? '30 seconds' : '5 seconds'
-      )
-    }
   }
 
   async run(event: WorkflowEvent<ProcessingTask>, step: WorkflowStep) {
@@ -138,6 +126,36 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
       await this.databaseStep(step, 'Analyze map revision', (db) =>
         processMapAnalysis(db, task, analyzeMap)
       )
+      return
+    }
+    if (task.type === 'replace-maps' || task.type === 'save-maps-if-empty') {
+      await this.databaseStep(step, 'Resolve uploaded images', (db) =>
+        resolveMapImages(db, task.maps)
+      )
+      const savedUris = await step.do('Save maps to Live', async () => {
+        const target = liveMapTarget(this.env)
+        if (task.type === 'save-maps-if-empty') {
+          target.url += '/if-empty'
+          const saved = await saveMapsToLive(target, task.maps)
+          if (
+            !Array.isArray(saved) ||
+            !saved.every((uri) => typeof uri === 'string')
+          )
+            throw new Error('Expected saved image URIs from Live')
+          return saved as string[]
+        }
+        await saveMapsToLive(target, task.maps)
+        return null
+      })
+      const savedMaps = savedUris
+        ? task.maps.filter((map) => savedUris.includes(map.resource.id))
+        : task.maps
+      if (!savedMaps.length) return
+      await this.databaseStep(step, 'Queue parent manifests', async (db) => {
+        const tasks = await uploadedMapManifestTasks(db, savedMaps)
+        for (const batch of batchImportTasks(tasks))
+          await this.env.IIIF_QUEUE.sendBatch(batch)
+      })
       return
     }
     if (task.type === 'map-colors') {
