@@ -122,6 +122,14 @@ the same three WebPs directly to the production R2 bucket. Rerunning after
 an interruption skips completed images and retries incomplete ones. The GitHub
 runner allows up to six hours for a thumbnail backfill.
 
+A thumbnail backfill skips a publisher hostname for the rest of the run after
+HTTP 429 or an identifiable challenge page. Three consecutive image attempts
+with HTTP 403, a server error, unexpected HTML, or a publisher timeout have the
+same effect. A missing image or malformed IIIF record is an individual failure.
+These checks apply to metadata, image, tile, and redirect requests. The summary
+reports why each hostname was skipped and how many subsequent images were
+deferred. Each new run starts with an empty skip list.
+
 ### Run a production backfill from GitHub
 
 In **Actions**, select **Backfill IIIF years**, **Backfill IIIF thumbnails** or **Backfill map prominent colors**,
