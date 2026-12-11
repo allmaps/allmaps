@@ -163,6 +163,46 @@ it('analyzes only the current eligible revision and publishes a compact summary'
   expect(await countPendingMapAnalysis(db)).toBe(0)
 })
 
+it.for(['edited map', 'archived image', 'existing result'])(
+  'analyzes before opening the transaction and rechecks for an %s',
+  async (change, { onTestFinished }) => {
+    const { db, client, close } = await createTestContext({ seed: 'map' })
+    onTestFinished(close)
+    const [{ id: mapId, imageId, checksum }] = await db
+      .select()
+      .from(schema.maps)
+    const task = { type: 'map-analysis' as const, mapId, imageId, checksum }
+    const analyze = vi.fn(analyzeMap)
+    const competingResult = {
+      summary: { warnings: [], errors: [] },
+      findings: []
+    }
+    const transaction = client.transaction.bind(client)
+    // Interleave a committed change just before the worker takes its locks.
+    vi.spyOn(client, 'transaction').mockImplementationOnce(async (callback) => {
+      expect(analyze).toHaveBeenCalledOnce()
+      if (change === 'edited map') {
+        await db.update(schema.maps).set({ checksum: '0123456789abcdef' })
+      } else if (change === 'archived image') {
+        await db.update(schema.images).set({ archived: true })
+      } else {
+        await processMapAnalysis(db, task, () => competingResult)
+      }
+      return transaction(callback)
+    })
+
+    await processMapAnalysis(db, task, analyze)
+    expect(analyze).toHaveBeenCalledOnce()
+    const results = await db
+      .select({ value: schema.mapDerivedMetadata.value })
+      .from(schema.mapDerivedMetadata)
+      .where(eq(schema.mapDerivedMetadata.kind, 'analysis'))
+    expect(results).toEqual(
+      change === 'existing result' ? [{ value: competingResult }] : []
+    )
+  }
+)
+
 it('returns empty code arrays for a map with only informational findings', async () => {
   const map = structuredClone(fixtureMap)
   map.gcps[2].geo = [4.9, 52.3639]

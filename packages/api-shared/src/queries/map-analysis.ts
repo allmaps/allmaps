@@ -147,30 +147,41 @@ export async function processMapAnalysis(
   task: MapAnalysisTask,
   analyze: (map: DbMap) => MapAnalysis
 ) {
+  const revision = and(
+    eq(maps.imageId, task.imageId),
+    eq(maps.id, task.mapId),
+    eq(maps.checksum, task.checksum)
+  )
+  const [source] = await db
+    .select({ map: maps.map })
+    .from(maps)
+    .innerJoin(images, eq(images.id, maps.imageId))
+    .where(and(revision, pendingAnalysis(db)))
+  if (!source) return
+
+  // Release the database connection while the analyzer runs. An edit, archive
+  // or competing analysis can commit in the meantime, so recheck under lock.
+  const value = analyze(source.map)
   await db.transaction(async (tx) => {
-    // A snapshot, archive or duplicate worker must not supersede this revision
-    // between reading its inputs and publishing the result.
     const [image] = await tx
       .select({ id: images.id })
       .from(images)
       .where(and(eq(images.id, task.imageId), eq(images.archived, false)))
       .for('share')
     if (!image) return
-    const [row] = await tx
-      .select({ map: maps.map })
+    const [current] = await tx
+      .select({ id: maps.id })
       .from(maps)
       .where(
         and(
-          eq(maps.imageId, task.imageId),
-          eq(maps.id, task.mapId),
+          revision,
           hasThreeGcps,
-          eq(maps.checksum, task.checksum),
           eq(maps.latest, true),
           eq(maps.archived, false)
         )
       )
       .for('update')
-    if (!row) return
+    if (!current) return
     const key = and(
       eq(results.imageId, task.imageId),
       eq(results.mapId, task.mapId),
@@ -196,7 +207,7 @@ export async function processMapAnalysis(
       inputChecksum: task.checksum,
       processorVersion: processor.version,
       computedAt: sql`now()`,
-      value: analyze(row.map)
+      value
     }
     await tx
       .insert(results)
