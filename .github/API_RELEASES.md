@@ -216,9 +216,16 @@ There is no automatic down migration.
 
 After deploying the IIIF Worker version, the release uses the Cloudflare token
 to update the environment’s `PROCESS` Workflow and read back the returned
-Workflow version. The token needs Workers Scripts Write access. A missing or
-incorrect concurrency limit stops the release before REST, Annotations and
-Live deploy. Queue consumers are managed separately.
+Workflow version. Cloudflare accepts **Individual Workers Editor** for both
+[updating the Workflow](https://developers.cloudflare.com/api/workflows/methods/update/)
+and [reading the version](https://developers.cloudflare.com/api/workflows/versions/methods/get/).
+Scope this permission to the Worker that owns the Workflow (`iiif-processing-develop`
+in development or `iiif-processing` in production). These operations do not
+require account-wide Workers Scripts Write access.
+
+If the update fails or the returned version has a missing or incorrect concurrency
+limit, the release stops before REST, Annotations and Live deploy. Queue consumers
+are managed separately.
 
 Cloudflare deployment must succeed before continuing. Railway CLI is pinned;
 the workflow uploads this checkout and polls the returned deployment ID, not
