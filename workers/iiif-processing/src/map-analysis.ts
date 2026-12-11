@@ -55,18 +55,16 @@ export function analyzeMap(stored: DbMap): MapAnalysis {
       distortion
     }
   })
-  const codes = new Map(
-    findings.map(({ type, code }) => [type + '/' + code, { type, code }])
-  )
-  const summary: MapAnalysis['summary'] = {
-    possibleIssue: errors.length > 0 || warnings.length > 0,
-    findings: [...codes.values()]
+  const summary = {
+    warnings: [...new Set(warnings.map(({ code }) => code))],
+    errors: [...new Set(errors.map(({ code }) => code))]
   }
   // Invalid fits can still produce actionable findings even when measurements fail.
+  let shearDegrees: MapAnalysis['shearDegrees']
   try {
     const shear = analyzer.getMeasures()?.polynomial1Measures.shears
     if (shear?.every(Number.isFinite))
-      summary.shearDegrees = { x: degrees(shear[0]), y: degrees(shear[1]) }
+      shearDegrees = { x: degrees(shear[0]), y: degrees(shear[1]) }
   } catch {
     /* No measurable affine fit. */
   }
@@ -82,5 +80,5 @@ export function analyzeMap(stored: DbMap): MapAnalysis {
   } catch {
     /* No measurable triangulation. */
   }
-  return { summary, findings, meanDistortion }
+  return { summary, findings, shearDegrees, meanDistortion }
 }

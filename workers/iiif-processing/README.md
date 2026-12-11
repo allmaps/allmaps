@@ -219,12 +219,12 @@ processed revisions are skipped before calling the analyzer. Analysis can run
 as soon as a map is eligible, independently of thumbnail availability.
 
 Map and annotation responses expose `_allmaps.analysis` once the current
-revision has a result. Its summary contains `possibleIssue` (any warning or
-error), signed affine `shearDegrees` on each axis when measurable, and distinct
-finding types and codes. The database retains the findings with their messages,
-available point locations, mean area and angular distortion, and local values
-for distortion warnings. Area distortion uses the analyzer's log2sigma scale
-and angular distortion is in degrees.
+revision has a result. The `warnings` and `errors` arrays contain distinct codes
+and are both empty when the analyzer finds no issues. The database retains all
+findings, including informational ones, messages, available point locations,
+signed affine shear in degrees, mean area and angular distortion, and local
+values for distortion warnings. Area distortion uses the analyzer's log2sigma
+scale and angular distortion is in degrees.
 
 Use **Backfill map analysis** or the CLI to populate missing results. The
 backfill counts maps, honors the same quiet period, and sends work through the

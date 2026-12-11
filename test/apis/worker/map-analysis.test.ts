@@ -93,17 +93,17 @@ it('analyzes only the current eligible revision and publishes a compact summary'
     .from(schema.mapDerivedMetadata)
     .where(eq(schema.mapDerivedMetadata.kind, 'analysis'))
   const stored = row.value as MapAnalysis
-  expect(stored.summary.possibleIssue).toBe(true)
-  expect(stored.summary.shearDegrees?.x).toEqual(expect.any(Number))
+  expect(stored.summary).toEqual({
+    warnings: expect.arrayContaining(['polynomial1sheartoohigh']),
+    errors: []
+  })
+  expect(stored.shearDegrees?.x).toEqual(expect.any(Number))
   expect(stored.meanDistortion?.angularDegrees).toEqual(expect.any(Number))
   expect(stored.findings).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ message: expect.any(String) })
     ])
   )
-  expect(
-    stored.summary.findings.every((f) => Object.keys(f).length === 2)
-  ).toBe(true)
   expect(await summary()).toEqual(stored.summary)
   const annotation = await annotations.handle(
     new Request(env.PUBLIC_ANNOTATIONS_BASE_URL + '/maps/' + original.id)
@@ -122,22 +122,47 @@ it('analyzes only the current eligible revision and publishes a compact summary'
   expect(await countPendingMapAnalysis(db)).toBe(0)
 })
 
+it('returns empty code arrays for a map with only informational findings', async () => {
+  const map = structuredClone(fixtureMap)
+  map.gcps[2].geo = [4.9, 52.3639]
+  map.gcps[3].geo = [4.89, 52.3639]
+  const { summary, findings } = analyzeMap(await toDbMap3(map))
+  expect(findings.some(({ type }) => type === 'info')).toBe(true)
+  expect(summary).toEqual({ warnings: [], errors: [] })
+})
+
+it('summarizes repeated warnings and errors once while retaining each finding', async () => {
+  const map = structuredClone(fixtureMap)
+  map.resourceMask = [
+    [100, 100],
+    [900, 100],
+    [900, 900],
+    [100, 900]
+  ]
+  map.gcps.push(
+    { resource: [50, 25], geo: map.gcps[0].geo },
+    { resource: [975, 25], geo: map.gcps[1].geo }
+  )
+  const { summary, findings } = analyzeMap(await toDbMap3(map))
+  expect(findings.filter((f) => f.code === 'gcpoutsidemask')).toHaveLength(6)
+  expect(findings.filter((f) => f.code === 'gcpgeorepeatedpoint')).toHaveLength(
+    2
+  )
+  expect(
+    summary.warnings.filter((code) => code === 'gcpoutsidemask')
+  ).toHaveLength(1)
+  expect(summary.errors).toEqual(['gcpgeorepeatedpoint'])
+})
+
 it('retains signed shear and local distortion values with their locations', async () => {
   const path = new URL(
     '../../../packages/analyze/test/input/georeferenced-map-triangulationfoldsover.json',
     import.meta.url
   )
   const map = await toDbMap3(JSON.parse(await readFile(path, 'utf8')))
-  const { summary, findings, meanDistortion } = analyzeMap(map)
-  expect(summary.shearDegrees!.x).toBeLessThan(-5.7)
-  expect(summary.possibleIssue).toBe(true)
-  expect(summary.findings).toContainEqual({
-    type: 'warning',
-    code: 'polynomial1sheartoohigh'
-  })
-  expect(new Set(summary.findings.map((f) => f.type + '/' + f.code)).size).toBe(
-    summary.findings.length
-  )
+  const { summary, findings, shearDegrees, meanDistortion } = analyzeMap(map)
+  expect(shearDegrees!.x).toBeLessThan(-5.7)
+  expect(summary.warnings).toContain('polynomial1sheartoohigh')
   expect(meanDistortion?.angularDegrees).toEqual(expect.any(Number))
   expect(findings).toEqual(
     expect.arrayContaining([

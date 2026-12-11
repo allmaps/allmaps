@@ -99,10 +99,10 @@ type AnalysisFindingCode = { type: 'info' | 'warning' | 'error'; code: string }
 type AnalysisDistortion = { log2sigma?: number; angularDegrees?: number }
 export type MapAnalysis = {
   summary: {
-    possibleIssue: boolean
-    shearDegrees?: { x: number; y: number }
-    findings: AnalysisFindingCode[]
+    warnings: string[]
+    errors: string[]
   }
+  shearDegrees?: { x: number; y: number }
   findings: (AnalysisFindingCode & {
     message: string
     resourcePoint?: [number, number]
