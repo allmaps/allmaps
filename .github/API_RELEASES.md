@@ -214,6 +214,12 @@ pending SQL all run on the same connection in one transaction. The advisory lock
 is released only when that transaction ends; a disconnect aborts the migration.
 There is no automatic down migration.
 
+After deploying the IIIF Worker version, the release uses the Cloudflare token
+to update the environment’s `PROCESS` Workflow and read back the returned
+Workflow version. The token needs Workers Scripts Write access. A missing or
+incorrect concurrency limit stops the release before REST, Annotations and
+Live deploy. Queue consumers are managed separately.
+
 Cloudflare deployment must succeed before continuing. Railway CLI is pinned;
 the workflow uploads this checkout and polls the returned deployment ID, not
 the newest deployment in a list. A build completing is not enough: Railway must

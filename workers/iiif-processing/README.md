@@ -10,8 +10,8 @@ The map workflow resolves image services before saving to Live. It checkpoints
 the save before scheduling parent manifests, so retrying the scheduling step
 does not repeat the map replacement. Set the processing Worker's
 `LIVE_IMPORT_SECRET` to the same value configured on Live for that environment
-before deploying the async REST endpoint. Apply the Workflow concurrency setting
-with the full Worker deploy described under First deployment.
+before deploying the async REST endpoint. Change the concurrency limit in the
+selected environment’s `workflows` entry in `wrangler.jsonc`.
 
 Saving maps through REST also schedules their parent manifests. REST follows
 nested `resource.partOf` references and looks up previously indexed canvas
@@ -102,11 +102,11 @@ repository root, run `pnpm build:apis` once. Set `DATABASE_URL`
 for the target database. The command reads `.env.<environment>`, then
 `.env.<environment>.local`. Exported shell variables take precedence.
 
-| Local command | Additional credentials |
-| --- | --- |
-| Any dry run | None |
-| Submit years or map colors | `CLOUDFLARE_ACCOUNT_ID`, `IIIF_QUEUE_ID` and `IIIF_QUEUE_TOKEN` |
-| Publish thumbnails | Queue credentials above, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` |
+| Local command              | Additional credentials                                                 |
+| -------------------------- | ---------------------------------------------------------------------- |
+| Any dry run                | None                                                                   |
+| Submit years or map colors | `CLOUDFLARE_ACCOUNT_ID`, `IIIF_QUEUE_ID` and `IIIF_QUEUE_TOKEN`        |
+| Publish thumbnails         | Queue credentials above, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` |
 
 For thumbnail uploads, create an R2 **Object Read & Write** token scoped to
 `allmaps-thumbnails`. Use its **Access Key ID** and **Secret Access Key** for
@@ -153,7 +153,6 @@ Set the `DATABASE_URL` secret for all three jobs. Write runs use
 falling back to `CLOUDFLARE_API_TOKEN` for the queue token. Publishing thumbnails
 also requires the bucket-scoped `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
 
-
 ## Local development
 
 From the repository root, start the API runner with a shared PGlite database:
@@ -187,9 +186,13 @@ Provision both queues for the target environment before the first deployment.
 | Development | iiif-processing-dev | iiif-processing-dev-dead | iiif-processing-develop |
 | Production  | iiif-processing     | iiif-processing-dead     | iiif-processing         |
 
-The API release preflight verifies that every Worker already has its environment's Hyperdrive binding. After provisioning the queues, bootstrap the Worker once with `pnpm --filter @allmaps/iiif-processing run deploy:dev` for development or `pnpm --filter @allmaps/iiif-processing run deploy --env ''` for production. Run the same command with Queue and Workflow management permissions when changing the consumer or Workflow configuration.
+The API release preflight verifies that every Worker already has its environment's Hyperdrive binding. After provisioning the queues, bootstrap the Worker once with `pnpm --filter @allmaps/iiif-processing run deploy:dev` for development or `pnpm --filter @allmaps/iiif-processing run deploy --env ''` for production. Run the same command with Queue and Workflow management permissions when changing the Queue consumer.
 
-Routine API releases upload a Worker version and deploy it to 100% using the existing Queue consumer and Workflow. The version tag identifies the GitHub Actions run and attempt.
+Routine API releases upload a Worker version and deploy it to 100%. The version
+tag identifies the GitHub Actions run and attempt. The release then updates the
+`PROCESS` Workflow through Cloudflare’s API and verifies the concurrency limit
+on the returned Workflow version before deploying REST and Annotations. The
+existing Queue consumer is unchanged.
 
 ## Prominent map colors
 
