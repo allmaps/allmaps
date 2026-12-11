@@ -167,7 +167,7 @@ export function createApp(
     )
     .use(createSharedBetterAuthRoutes(betterAuth))
     .use(createAuthRoutes(env, betterAuth))
-    .use(createMapsRoutes(betterAuth, queue))
+    .use(createMapsRoutes(betterAuth, env.PUBLIC_SCHEMAS_BASE_URL, queue))
     .use(createListsRoutes(betterAuth))
     .use(createOrganizationsRoutes(env, betterAuth, queue))
     .use(createManifestsRoutes(env, betterAuth, queue))

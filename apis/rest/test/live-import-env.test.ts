@@ -37,6 +37,7 @@ const environment = {
   PUBLIC_PREVIEW_BASE_URL: 'https://preview.example',
   PUBLIC_VIEWER_BASE_URL: 'https://viewer.example',
   PUBLIC_REST_BASE_URL: 'https://rest.example',
+  PUBLIC_THUMBNAILS_BASE_URL: 'https://thumbnails.example',
   PUBLIC_ANNOTATIONS_BASE_URL: 'https://annotations.example',
   PUBLIC_LIVE_BASE_URL: 'https://live.example',
   BETTER_AUTH_URL: 'https://rest.example',

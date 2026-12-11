@@ -69,8 +69,7 @@ After all three R2 uploads succeed, the publisher records one image row of kind
 `thumbnails` in `iiif.derived_metadata`. Its JSONB `value.sizes` lists the URL
 size, actual width and actual height of each rendition. Images smaller than a
 requested size keep their original dimensions. The source checksum and processor
-version determine whether the set is current. Maps and annotation bodies include the current
-renditions in `_allmaps.image.thumbnails.sizes`.
+version determine whether the set is current.
 
 The migration drops the old publication timestamp. After deploying the updated
 readers and writers, run the production thumbnail backfill without a limit to
@@ -122,6 +121,14 @@ spaces rounds for the same publisher by at least two seconds. It uploads
 the same three WebPs directly to the production R2 bucket. Rerunning after
 an interruption skips completed images and retries incomplete ones. The GitHub
 runner allows up to six hours for a thumbnail backfill.
+
+A thumbnail backfill skips a publisher hostname for the rest of the run after
+HTTP 429 or an identifiable challenge page. Three consecutive image attempts
+with HTTP 403, a server error, unexpected HTML, or a publisher timeout have the
+same effect. A missing image or malformed IIIF record is an individual failure.
+These checks apply to metadata, image, tile, and redirect requests. The summary
+reports why each hostname was skipped and how many subsequent images were
+deferred. Each new run starts with an empty skip list.
 
 ### Run a production backfill from GitHub
 
@@ -176,7 +183,7 @@ Routine API releases upload a Worker version and deploy it to 100% using the exi
 ## Prominent map colors
 
 After the 512 px thumbnail is published, the producer sends a map-colors message
-on the existing IIIF queue with a 600-second delivery delay. Live requests the
+on the existing IIIF queue with a two-minute delivery delay. Live requests the
 same processing path after saving a new or changed mask on an image with
 published thumbnails. The delay for each map processor is defined in
 `mapProcessors` in `@allmaps/api-shared/processing`.

@@ -21,6 +21,7 @@ const mapTerms = origin + '/map/'
 const listTerms = origin + '/lists/'
 const georef = 'http://iiif.io/api/extension/georef/vocab/georef-terms/#'
 const mapContext = mapTerms + '2/context.json'
+const metadataContext = origin + '/annotation-metadata/1/context.json'
 const listContext = listTerms + '1/context.json'
 
 async function readJson<T>(path: string): Promise<T> {
@@ -29,6 +30,12 @@ async function readJson<T>(path: string): Promise<T> {
 
 const annotationContext = await readJson<NodeObject>('./fixtures/anno.jsonld')
 const contexts = new Map([
+  [
+    metadataContext,
+    await readJson<NodeObject>(
+      '../dist/site/annotation-metadata/1/context.json'
+    )
+  ],
   [mapContext, await readJson<NodeObject>('../dist/site/map/2/context.json')],
   [
     listContext,
@@ -51,9 +58,12 @@ test('the root JSON index links to every published document', async () => {
   const rewrite = await readFile(new URL('_redirects', site), 'utf8')
   assert.match(rewrite, /^\/\s+\/index\.json\s+200$/m)
   const index = await readJson<{
+    name: string
+    'annotation-metadata': Record<string, Record<string, string>>
     maps: Record<string, Record<string, string>>
     lists: Record<string, Record<string, string>>
   }>('../dist/site/index.json')
+  assert.equal(index.name, 'Allmaps Schemas')
   assert.deepEqual(index.maps, {
     '1': { schema: '/map/1/schema.json' },
     '2': { schema: '/map/2/schema.json', context: '/map/2/context.json' }
@@ -61,6 +71,7 @@ test('the root JSON index links to every published document', async () => {
   assert.deepEqual(index.lists, { '1': { context: '/lists/1/context.json' } })
   const indexedPaths = []
   for (const version of [
+    ...Object.values(index['annotation-metadata']),
     ...Object.values(index.maps),
     ...Object.values(index.lists)
   ]) {
@@ -75,6 +86,165 @@ test('the root JSON index links to every published document', async () => {
     publishedPaths.push(path)
   }
   assert.deepEqual(indexedPaths.sort(), publishedPaths.sort())
+})
+
+test('each Allmaps metadata IRI serves its documented vocabulary definition', async () => {
+  const site = new URL('../dist/site/', import.meta.url)
+  const metadata = await readJson<{
+    '@context': {
+      _allmaps: {
+        '@id': string
+        '@context': { allmaps: string } & Record<
+          string,
+          string | { '@id': string }
+        >
+      }
+    }
+  }>('../dist/site/annotation-metadata/1/context.json')
+  const property = metadata['@context']._allmaps
+  const scoped = property['@context']
+  const termIds = [property['@id']]
+  for (const value of Object.values(scoped)) {
+    const id = typeof value === 'string' ? value : value['@id']
+    if (id.startsWith('allmaps:'))
+      termIds.push(id.replace('allmaps:', scoped.allmaps))
+  }
+
+  const dir = 'annotation-metadata/1/'
+  const vocabulary = await readJson<NodeObject>(
+    '../dist/site/' + dir + 'vocabulary.json'
+  )
+  const definitions = await jsonld.expand(vocabulary, options)
+  assert.deepEqual(
+    definitions.map((node) => node['@id']).sort(),
+    termIds.sort()
+  )
+  const html = await readFile(new URL(dir + 'properties.html', site), 'utf8')
+  const rdfs = 'http://www.w3.org/2000/01/rdf-schema#'
+  for (const definition of definitions) {
+    const id = definition['@id']
+    assert.ok(typeof id === 'string')
+    const term = await readJson<NodeObject>(
+      '../dist/site' + new URL(id).pathname
+    )
+    assert.deepEqual(await jsonld.expand(term, options), [definition])
+    assert.deepEqual(definition['@type'], [
+      'http://www.w3.org/1999/02/22-rdf-syntax-ns#Property'
+    ])
+    const label = term['rdfs:label']
+    const comment = term['rdfs:comment']
+    assert.ok(typeof label === 'string' && label.length)
+    assert.ok(typeof comment === 'string' && comment.length)
+    assert.deepEqual(definition[rdfs + 'comment'], [
+      { '@language': 'en', '@value': comment }
+    ])
+    const path = term['rdfs:seeAlso'] as { '@id': string }
+    const parts = path['@id'].split('#')
+    assert.equal(parts[0], origin + '/' + dir + 'properties.html')
+    const row = html.split('<tr id="' + parts[1] + '">')[1]?.split('</tr>')[0]
+    assert.ok(row?.includes(comment), id)
+  }
+})
+
+test('annotation metadata has its own node and identifies nested pages by IRI', async () => {
+  const id = 'https://annotations.allmaps.org/maps/a'
+  const image = 'https://annotations.allmaps.org/images/b'
+  const canvas = 'https://annotations.allmaps.org/canvases/c'
+  const manifests = [
+    'https://annotations.allmaps.org/manifests/d',
+    'https://annotations.allmaps.org/manifests/e'
+  ]
+  const thumbnail = 'https://thumbnails.allmaps.org/b/256.webp'
+  const terms = origin + '/terms/'
+  const version = 'http://purl.org/dc/terms/hasVersion'
+  // The Presentation context supplies the thumbnail vocabulary.
+  const presentation = 'http://iiif.io/api/presentation/3#'
+  const thumbnailTerms = {
+    thumbnail: {
+      '@id': presentation + 'thumbnail',
+      '@type': '@id',
+      '@container': '@set'
+    },
+    Image: 'http://purl.org/dc/dcmitype/StillImage'
+  } satisfies ContextDefinition
+  const [expanded] = await jsonld.expand(
+    {
+      '@context': [
+        metadataContext,
+        'http://www.w3.org/ns/anno.jsonld',
+        thumbnailTerms
+      ],
+      id,
+      body: {
+        _allmaps: {
+          id,
+          version: id + '@1',
+          image: {
+            id: image,
+            version: image + '@2',
+            canvases: [
+              { id: canvas, manifests: manifests.map((id) => ({ id })) }
+            ],
+            thumbnail: [{ id: thumbnail, type: 'Image' }]
+          },
+          prominentColors: [{ rgb: [228, 210, 178], share: 0.821 }],
+          year: 1905,
+          scale: 4.87,
+          area: 1648675.45
+        }
+      }
+    },
+    options
+  )
+  assert.deepEqual(expanded, {
+    '@id': id,
+    'http://www.w3.org/ns/oa#hasBody': [
+      {
+        [mapTerms + '_allmaps']: [
+          {
+            [terms + 'georeferenceAnnotation']: [{ '@id': id }],
+            [version]: [{ '@id': id + '@1' }],
+            [terms + 'imageAnnotationPage']: [
+              {
+                [presentation + 'thumbnail']: [
+                  { '@id': thumbnail, '@type': [thumbnailTerms.Image] }
+                ],
+                '@id': image,
+                [version]: [{ '@id': image + '@2' }],
+                [terms + 'canvasAnnotationPage']: [
+                  {
+                    '@id': canvas,
+                    [terms + 'manifestAnnotationPage']: manifests.map((id) => ({
+                      '@id': id
+                    }))
+                  }
+                ]
+              }
+            ],
+            [terms + 'prominentColors']: [
+              {
+                '@list': [
+                  {
+                    [terms + 'rgb']: [
+                      {
+                        '@list': [228, 210, 178].map((value) => ({
+                          '@value': value
+                        }))
+                      }
+                    ],
+                    [terms + 'sampledPixelFraction']: [{ '@value': 0.821 }]
+                  }
+                ]
+              }
+            ],
+            [terms + 'inferredMapYear']: [{ '@value': 1905 }],
+            [terms + 'resourcePixelsPerGroundMetre']: [{ '@value': 4.87 }],
+            [terms + 'maskAreaSquareMetres']: [{ '@value': 1648675.45 }]
+          }
+        ]
+      }
+    ]
+  })
 })
 
 for (const [version, schema] of [

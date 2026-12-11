@@ -1,8 +1,8 @@
 import { currentMapAnalysis } from './map-analysis.js'
+import { currentThumbnailMetadata } from './thumbnails.js'
 import { currentMapColors } from './map-processes.js'
 import { eq, sql, type SQL } from 'drizzle-orm'
 import { schema } from '@allmaps/db/schema'
-import { currentThumbnailMetadata } from './thumbnails.js'
 import { mapYear } from './map-year.js'
 import { canonicalImageIdSql } from './image-aliases.js'
 import { mapFilters, imageFilters } from './map-filters.js'
@@ -37,6 +37,7 @@ function addRandomMapFilters(params: Partial<MapsQueryParams>) {
 
 export async function queryMaps(
   annotationsBaseUrl: string,
+  thumbnailsBaseUrl: string,
   db: Db,
   params: Partial<MapsQueryParams>,
   responseOptions?: Partial<ResponseOptions>
@@ -272,7 +273,9 @@ export async function queryMaps(
 
   if (responseOptions.format === 'annotation') {
     const annotationFromRow = (row: DbRow) =>
-      generateSingleAnnotation(fromDbRow(row, annotationsBaseUrl))
+      generateSingleAnnotation(
+        fromDbRow(row, annotationsBaseUrl, thumbnailsBaseUrl)
+      )
 
     if (responseOptions.singular) return annotationFromRow(rows[0])
 
@@ -282,7 +285,9 @@ export async function queryMaps(
     }
   }
 
-  const apiMaps = rows.map((row) => fromDbRow(row, annotationsBaseUrl))
+  const apiMaps = rows.map((row) =>
+    fromDbRow(row, annotationsBaseUrl, thumbnailsBaseUrl)
+  )
   if (responseOptions.format === 'map') {
     return responseOptions.singular ? apiMaps[0] : apiMaps
   } else if (responseOptions.format === 'geojson') {

@@ -13,6 +13,23 @@ import {
 const annotationFilename = 'annotation.parse-generate.json'
 const mapFilename = 'map.parse-generate.json'
 
+test('only annotations with Allmaps metadata include its context', () => {
+  const map = readJSONFile(path.join(inputDir, mapFilename))
+  const metadata = { id: 'https://annotations.allmaps.org/maps/a' }
+  const page = generateAnnotation([map, { ...map, _allmaps: metadata }])
+  if (page.type !== 'AnnotationPage')
+    throw new Error('Expected an Annotation Page')
+  const [plain, enriched] = page.items
+  const context =
+    'https://schemas.allmaps.org/annotation-metadata/1/context.json'
+  expect(plain['@context']).not.toContain(context)
+  expect(enriched['@context']).toEqual([
+    context,
+    ...(plain['@context'] as string[])
+  ])
+  expect(enriched.body._allmaps).toEqual(metadata)
+})
+
 describe('Generating an annotation from a parsed annotation', () => {
   test('Annotation should equal generated annotation', () => {
     const annotation = readJSONFile(path.join(inputDir, annotationFilename))

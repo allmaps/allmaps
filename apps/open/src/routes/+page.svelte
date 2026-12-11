@@ -3,7 +3,7 @@
   import { prefersReducedMotion } from 'svelte/motion'
   import { page } from '$app/state'
   import { fade } from 'svelte/transition'
-  import { LoadingSmall, Logo } from '@allmaps/ui'
+  import { LoadingSmall, Logo, Stats } from '@allmaps/ui'
   import { CodeBlock } from '@allmaps/ui/code'
   import {
     CheckCircleIcon,
@@ -115,7 +115,7 @@
   })
 
   function trackHandoff(resourceHostname: string, destination: Destination) {
-    if (!data.trackHandoffs || !navigator.sendBeacon) return
+    if (!data.statsWebsiteId || !navigator.sendBeacon) return
 
     try {
       const body = new Blob(
@@ -161,6 +161,8 @@
   <meta name="twitter:image" content={socialImageUrl} />
   <meta name="twitter:image:alt" content={socialImageAlt} />
 </svelte:head>
+
+<Stats statsWebsiteId={data.statsWebsiteId} />
 
 {#snippet actionLabel(label: string)}
   <span>{label}</span>

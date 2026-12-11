@@ -11,6 +11,10 @@ The [JSON index](https://schemas.allmaps.org/) links to the versioned map schema
 
 The JSON Schemas use Draft 2020-12. Each validates one serialized map. Map collections can use the corresponding schema as their array item schema. Additional properties allow API and editor metadata. The annotation parser also accepts and normalizes some legacy inputs.
 
+The [annotation metadata context](https://schemas.allmaps.org/annotation-metadata/1/context.json) describes the existing `body._allmaps` object on Georeference Annotations. Its `id` links the metadata to the map annotation. IDs under `image` identify the linked resources themselves. `share` is the fraction of sampled pixels in a prominent color group, and `year` is the map year inferred from IIIF metadata.
+
+Each field is documented in the [property reference](https://schemas.allmaps.org/annotation-metadata/1/properties.html). The [RDF vocabulary](https://schemas.allmaps.org/annotation-metadata/1/vocabulary.json) contains the Allmaps term definitions. Each Allmaps property IRI also serves its own JSON-LD definition.
+
 ## Build and test
 
 From the repository root, run:

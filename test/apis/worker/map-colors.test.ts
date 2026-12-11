@@ -28,7 +28,7 @@ it('delays individual map inputs, rejects stale inputs and publishes masked shar
   const { maps, images, derivedMetadata } = schema
   const [image] = await db.select().from(images)
   const [map] = await db.select().from(maps)
-  // Two masks share one scan. The right half of the thumbnail is blue.
+  // Two masks share one scan. The right two-thirds of the thumbnail are blue.
   const right = structuredClone(fixtureMap)
   right.resourceMask = [
     [500, 0],
@@ -76,7 +76,7 @@ it('delays individual map inputs, rejects stale inputs and publishes masked shar
     return { maps: body.maps, delay: message.delaySeconds }
   }
   const first = await queued()
-  expect(first.delay).toBe(600)
+  expect(first.delay).toBe(120)
   const original = first.maps.find((item) => item.mapId === map.id)!
   const siblingInput = first.maps.find((item) => item.mapId === sibling.id)!
   const notify = vi.fn().mockResolvedValue(undefined)
@@ -107,12 +107,12 @@ it('delays individual map inputs, rejects stale inputs and publishes masked shar
   )
 
   const bytes = await sharp({
-    create: { width: 8, height: 8, channels: 4, background: '#ff0000' }
+    create: { width: 12, height: 8, channels: 4, background: '#ff0000' }
   })
     .composite([
       {
         input: await sharp({
-          create: { width: 4, height: 8, channels: 4, background: '#0000ff' }
+          create: { width: 8, height: 8, channels: 4, background: '#0000ff' }
         })
           .png()
           .toBuffer(),
@@ -138,8 +138,8 @@ it('delays individual map inputs, rejects stale inputs and publishes masked shar
   expect(colors).toHaveLength(2)
   expect(colors).toEqual(
     expect.arrayContaining([
-      { rgb: [0, 0, 255], share: 0.5 },
-      { rgb: [255, 0, 0], share: 0.5 }
+      { rgb: [0, 0, 255], share: 0.667 },
+      { rgb: [255, 0, 0], share: 0.333 }
     ])
   )
   const annotation = await annotations.handle(
@@ -187,9 +187,9 @@ it('preserves the Cloudflare delivery delay through the backfill HTTP producer',
     CLOUDFLARE_ACCOUNT_ID: 'account',
     IIIF_QUEUE_ID: 'queue',
     IIIF_QUEUE_TOKEN: 'token'
-  })!.sendBatch([{ body, contentType: 'json', delaySeconds: 600 }])
+  })!.sendBatch([{ body, contentType: 'json', delaySeconds: 120 }])
   const request = JSON.parse(String(fetch.mock.calls[0][1]?.body))
   expect(request.messages).toEqual([
-    { body, content_type: 'json', delay_seconds: 600 }
+    { body, content_type: 'json', delay_seconds: 120 }
   ])
 })

@@ -46,11 +46,13 @@ export function createMembershipDb(
 }
 
 export const env = {
+  PUBLIC_SCHEMAS_BASE_URL: 'https://schemas.example',
   PUBLIC_DOCS_BASE_URL: 'https://docs.example',
   PUBLIC_HOMEPAGE_BASE_URL: 'https://allmaps.example',
   BETTER_AUTH_SECRET:
     'pagination-test-secret-with-at-least-thirty-two-characters',
   PUBLIC_REST_BASE_URL: 'https://api.example',
+  PUBLIC_THUMBNAILS_BASE_URL: 'https://thumbnails.example',
   PUBLIC_ANNOTATIONS_BASE_URL: 'https://annotations.example',
   PUBLIC_LIVE_BASE_URL: 'https://live.example'
 } as RestEnv

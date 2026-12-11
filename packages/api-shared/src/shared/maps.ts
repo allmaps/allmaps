@@ -141,8 +141,22 @@ function createUrlFactory(annotationsBaseUrl: string) {
 function getAllmaps(
   dbRow: DbRow,
   mapId: string,
-  urls: ReturnType<typeof createUrlFactory>
+  urls: ReturnType<typeof createUrlFactory>,
+  thumbnailsBaseUrl?: string
 ) {
+  const image = dbRow.image
+  const thumbnail =
+    thumbnailsBaseUrl && image?.thumbnails?.sizes.length
+      ? image.thumbnails.sizes
+          .toSorted((a, b) => a.size - b.size)
+          .map(({ size, width, height }) => ({
+            id: `${thumbnailsBaseUrl.replace(/\/$/, '')}/${image.id}/${size}.webp`,
+            type: 'Image' as const,
+            format: 'image/webp' as const,
+            width,
+            height
+          }))
+      : undefined
   return {
     id: urls.map(mapId),
     version: urls.map(mapId, dbRow.checksum),
@@ -150,7 +164,7 @@ function getAllmaps(
       ? {
           id: urls.image(dbRow.image.id),
           version: urls.image(dbRow.image.id, dbRow.imageChecksum),
-          thumbnails: dbRow.image.thumbnails ?? undefined,
+          thumbnail,
           canvases: dbRow.image.canvases.map((canvas) => ({
             id: urls.canvas(canvas.id),
             manifests: canvas.manifests.map((manifest) => ({
@@ -160,7 +174,10 @@ function getAllmaps(
         }
       : undefined,
     analysis: dbRow.analysis ?? undefined,
-    prominentColors: dbRow.prominentColors ?? undefined,
+    prominentColors: dbRow.prominentColors?.map(({ rgb, share }) => ({
+      rgb,
+      share: toFixed(share, 3)
+    })),
     year: dbRow.year ?? undefined,
     scale: dbRow.scale ? toFixed(dbRow.scale, 6) : undefined,
     area: dbRow.area ? toFixed(dbRow.area, 2) : undefined
@@ -330,7 +347,11 @@ export function toGeoreferencedMapProjection(
 //     }
 //   }
 
-export function fromDbRow(dbRow: DbRow, annotationsBaseUrl: string): ApiMap {
+export function fromDbRow(
+  dbRow: DbRow,
+  annotationsBaseUrl: string,
+  thumbnailsBaseUrl?: string
+): ApiMap {
   const urls = createUrlFactory(annotationsBaseUrl)
   const partOf = getPartOf(dbRow)
   const provider = getProvider(dbRow)
@@ -360,7 +381,7 @@ export function fromDbRow(dbRow: DbRow, annotationsBaseUrl: string): ApiMap {
       map.resourceCrs,
       annotationsBaseUrl
     ),
-    _allmaps: getAllmaps(dbRow, dbMap.id, urls)
+    _allmaps: getAllmaps(dbRow, dbMap.id, urls, thumbnailsBaseUrl)
   }
 }
 

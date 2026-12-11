@@ -279,6 +279,7 @@ test.each([false, true])(
     const execute = (pagination: Pagination) =>
       queryMaps(
         base,
+        'https://thumbnails.example',
         db,
         { ...params, pagination },
         { singular: false }
@@ -307,6 +308,7 @@ test.each([
       async (pagination) => {
         const result = await queryMaps(
           base,
+          'https://thumbnails.example',
           db,
           { organizationSlug, modifiedAfter, pagination },
           { singular: false, format: 'annotation', id: base }
@@ -339,6 +341,7 @@ test.each([
     })
     await queryMaps(
       base,
+      'https://thumbnails.example',
       tracedDb,
       { ...filters, limit: 2 },
       { singular: false }
@@ -359,6 +362,7 @@ test('complete map results retain every row', async () => {
     (pagination) =>
       queryMaps(
         base,
+        'https://thumbnails.example',
         db,
         { pagination },
         { singular: false, resultScope: 'complete' }

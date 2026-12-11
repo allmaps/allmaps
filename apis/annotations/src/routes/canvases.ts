@@ -29,6 +29,7 @@ export function createCanvasesRoutes(
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
+          env.PUBLIC_THUMBNAILS_BASE_URL,
           db,
           { ...filters, userRole, canvasId: params.canvasId },
           {

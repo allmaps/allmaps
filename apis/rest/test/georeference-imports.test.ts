@@ -29,7 +29,7 @@ function createImportApp(
   const app = new Elysia()
     .decorate('db', {} as Db)
     .decorate('env', { ...env, LIVE_IMPORT_SECRET: importSecret, ...overrides })
-    .use(createMapsRoutes(betterAuth))
+    .use(createMapsRoutes(betterAuth, env.PUBLIC_SCHEMAS_BASE_URL))
   return { app, getSession }
 }
 
@@ -177,7 +177,9 @@ test.each(importRoutes)(
     const app = new Elysia()
       .decorate('db', {} as Db)
       .decorate('env', { ...env, LIVE_IMPORT_SECRET: importSecret })
-      .use(createMapsRoutes(betterAuth, { sendBatch }))
+      .use(
+        createMapsRoutes(betterAuth, env.PUBLIC_SCHEMAS_BASE_URL, { sendBatch })
+      )
     const map = {
       ...fixtureMap,
       resource: {

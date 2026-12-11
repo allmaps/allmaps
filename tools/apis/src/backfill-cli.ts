@@ -14,6 +14,7 @@ import {
 } from '@allmaps/api-shared/map-analysis'
 import { httpProcessingQueue } from '@allmaps/api-shared/processing'
 import { publishThumbnails } from '@allmaps/api-shared/thumbnails'
+import { ThumbnailBackfillHosts } from './thumbnail-backfill-hosts.ts'
 import { eq } from 'drizzle-orm'
 import {
   enqueueMapColors,
@@ -134,26 +135,48 @@ export function backfillCommand() {
         if (job === 'thumbnails') {
           const backfill = await import('./thumbnail-backfill.ts')
           const bucket = backfill.productionThumbnailBucket(environment)
+          const hosts = new ThumbnailBackfillHosts()
+          let completed = 0
           let failures = 0
-          const attempted = await runBackfill(
-            db,
-            job,
-            async (ids) => {
-              for (const id of ids) {
-                try {
-                  await publishThumbnails(db, bucket, backfill, id)
-                  await enqueueMapColors(db, queue, id)
-                } catch (error) {
-                  if (error instanceof backfill.ThumbnailUploadError)
-                    throw error
-                  failures++
-                  console.error(id, safeError(error))
+          try {
+            await runBackfill(
+              db,
+              job,
+              async (ids) => {
+                for (const id of ids) {
+                  try {
+                    const processed = await hosts.publish((publisherFetch) =>
+                      publishThumbnails(
+                        db,
+                        bucket,
+                        { ...backfill, publisherFetch },
+                        id
+                      )
+                    )
+                    if (!processed) continue
+                    await enqueueMapColors(db, queue, id)
+                    completed++
+                  } catch (error) {
+                    failures++
+                    if (error instanceof backfill.ThumbnailUploadError)
+                      throw error
+                    console.error(id, safeError(error))
+                  }
                 }
-              }
-            },
-            options.limit
-          )
-          console.log(`${attempted} images processed, ${failures} failed`)
+              },
+              options.limit,
+              (hostname) => hosts.defer(hostname)
+            )
+          } finally {
+            console.log(
+              `${completed + failures} images attempted, ${failures} failed`
+            )
+            for (const [hostname, { reason, deferred }] of hosts.skipped) {
+              console.log(
+                `Skipped ${hostname} (${reason}): ${deferred} subsequent images deferred`
+              )
+            }
+          }
           if (failures)
             throw new Error('Some thumbnails could not be published')
           return
