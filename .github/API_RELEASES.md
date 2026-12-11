@@ -59,7 +59,7 @@ to the per-mailbox send limit run the database-backed email OTP suite. The IIIF
 processing Worker also has cross-API coverage in the image alias and
 classification suites. Mixed changes take the union. Shared infrastructure,
 deleted suites and unknown inputs select the broad suite. The rules are in
-`test/apis/pr-checks.mjs`.
+`test/apis/pr-checks.js`.
 
 The validation jobs start together. Only jobs with selected work install
 dependencies. Known production changes type-check their affected workspaces

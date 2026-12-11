@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { selectChecks } from './pr-checks.mjs'
+import { selectChecks } from './pr-checks.js'
 
 const cache = 'test/response-cache.test.ts'
 const email = 'test/email-otp.test.ts'

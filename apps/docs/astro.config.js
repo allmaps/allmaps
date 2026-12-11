@@ -9,7 +9,7 @@ import { satteri } from '@astrojs/markdown-satteri'
 import expressiveCode from '../../packages/ui/src/starlight/expressive-code.ts'
 import ports from '../../ports.json' with { type: 'json' }
 import headingLinks from './src/plugins/heading-links'
-import { mapExampleDependencies } from './src/plugins/map-example-dependencies.mjs'
+import { mapExampleDependencies } from './src/plugins/map-example-dependencies.js'
 
 const STATS_WEBSITE_ID = process.env.PUBLIC_STATS_WEBSITE_ID
 
