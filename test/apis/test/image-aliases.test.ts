@@ -1,3 +1,9 @@
+import {
+  liveMapTarget,
+  resolveMapImages,
+  saveMapsToLive
+} from '@allmaps/api-shared/map-imports'
+import type { ProcessingTask } from '@allmaps/api-shared/processing'
 import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
 import { generateChecksum } from '../../../packages/id/src/index.ts'
 import { createHash } from 'node:crypto'
@@ -50,6 +56,7 @@ const infoV2 = (id: string) => ({
   height: 1000
 })
 let context: TestContext
+const messages: ProcessingTask[] = []
 const responses = new Map<string, unknown>()
 
 function addManifest(
@@ -84,7 +91,14 @@ function addManifest(
 }
 
 beforeAll(async () => {
-  context = await createTestContext({ seed: 'demo' })
+  context = await createTestContext({
+    seed: 'demo',
+    processingQueue: {
+      async sendBatch(batch) {
+        messages.push(...batch.map((message) => message.body))
+      }
+    }
+  })
   addManifest(manifestUri, v2, encoded)
   responses.set(encoded + '/info.json', info(canonical))
   responses.set(canonical + '/info.json', info(canonical))
@@ -252,7 +266,7 @@ it('preserves the Canvas resource and control points on save and update without 
   await expectSnapshot(updatedGcps)
 })
 
-it('resolves missing metadata in REST before Live saves or updates the map', async ({
+it('resolves missing metadata before queued map saves and synchronous updates', async ({
   onTestFinished
 }) => {
   const { client, db, env, rest, shareDb } = context
@@ -312,8 +326,14 @@ it('resolves missing metadata in REST before Live saves or updates the map', asy
       body: JSON.stringify([map, { ...map, gcps: map.gcps.slice(0, 3) }])
     })
   )
-  expect(post.status).toBe(200)
-  const [saved] = await post.json()
+  expect(post.status).toBe(202)
+  expect(fetchSpy).not.toHaveBeenCalled()
+  const task = messages.findLast((message) => message.type === 'replace-maps')
+  if (!task) throw new Error('Expected queued map upload')
+  await resolveMapImages(db, task.maps)
+  const savedMaps = await saveMapsToLive(liveMapTarget(env), task.maps)
+  expect(Array.isArray(savedMaps)).toBe(true)
+  const [saved] = savedMaps as { imageId: string; mapIds: string[] }[]
   expect(saved.imageId).toBe(hash(uri))
   expect(saved.mapIds).toHaveLength(2)
   const [mapId] = saved.mapIds
