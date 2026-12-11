@@ -104,6 +104,15 @@ A result such as `[{"rgb":[224,210,180],"share":0.65}]` means that
 65% of sampled pixels belong to that color group. The API omits the field
 while a replacement is pending. A mask with no sampled pixels yields `[]`.
 
+## Map analysis
+
+Maps and annotation bodies include `_allmaps.analysis` once the current map
+revision has been analyzed. Each warning or error code appears once, even if
+it applies to several points. For example, a map with excessive affine shear
+can return `{"warnings":["polynomial1sheartoohigh"],"errors":[]}`. Both arrays
+are empty when the analyzer finds no issues. The API omits `analysis` while a
+result is pending or the map has fewer than three complete control points.
+
 ## Develop OAuth callback proxy
 
 The existing develop OAuth applications and registered callbacks remain in use.

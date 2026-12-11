@@ -40,6 +40,7 @@ export type AnalysisItem = {
   gcpIndex?: number
   maskPointIndex?: number
   message: string
+  distortionValue?: number
   originalMessage?: unknown
 }
 

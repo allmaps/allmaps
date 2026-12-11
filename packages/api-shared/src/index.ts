@@ -5,6 +5,7 @@ export {
   toDbMap3,
   getCompleteGcps,
   dbMapToDbMap3,
+  toGeoreferencedMapTransformation,
   toGeoreferencedMapProjection
 } from './shared/maps.js'
 

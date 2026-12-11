@@ -1,3 +1,4 @@
+import { currentMapAnalysis } from './map-analysis.js'
 import { currentThumbnailMetadata } from './thumbnails.js'
 import { currentMapColors } from './map-processes.js'
 import {
@@ -196,6 +197,7 @@ async function queryListMapRows(
       updatedAt: true
     },
     extras: {
+      analysis: (map) => currentMapAnalysis(db, map),
       prominentColors: (map) => currentMapColors(db, map),
       year: (map) => mapYear(db, map.imageId),
       geoMask: () => sql<Polygon>`NULL`.as('geoMask')

@@ -1,5 +1,8 @@
 import { createSavedEditPublisher } from './saved-edit.ts'
-import { createThumbnailPublisher } from './thumbnail-publisher.ts'
+import {
+  createAnalysisPublisher,
+  createThumbnailPublisher
+} from './map-processing-publisher.ts'
 import AllmapsShareDB from './sharedb/sharedb.ts'
 import { createLiveServer } from './app.ts'
 
@@ -18,7 +21,8 @@ const database = getPgContext(env.DATABASE_URL)
 const shareDb = new AllmapsShareDB(
   database,
   publishThumbnail,
-  createSavedEditPublisher(env)
+  createSavedEditPublisher(env),
+  createAnalysisPublisher(env)
 )
 
 const { server, wss } = createLiveServer(shareDb, env)

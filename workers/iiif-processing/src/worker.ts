@@ -1,3 +1,4 @@
+import { processMapAnalysis } from '@allmaps/api-shared/map-analysis'
 import {
   enqueueMapColors,
   processMapColors
@@ -120,6 +121,13 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
     if (!parsed.success)
       throw new NonRetryableError('Invalid IIIF processing message')
     const task = parsed.data
+    if (task.type === 'map-analysis') {
+      const { analyzeMap } = await import('./map-analysis.js')
+      await this.databaseStep(step, 'Analyze map revision', (db) =>
+        processMapAnalysis(db, task, analyzeMap)
+      )
+      return
+    }
     if (task.type === 'replace-maps' || task.type === 'save-maps-if-empty') {
       await this.databaseStep(step, 'Resolve uploaded images', (db) =>
         resolveMapImages(db, task.maps)

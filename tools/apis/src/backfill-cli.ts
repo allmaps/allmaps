@@ -8,6 +8,10 @@ import {
   InvalidArgumentError,
   Option
 } from '@commander-js/extra-typings'
+import {
+  countPendingMapAnalysis,
+  enqueueMapAnalysis
+} from '@allmaps/api-shared/map-analysis'
 import { httpProcessingQueue } from '@allmaps/api-shared/processing'
 import { publishThumbnails } from '@allmaps/api-shared/thumbnails'
 import { ThumbnailBackfillHosts } from './thumbnail-backfill-hosts.ts'
@@ -35,12 +39,13 @@ function positiveLimit(value: string) {
 export function backfillCommand() {
   return new Command()
     .name('pnpm iiif:backfill')
-    .description('Backfill IIIF years, thumbnails or map colors')
+    .description('Backfill IIIF years, thumbnails, map colors or map analysis')
     .addArgument(
       new Argument('<job>', 'Resources to backfill').choices([
         'years',
         'thumbnails',
-        'prominent-colors'
+        'prominent-colors',
+        'map-analysis'
       ] as const)
     )
     .addOption(
@@ -76,7 +81,9 @@ export function backfillCommand() {
               ? await countThumbnailCandidates(db)
               : undefined
           const eligible =
-            thumbnails?.eligible ?? (await countCandidates(db, job))
+            job === 'map-analysis'
+              ? await countPendingMapAnalysis(db)
+              : (thumbnails?.eligible ?? (await countCandidates(db, job)))
           if (thumbnails)
             console.log(
               `${thumbnails.ready} ready to render, ${thumbnails.missingInfo} need info.json`
@@ -94,6 +101,15 @@ export function backfillCommand() {
             'Set CLOUDFLARE_ACCOUNT_ID, IIIF_QUEUE_ID and IIIF_QUEUE_TOKEN for the selected environment'
           )
 
+        if (job === 'map-analysis') {
+          const count = await enqueueMapAnalysis(db, queue, {
+            limit: options.limit
+          })
+          console.log(
+            `${options.env} map-analysis: ${count} current maps queued`
+          )
+          return
+        }
         if (job === 'prominent-colors') {
           const count = await runBackfill(
             db,

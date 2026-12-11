@@ -3924,6 +3924,9 @@ importers:
 
   workers/iiif-processing:
     dependencies:
+      '@allmaps/analyze':
+        specifier: workspace:^
+        version: link:../../packages/analyze
       '@allmaps/api-shared':
         specifier: workspace:^
         version: link:../../packages/api-shared
