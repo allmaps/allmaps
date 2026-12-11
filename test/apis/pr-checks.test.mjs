@@ -47,7 +47,7 @@ test('release-only changes keep release validation and documentation needs no su
 })
 
 test('skipped lanes still provide valid JSON for GitHub Actions', () => {
-  const script = import.meta.filename.replace('.test.', '.')
+  const script = import.meta.filename.replace(/\.test(\.m?js)$/, '$1')
   const output = execFileSync(
     process.execPath,
     [script, 'HEAD', 'HEAD', 'integration 1'],

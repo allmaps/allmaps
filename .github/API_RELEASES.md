@@ -3,17 +3,17 @@
 The `APIs` workflow checks API-related changes on pull requests, including
 stacked PRs, and on pushes to `develop` and `main`.
 After checks pass, an enabled release validates the target database's migration
-history, applies pending SQL, and deploys REST, Annotations, and Live from the
-checked-out commit. A migration failure prevents all deployment steps.
+history, applies pending SQL, and deploys IIIF processing, REST, Annotations,
+and Live from the checked-out commit. A migration failure prevents all deployments.
 
 Releases run only when the corresponding repository enable switch is exactly
 `true`. Check the current switch before merging: a merge into an enabled branch
 triggers migrations and deployment. Tests and Worker dry runs do not deploy.
 
-| Git branch | GitHub environment | Neon branch | Cloudflare Workers                    | Railway environment |
-| ---------- | ------------------ | ----------- | ------------------------------------- | ------------------- |
-| `develop`  | `development`      | `develop`   | `rest-develop`, `annotations-develop` | `develop`           |
-| `main`     | `production`       | `main`      | `rest`, `annotations`                 | `main`              |
+| Git branch | GitHub environment | Neon branch | Cloudflare Workers                                               | Railway environment |
+| ---------- | ------------------ | ----------- | ---------------------------------------------------------------- | ------------------- |
+| `develop`  | `development`      | `develop`   | `iiif-processing-develop`, `rest-develop`, `annotations-develop` | `develop`           |
+| `main`     | `production`       | `main`      | `iiif-processing`, `rest`, `annotations`                         | `main`              |
 
 ## Everyday schema changes
 
@@ -47,6 +47,7 @@ pnpm test:apis
 pnpm test:release
 pnpm types:apis
 pnpm types:release
+pnpm --filter @allmaps/iiif-processing exec wrangler deploy --env dev --dry-run
 pnpm --filter @allmaps/api-rest exec wrangler deploy --dry-run
 pnpm --filter @allmaps/api-annotations exec wrangler deploy --dry-run
 ```
@@ -93,8 +94,18 @@ Set these secrets separately in each GitHub environment:
 | Secret                 | Value                                                                                      |
 | ---------------------- | ------------------------------------------------------------------------------------------ |
 | `DATABASE_URL`         | Direct, non-pooled Neon connection URL for the correct branch, database and migration role |
-| `CLOUDFLARE_API_TOKEN` | Account-scoped Workers deployment token with Hyperdrive Read permission                    |
+| `CLOUDFLARE_API_TOKEN` | Workers deployment token with Hyperdrive Read and Queues Write                             |
 | `RAILWAY_TOKEN`        | Railway project token scoped to the target environment                                     |
+
+For each environment, scope **Individual Workers Editor** to the three Workers
+listed above. This role covers the [Workflow update](https://developers.cloudflare.com/api/workflows/methods/update/)
+on the IIIF processing Worker. Keep **Workers Metadata Read-Only** and
+**Hyperdrive Read** for discovery and verification.
+
+Wrangler also [updates the Queue consumer](https://developers.cloudflare.com/api/queues/consumers/methods/replace/)
+on every IIIF deployment. Grant **Queues Write** to the release token before
+enabling deployments. This permission covers all queues in the account,
+including production queues when development shares the same account.
 
 Set these variables in each GitHub environment:
 
@@ -214,18 +225,9 @@ pending SQL all run on the same connection in one transaction. The advisory lock
 is released only when that transaction ends; a disconnect aborts the migration.
 There is no automatic down migration.
 
-After deploying the IIIF Worker version, the release uses the Cloudflare token
-to update the environment’s `PROCESS` Workflow and read back the returned
-Workflow version. Cloudflare accepts **Individual Workers Editor** for both
-[updating the Workflow](https://developers.cloudflare.com/api/workflows/methods/update/)
-and [reading the version](https://developers.cloudflare.com/api/workflows/versions/methods/get/).
-Scope this permission to the Worker that owns the Workflow (`iiif-processing-develop`
-in development or `iiif-processing` in production). These operations do not
-require account-wide Workers Scripts Write access.
-
-If the update fails or the returned version has a missing or incorrect concurrency
-limit, the release stops before REST, Annotations and Live deploy. Queue consumers
-are managed separately.
+The release runs `wrangler deploy` for the IIIF processing Worker first. If a
+Workflow or Queue consumer update fails, the Worker code may already be live.
+The release stops before deploying REST, Annotations or Live.
 
 Cloudflare deployment must succeed before continuing. Railway CLI is pinned;
 the workflow uploads this checkout and polls the returned deployment ID, not
