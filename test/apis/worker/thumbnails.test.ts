@@ -163,6 +163,7 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
       publishThumbnails(db, { put }, backfillCodecs, imageId)
     ).rejects.toThrow('R2 unavailable')
     expect(await metadata()).toBeUndefined()
+    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnails')
     expect(put).toHaveBeenCalledTimes(2)
     put.mockClear()
     fetchFn.mockClear()
@@ -187,28 +188,46 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
       })
     }
     const published = await metadata()
+    const sizes = [
+      { size: 256, width: 256, height: 128 },
+      { size: 512, width: 512, height: 256 },
+      { size: 1024, width: 800, height: 400 }
+    ]
     expect(published).toMatchObject({
       sourceChecksum: (await image())!.checksum,
       processorVersion: 1,
-      value: {
-        sizes: [
-          { size: 256, width: 256, height: 128 },
-          { size: 512, width: 512, height: 256 },
-          { size: 1024, width: 800, height: 400 }
-        ]
-      }
+      value: { sizes }
     })
     expect(published?.computedAt).toBeInstanceOf(Date)
-    const mapResponse = await apiMap()
-    expect(mapResponse).toHaveProperty('_allmaps.image.id')
-    expect(mapResponse).not.toHaveProperty('_allmaps.image.thumbnails')
+
+    const setPublishedSizes = (publishedSizes: typeof sizes) =>
+      db
+        .update(schema.derivedMetadata)
+        .set({ value: { sizes: publishedSizes } })
+        .where(
+          and(
+            eq(schema.derivedMetadata.imageId, imageId),
+            eq(schema.derivedMetadata.kind, 'thumbnails')
+          )
+        )
+    await setPublishedSizes([])
+    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnails')
+    await setPublishedSizes([sizes[2], sizes[0], sizes[1]])
+    const thumbnails = sizes.map(({ size, width, height }) => ({
+      url: `${env.PUBLIC_THUMBNAILS_BASE_URL}/${imageId}/${size}.webp`,
+      width,
+      height
+    }))
+    expect(await apiMap()).toHaveProperty(
+      '_allmaps.image.thumbnails',
+      thumbnails
+    )
     const annotation = await annotations.handle(
       new Request(`${env.PUBLIC_ANNOTATIONS_BASE_URL}/maps/${map.id}`)
     )
-    const annotationResponse = await annotation.json()
-    expect(annotationResponse).toHaveProperty('body._allmaps.image.id')
-    expect(annotationResponse).not.toHaveProperty(
-      'body._allmaps.image.thumbnails'
+    expect(await annotation.json()).toHaveProperty(
+      'body._allmaps.image.thumbnails',
+      thumbnails
     )
     for (const path of ['/images', `/images/${imageId}`]) {
       const response = await rest.handle(
@@ -224,6 +243,7 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
     await storeImage(db, source)
     expect(await missingThumbnails(db, 'image', imageId)).toEqual([])
     await storeImage(db, { ...source, width: 1200 })
+    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnails')
     expect(await missingThumbnails(db, 'image', imageId)).toEqual([
       { id: imageId }
     ])

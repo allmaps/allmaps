@@ -248,6 +248,7 @@ export function createMapsRoutes(
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
+          env.PUBLIC_THUMBNAILS_BASE_URL,
           db,
           { ...queryParams, userRole, pagination },
           {
@@ -289,6 +290,7 @@ export function createMapsRoutes(
         )
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
+          env.PUBLIC_THUMBNAILS_BASE_URL,
           db,
           { ...queryParams, userRole },
           {
@@ -358,6 +360,7 @@ export function createMapsRoutes(
         const format = ext === 'geojson' ? 'geojson' : 'map'
         return queryMaps(
           env.PUBLIC_REST_BASE_URL,
+          env.PUBLIC_THUMBNAILS_BASE_URL,
           db,
           { mapId, ...(version ? { checksum: version } : {}) },
           { format, expectRows: true, singular: true }

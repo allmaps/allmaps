@@ -23,6 +23,7 @@
         "OAUTH_PROXY_URL": "https://dev.api.allmaps.org",
         "OAUTH_PROXY_ALLOWED_ORIGINS": "https://pr-*.preview.api.allmaps.org,https://pr-*.preview.console.allmaps.org",
         "BETTER_AUTH_DEVICE_VERIFICATION_URL": "https://dev.console.allmaps.org/cli/login",
+        "PUBLIC_THUMBNAILS_BASE_URL": "https://dev.thumbnails.allmaps.org",
         "PUBLIC_DOCS_BASE_URL": "https://dev.docs.allmaps.org",
         "PUBLIC_HOMEPAGE_BASE_URL": "https://dev.allmaps.org",
         "EMAIL_FROM": "noreply@allmaps.org",
@@ -45,6 +46,7 @@
   },
   "vars": {
     "BETTER_AUTH_DEVICE_VERIFICATION_URL": "https://console.allmaps.org/cli/login",
+    "PUBLIC_THUMBNAILS_BASE_URL": "https://thumbnails.allmaps.org",
     "PUBLIC_DOCS_BASE_URL": "https://docs.allmaps.org",
     "PUBLIC_HOMEPAGE_BASE_URL": "https://allmaps.org",
     "EMAIL_FROM": "noreply@allmaps.org"

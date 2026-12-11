@@ -82,9 +82,15 @@ dry-run URL substitutions and invoke the same single-image migration per result.
 
 ## Image thumbnails
 
-Request a published WebP at `https://thumbnails.allmaps.org/{imageId}/{size}.webp`
-using the canonical image ID and a size of `256`, `512`, or `1024`.
-For development, use `dev.thumbnails.allmaps.org`.
+Maps and annotation bodies include `_allmaps.image.thumbnails` when the source
+image has a current, nonempty set of published thumbnails. Each entry contains
+an absolute `url` and the encoded WebP's `width` and `height` in pixels. Entries
+are ordered by rendition size (256, 512, 1024). An image smaller than a requested
+size keeps its original dimensions.
+
+The API builds each URL from `PUBLIC_THUMBNAILS_BASE_URL`, the canonical image
+ID, and the rendition size, for example
+`https://thumbnails.allmaps.org/{imageId}/512.webp`.
 
 ## Map colors
 
