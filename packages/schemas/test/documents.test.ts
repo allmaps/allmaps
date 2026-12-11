@@ -86,6 +86,64 @@ test('the root JSON index links to every published document', async () => {
   assert.deepEqual(indexedPaths.sort(), publishedPaths.sort())
 })
 
+test('each Allmaps metadata IRI serves its documented vocabulary definition', async () => {
+  const site = new URL('../dist/site/', import.meta.url)
+  const metadata = await readJson<{
+    '@context': {
+      _allmaps: {
+        '@id': string
+        '@context': { allmaps: string } & Record<
+          string,
+          string | { '@id': string }
+        >
+      }
+    }
+  }>('../dist/site/annotation-metadata/1/context.json')
+  const property = metadata['@context']._allmaps
+  const scoped = property['@context']
+  const termIds = [property['@id']]
+  for (const value of Object.values(scoped)) {
+    const id = typeof value === 'string' ? value : value['@id']
+    if (id.startsWith('allmaps:'))
+      termIds.push(id.replace('allmaps:', scoped.allmaps))
+  }
+
+  const dir = 'annotation-metadata/1/'
+  const vocabulary = await readJson<NodeObject>(
+    '../dist/site/' + dir + 'vocabulary.json'
+  )
+  const definitions = await jsonld.expand(vocabulary, options)
+  assert.deepEqual(
+    definitions.map((node) => node['@id']).sort(),
+    termIds.sort()
+  )
+  const html = await readFile(new URL(dir + 'properties.html', site), 'utf8')
+  const rdfs = 'http://www.w3.org/2000/01/rdf-schema#'
+  for (const definition of definitions) {
+    const id = definition['@id']
+    assert.ok(typeof id === 'string')
+    const term = await readJson<NodeObject>(
+      '../dist/site' + new URL(id).pathname
+    )
+    assert.deepEqual(await jsonld.expand(term, options), [definition])
+    assert.deepEqual(definition['@type'], [
+      'http://www.w3.org/1999/02/22-rdf-syntax-ns#Property'
+    ])
+    const label = term['rdfs:label']
+    const comment = term['rdfs:comment']
+    assert.ok(typeof label === 'string' && label.length)
+    assert.ok(typeof comment === 'string' && comment.length)
+    assert.deepEqual(definition[rdfs + 'comment'], [
+      { '@language': 'en', '@value': comment }
+    ])
+    const path = term['rdfs:seeAlso'] as { '@id': string }
+    const parts = path['@id'].split('#')
+    assert.equal(parts[0], origin + '/' + dir + 'properties.html')
+    const row = html.split('<tr id="' + parts[1] + '">')[1]?.split('</tr>')[0]
+    assert.ok(row?.includes(comment), id)
+  }
+})
+
 test('annotation metadata has its own node and identifies nested pages by IRI', async () => {
   const id = 'https://annotations.allmaps.org/maps/a'
   const image = 'https://annotations.allmaps.org/images/b'
