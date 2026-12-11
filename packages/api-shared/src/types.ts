@@ -146,7 +146,13 @@ export type ApiMap = GeoreferencedMap & {
       | {
           id: string
           version: string
-          thumbnails?: { url: string; width: number; height: number }[]
+          thumbnail?: {
+            id: string
+            type: 'Image'
+            format: 'image/webp'
+            width: number
+            height: number
+          }[]
           canvases: {
             id: string
             manifests: {

@@ -163,7 +163,7 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
       publishThumbnails(db, { put }, backfillCodecs, imageId)
     ).rejects.toThrow('R2 unavailable')
     expect(await metadata()).toBeUndefined()
-    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnails')
+    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnail')
     expect(put).toHaveBeenCalledTimes(2)
     put.mockClear()
     fetchFn.mockClear()
@@ -211,22 +211,23 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
           )
         )
     await setPublishedSizes([])
-    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnails')
+    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnail')
     await setPublishedSizes([sizes[2], sizes[0], sizes[1]])
     const thumbnails = sizes.map(({ size, width, height }) => ({
-      url: `${env.PUBLIC_THUMBNAILS_BASE_URL}/${imageId}/${size}.webp`,
+      id: `${env.PUBLIC_THUMBNAILS_BASE_URL}/${imageId}/${size}.webp`,
+      type: 'Image',
+      format: 'image/webp',
       width,
       height
     }))
-    expect(await apiMap()).toHaveProperty(
-      '_allmaps.image.thumbnails',
-      thumbnails
-    )
+    const mapResponse = await apiMap()
+    expect(mapResponse).not.toHaveProperty('_allmaps.image.thumbnails')
+    expect(mapResponse).toHaveProperty('_allmaps.image.thumbnail', thumbnails)
     const annotation = await annotations.handle(
       new Request(`${env.PUBLIC_ANNOTATIONS_BASE_URL}/maps/${map.id}`)
     )
     expect(await annotation.json()).toHaveProperty(
-      'body._allmaps.image.thumbnails',
+      'body._allmaps.image.thumbnail',
       thumbnails
     )
     for (const path of ['/images', `/images/${imageId}`]) {
@@ -243,7 +244,7 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
     await storeImage(db, source)
     expect(await missingThumbnails(db, 'image', imageId)).toEqual([])
     await storeImage(db, { ...source, width: 1200 })
-    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnails')
+    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnail')
     expect(await missingThumbnails(db, 'image', imageId)).toEqual([
       { id: imageId }
     ])
