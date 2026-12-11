@@ -60,7 +60,7 @@ const DEFAULT_ERROR_CODES: ErrorCode[] = [
   'constructingtriangulatedwarpedmapfailed',
   'constructingwarpedmapfailed',
   'gcpincompleteresource',
-  'gcpincompleteregeo',
+  'gcpincompletegeo',
   'gcpsnotlinearlyindependent',
   'gcpsmissing',
   // 'gcpsamountlessthen2',

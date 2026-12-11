@@ -72,7 +72,7 @@ export type ErrorCode =
   | 'constructingtriangulatedwarpedmapfailed'
   | 'constructingwarpedmapfailed'
   | 'gcpincompleteresource'
-  | 'gcpincompleteregeo'
+  | 'gcpincompletegeo'
   | 'gcpsnotlinearlyindependent'
   | 'gcpsmissing'
   | 'gcpsamountlessthen2'
