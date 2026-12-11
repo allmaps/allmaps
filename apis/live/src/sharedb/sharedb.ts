@@ -67,6 +67,7 @@ export default class AllmapsShareDB {
   latestSnapshotByImageId = new Map<string, ShareDB.Snapshot>()
   persistEntries = new Map<string, PersistEntry>()
   private readonly pendingImports = new Set<Promise<void>>()
+  private readonly pendingPublications = new Set<Promise<void>>()
   commitsReceived = 0
   persistExecutions = 0
   persistErrors = 0
@@ -296,6 +297,7 @@ export default class AllmapsShareDB {
     await Promise.all(
       imageIds.map((imageId) => this.cleanupPersistEntry(imageId))
     )
+    await Promise.all(this.pendingPublications)
 
     this.logSnapshotMetrics(true)
   }
@@ -464,23 +466,30 @@ export default class AllmapsShareDB {
       }
       return { colorsChanged: await refreshMapColorInputs(tx, imageId) }
     })
-    if (saved && this.queueAnalysis) {
-      try {
-        await this.queueAnalysis(imageId)
-      } catch (error) {
-        console.error('Failed to queue map analysis for image', imageId, error)
-      }
+    if (!saved) return
+
+    // Keep network waits out of the per-image SQL chain. Explicit flushes and
+    // shutdown still wait for all publications started by the saved snapshots.
+    const { queueAnalysis, queueThumbnail } = this
+    if (queueAnalysis) {
+      this.publish(imageId, 'map analysis', () => queueAnalysis(imageId))
     }
-    if (saved && this.queueThumbnail) {
-      try {
+    if (queueThumbnail) {
+      this.publish(imageId, 'thumbnails', async () => {
         const missing = await missingThumbnails(this.db, 'image', imageId)
-        if (missing.length || saved.colorsChanged)
-          await this.queueThumbnail(imageId)
-      } catch (error) {
-        // The snapshot is committed. A later edit or import can queue the image again.
-        console.error('Failed to queue thumbnails for image', imageId, error)
-      }
+        if (missing.length || saved.colorsChanged) await queueThumbnail(imageId)
+      })
     }
+  }
+
+  private publish(imageId: string, task: string, send: () => Promise<void>) {
+    const job = Promise.resolve()
+      .then(send)
+      .catch((error) => {
+        console.error(`Failed to queue ${task} for image`, imageId, error)
+      })
+    this.pendingPublications.add(job)
+    void job.finally(() => this.pendingPublications.delete(job))
   }
 
   onWebSocketConnection(ws: WebSocket) {

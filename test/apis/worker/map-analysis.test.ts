@@ -17,6 +17,47 @@ import AllmapsShareDB from '../../../apis/live/src/sharedb/sharedb.ts'
 import { createTestContext } from '../test/helpers/context.ts'
 import { fixtureMap } from '../test/fixtures/map.ts'
 
+it('saves later edits while analysis and thumbnail publication are pending', async ({
+  onTestFinished
+}) => {
+  const { db, close } = await createTestContext({ seed: 'map' })
+  onTestFinished(close)
+  const [original] = await db.select().from(schema.maps)
+  const release = Promise.withResolvers<void>()
+  const analysis = vi.fn(() => release.promise)
+  const thumbnail = vi.fn(() => release.promise)
+  const live = new AllmapsShareDB({ db }, thumbnail, undefined, analysis)
+  let closing: Promise<void> | undefined
+  try {
+    const edited = structuredClone(fixtureMap)
+    edited.resourceMask[0] = [10, 10]
+    await live.updateMap(original.id, edited)
+    const entry = live.persistEntries.get(original.imageId)!
+    void entry.debouncedPersist.flush()
+    await vi.waitFor(() => {
+      expect(analysis).toHaveBeenCalledOnce()
+      expect(thumbnail).toHaveBeenCalledOnce()
+    })
+
+    edited.resourceMask[0] = [20, 20]
+    await live.updateMap(original.id, edited)
+    const closed = vi.fn()
+    closing = live.close().then(closed)
+    await vi.waitFor(() => {
+      expect(analysis).toHaveBeenCalledTimes(2)
+      expect(thumbnail).toHaveBeenCalledTimes(2)
+    })
+    const latest = await db.query.maps.findFirst({
+      where: { id: original.id, latest: true }
+    })
+    expect(latest?.map).toMatchObject({ resourceMask: edited.resourceMask })
+    expect(closed).not.toHaveBeenCalled()
+  } finally {
+    release.resolve()
+    await (closing ?? live.close())
+  }
+})
+
 it('analyzes only the current eligible revision and publishes a compact summary', async ({
   onTestFinished
 }) => {
