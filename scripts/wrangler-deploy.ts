@@ -56,7 +56,10 @@ const wranglerEnv = takeFlag(args, '--wrangler-env')
 const envFiles = takeAllFlags(args, '--dotenv-file')
 
 // These APIs use Hyperdrive exclusively. The checked-in zero IDs are local-only.
-const usesHyperdrive = ['rest', 'annotations'].includes(basename(resolve(cwd)))
+const workspace = basename(resolve(cwd))
+const usesHyperdrive = ['rest', 'annotations', 'iiif-processing'].includes(
+  workspace
+)
 if (usesHyperdrive) {
   hyperdriveTarget(
     readWorkerConfiguration(resolve(cwd, 'wrangler.jsonc')),
@@ -89,6 +92,8 @@ const varArgs: string[] = []
 for (const [key, value] of Object.entries(mergedEnv).sort(([a], [b]) =>
   a.localeCompare(b)
 )) {
+  // Only the thumbnail switch comes from the root profile for this Worker.
+  if (workspace === 'iiif-processing' && key !== 'THUMBNAILS_ENABLED') continue
   if (
     value === '' ||
     key === 'LIVE_IMPORT_SECRET' ||

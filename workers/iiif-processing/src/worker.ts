@@ -32,7 +32,9 @@ import { importResource } from './import-resource.js'
 import { publishThumbnails } from '@allmaps/api-shared/thumbnails'
 
 export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
-  protected readonly thumbnailsEnabled: boolean = true
+  private get thumbnailsEnabled() {
+    return this.env.THUMBNAILS_ENABLED === 'true'
+  }
 
   private databaseStep<T extends Rpc.Serializable<T>>(
     step: WorkflowStep,

@@ -25,6 +25,18 @@ import {
 
 type ApiEnvironment = ReturnType<typeof parseRestEnv>
 
+function thumbnailPublisher(
+  environment: Record<string, string | undefined>,
+  queue?: ProcessingQueue
+) {
+  if (environment.THUMBNAILS_ENABLED !== 'true' || !queue) return
+  return async (imageId: string) => {
+    await queue.sendBatch([
+      { body: { type: 'thumbnail', imageId }, contentType: 'json' }
+    ])
+  }
+}
+
 function createApps(db: Db, env: ApiEnvironment, queue?: ProcessingQueue) {
   const betterAuth = createAuth(env, db)
   const rest = createElysia<ApiEnvironment>({ adapter: nodeAdapter() })
@@ -106,7 +118,7 @@ export async function createPgliteContext(options: {
     )
     const shareDb = new AllmapsShareDB(
       { db },
-      undefined,
+      thumbnailPublisher(options.environment, options.processingQueue),
       createSavedEditPublisher(env, (req) => rest.handle(req))
     )
     resources.defer(() => closeShareDb(shareDb))
@@ -172,10 +184,11 @@ export async function createPostgresContext(
     await checkMigrations({
       query: async (query, values) => (await pool.query(query, values)).rows
     })
-    const apps = createApps(db, env, httpProcessingQueue(environment))
+    const queue = httpProcessingQueue(environment)
+    const apps = createApps(db, env, queue)
     shareDb = new AllmapsShareDB(
       { db },
-      undefined,
+      thumbnailPublisher(environment, queue),
       createSavedEditPublisher(env, (req) => apps.rest.handle(req))
     )
     const sharedDatabase = shareDb

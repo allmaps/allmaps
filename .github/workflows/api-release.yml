@@ -4,6 +4,8 @@ on:
   pull_request:
     paths: &api-paths
       - '.github/workflows/api-release.yml'
+      - '.env.dev'
+      - '.env.production'
       - 'apis/**'
       # API tests run SvelteKit sync for the Editor and import its API client.
       - 'apps/editor/**'

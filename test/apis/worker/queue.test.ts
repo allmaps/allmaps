@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import {
   batchImportTasks,
-  type ImportTask
+  type ImportTask,
+  type ProcessingTask
 } from '@allmaps/api-shared/processing'
 import worker, {
   IiifProcessing
@@ -120,16 +121,39 @@ it('processes every saved metadata page without running import or thumbnail step
   ])
 })
 
-it('skips thumbnail workflow steps when disabled locally', async () => {
-  const step = { do: vi.fn() }
-  const task = { type: 'thumbnail', imageId: '0123456789abcdef' } as const
-  const workflow = new LocalIiifProcessing({} as ExecutionContext, {} as Env)
-  await workflow.run(
-    { payload: task } as Parameters<typeof workflow.run>[0],
-    step as unknown as Parameters<typeof workflow.run>[1]
-  )
-  expect(step.do).not.toHaveBeenCalled()
-})
+it.each(['false', undefined])(
+  'skips thumbnail jobs but still imports and inspects manifests with THUMBNAILS_ENABLED=%s',
+  async (enabled) => {
+    const workflow = new IiifProcessing(
+      {} as ExecutionContext,
+      {
+        THUMBNAILS_ENABLED: enabled
+      } as Env
+    )
+    const step = { do: vi.fn().mockResolvedValueOnce({ id: 'manifest' }) }
+    const run = (payload: ProcessingTask) =>
+      workflow.run(
+        { payload } as Parameters<typeof workflow.run>[0],
+        step as unknown as Parameters<typeof workflow.run>[1]
+      )
+    await run({ type: 'thumbnail', imageId: '0123456789abcdef' })
+    await run({
+      type: 'map-colors',
+      imageId: '0123456789abcdef',
+      maps: [{ mapId: 'map', inputChecksum: '0'.repeat(32) }]
+    })
+    expect(step.do).not.toHaveBeenCalled()
+    await run({
+      type: 'import',
+      resourceType: 'manifest',
+      url: 'https://publisher.example/manifest'
+    })
+    expect(step.do.mock.calls.map(([name]) => name)).toEqual([
+      'Verify and save source',
+      'Inspect metadata, canvas offset 0'
+    ])
+  }
+)
 
 it('continues both imports to thumbnails while their shared manifest scan is queued', async () => {
   const manifestId = '0123456789abcdef'
@@ -144,6 +168,7 @@ it('continues both imports to thumbnails while their shared manifest scan is que
   })
   const status = vi.fn().mockResolvedValue({ status: 'queued' })
   const env = {
+    THUMBNAILS_ENABLED: 'true',
     PROCESS: { createBatch, get: async () => ({ status }) }
   } as unknown as Env
   const workflow = new IiifProcessing({} as ExecutionContext, env)
