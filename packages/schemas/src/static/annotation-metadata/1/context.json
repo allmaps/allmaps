@@ -1,0 +1,37 @@
+{
+  "@context": {
+    "@version": 1.1,
+    "_allmaps": {
+      "@id": "https://schemas.allmaps.org/map/_allmaps",
+      "@context": {
+        "allmaps": "https://schemas.allmaps.org/terms/",
+        "id": { "@id": "allmaps:georeferenceAnnotation", "@type": "@id" },
+        "version": {
+          "@id": "http://purl.org/dc/terms/hasVersion",
+          "@type": "@id"
+        },
+        "image": {
+          "@id": "allmaps:imageAnnotationPage",
+          "@context": { "id": "@id" }
+        },
+        "canvases": {
+          "@id": "allmaps:canvasAnnotationPage",
+          "@container": "@set"
+        },
+        "manifests": {
+          "@id": "allmaps:manifestAnnotationPage",
+          "@container": "@set"
+        },
+        "prominentColors": {
+          "@id": "allmaps:prominentColors",
+          "@container": "@list"
+        },
+        "rgb": { "@id": "allmaps:rgb", "@container": "@list" },
+        "share": "allmaps:sampledPixelFraction",
+        "year": "allmaps:inferredMapYear",
+        "scale": "allmaps:resourcePixelsPerGroundMetre",
+        "area": "allmaps:maskAreaSquareMetres"
+      }
+    }
+  }
+}
