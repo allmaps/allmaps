@@ -145,12 +145,14 @@ function getAllmaps(
   thumbnailsBaseUrl?: string
 ) {
   const image = dbRow.image
-  const thumbnails =
+  const thumbnail =
     thumbnailsBaseUrl && image?.thumbnails?.sizes.length
       ? image.thumbnails.sizes
           .toSorted((a, b) => a.size - b.size)
           .map(({ size, width, height }) => ({
-            url: `${thumbnailsBaseUrl.replace(/\/$/, '')}/${image.id}/${size}.webp`,
+            id: `${thumbnailsBaseUrl.replace(/\/$/, '')}/${image.id}/${size}.webp`,
+            type: 'Image' as const,
+            format: 'image/webp' as const,
             width,
             height
           }))
@@ -162,7 +164,7 @@ function getAllmaps(
       ? {
           id: urls.image(dbRow.image.id),
           version: urls.image(dbRow.image.id, dbRow.imageChecksum),
-          thumbnails,
+          thumbnail,
           canvases: dbRow.image.canvases.map((canvas) => ({
             id: urls.canvas(canvas.id),
             manifests: canvas.manifests.map((manifest) => ({

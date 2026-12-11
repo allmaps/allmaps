@@ -4,6 +4,9 @@ import { expect, it, vi } from 'vitest'
 
 import { toDbMap3 } from '@allmaps/api-shared'
 import { schema } from '@allmaps/db'
+import { publishThumbnails } from '@allmaps/api-shared/thumbnails'
+import { fetchIiifDocument, fetchIiifResource } from '@allmaps/api-shared/db'
+import { ThumbnailBackfillHosts } from '../../../tools/apis/src/thumbnail-backfill-hosts.ts'
 import { backfillCommand } from '../../../tools/apis/src/backfill-cli.ts'
 import {
   countCandidates,
@@ -205,7 +208,163 @@ it('paces thumbnails by hostname within and between pages', async ({
     [[messages[1]]],
     [[messages[100]]]
   ])
+
+  // The host blocked in the first round also has a candidate on the next page.
+  const policy = new ThumbnailBackfillHosts()
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValue(new Response(null, { status: 429 }))
+  onTestFinished(() => fetch.mockRestore())
+  const visited: string[] = []
+  pause.mockClear()
+  const attempted = await runBackfill(
+    db,
+    'thumbnails',
+    async (ids) => {
+      visited.push(...ids)
+      if (ids.includes(messages[0])) {
+        await expect(
+          policy.publish(async (request) => {
+            await request(images[0].uri, {})
+          })
+        ).rejects.toThrow('HTTP 429')
+      }
+    },
+    101,
+    (host) => policy.defer(host)
+  )
+  expect(attempted).toBe(100)
+  expect(visited).toEqual([
+    messages[0],
+    ...messages.slice(2, 100),
+    messages[101]
+  ])
+  expect(policy.skipped.get('shared.example')).toEqual({
+    reason: 'HTTP 429',
+    deferred: 2
+  })
+  expect(pause.mock.calls).toEqual([[2000]])
 })
+
+async function missingInfoPublisher(policy: ThumbnailBackfillHosts) {
+  const { db, close } = await createTestContext({ seed: 'map' })
+  const [image] = await db
+    .update(schema.images)
+    .set({ data: null, checksum: null })
+    .returning()
+  return {
+    close,
+    host: new URL(image.uri).hostname,
+    publish: () =>
+      policy.publish((publisherFetch) =>
+        publishThumbnails(
+          db,
+          { put: vi.fn() },
+          {
+            publisherFetch,
+            decodeJpeg: vi.fn(),
+            encodeThumbnails: vi.fn()
+          },
+          image.id
+        )
+      )
+  }
+}
+
+it('counts failures per image across metadata and pixels and resets after recovery', async ({
+  onTestFinished
+}) => {
+  const policy = new ThumbnailBackfillHosts()
+  const publisher = await missingInfoPublisher(policy)
+  onTestFinished(publisher.close)
+  const host = publisher.host
+  const url = 'https://' + host + '/iiif/map'
+  const fetch = vi.spyOn(globalThis, 'fetch')
+  onTestFinished(() => fetch.mockRestore())
+  const attempt = (status: number, body: string) => {
+    fetch
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(new Response(body, { status }))
+    return policy.publish(async (request) => {
+      await fetchIiifDocument(
+        url + '/info.json',
+        'image',
+        [host],
+        undefined,
+        request
+      )
+      await fetchIiifResource(
+        url + '/pixels.jpg',
+        undefined,
+        undefined,
+        request
+      )
+    })
+  }
+  await expect(attempt(403, 'Forbidden')).rejects.toThrow()
+  await expect(attempt(503, 'Unavailable')).rejects.toThrow()
+  expect(await attempt(200, 'pixels')).toBe(true)
+  await expect(attempt(503, 'Unavailable')).rejects.toThrow()
+  await expect(attempt(404, 'Missing')).rejects.toThrow()
+  for (const body of [
+    'malformed JSON',
+    '<html>Unavailable</html>',
+    '<html>Unavailable</html>'
+  ]) {
+    fetch.mockResolvedValueOnce(new Response(body))
+    await expect(publisher.publish()).rejects.toThrow()
+  }
+  expect(policy.skipped.size).toBe(0)
+  const timeout = new DOMException('Timed out', 'TimeoutError')
+  fetch.mockRejectedValueOnce(timeout)
+  await expect(
+    policy.publish(async (request) => {
+      await fetchIiifResource(
+        url,
+        undefined,
+        AbortSignal.abort(timeout),
+        request
+      )
+    })
+  ).rejects.toThrow()
+  expect(policy.skipped.get(host)?.reason).toBe('publisher timeout')
+  expect(new ThumbnailBackfillHosts().defer(host)).toBe(false)
+})
+
+it.for([200, 403])(
+  'skips a CAPTCHA on HTTP %i and guards redirects before contacting that host again',
+  async (status, { onTestFinished }) => {
+    const policy = new ThumbnailBackfillHosts()
+    const fetch = vi.spyOn(globalThis, 'fetch')
+    onTestFinished(() => fetch.mockRestore())
+    const publisher = await missingInfoPublisher(policy)
+    onTestFinished(publisher.close)
+    const target = 'https://' + publisher.host + '/challenge'
+    fetch.mockResolvedValueOnce(
+      new Response('<html><div class="g-recaptcha"></div></html>', { status })
+    )
+    await expect(publisher.publish()).rejects.toThrow()
+    fetch.mockResolvedValueOnce(
+      new Response(null, { status: 302, headers: { location: target } })
+    )
+    expect(
+      await policy.publish(async (request) => {
+        await fetchIiifResource(
+          'https://library.example/image.jpg',
+          undefined,
+          undefined,
+          request
+        )
+      })
+    ).toBe(false)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(policy.skipped.get(publisher.host)).toEqual({
+      reason: 'publisher challenge',
+      deferred: 1
+    })
+    expect(policy.skipped.has('library.example')).toBe(false)
+  }
+)
 
 it('rejects thumbnail backfills on dev before connecting to the database or queue', async () => {
   await expect(
