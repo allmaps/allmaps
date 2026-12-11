@@ -214,6 +214,7 @@ if (
   if (lane) {
     const job = jobs.find((job) => job.name === lane)
     console.log('enabled=' + Boolean(job))
-    if (job) console.log('config=' + JSON.stringify(job))
+    // Actions evaluates fromJSON in step env even when the lane is skipped.
+    console.log('config=' + JSON.stringify(job ?? {}))
   } else console.log(JSON.stringify(jobs))
 }
