@@ -12,10 +12,19 @@ import { ResourceFetchError } from '@allmaps/stdlib'
 import { getPgContext, type PgDb } from '@allmaps/db'
 import { ResponseError } from '@allmaps/api-shared'
 import {
+  batchImportTasks,
   processingTaskSchema,
   type ProcessingTask
 } from '@allmaps/api-shared/processing'
-import { missingThumbnails } from '@allmaps/api-shared/db'
+import {
+  liveMapTarget,
+  resolveMapImages,
+  saveMapsToLive
+} from '@allmaps/api-shared/map-imports'
+import {
+  missingThumbnails,
+  uploadedMapManifestTasks
+} from '@allmaps/api-shared/db'
 import { getMetadataProcessors } from '@allmaps/iiif-inspector'
 import { deriveMetadata, type MetadataPage } from './derive-metadata.js'
 import { importResource } from './import-resource.js'
@@ -132,6 +141,20 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
     if (!parsed.success)
       throw new NonRetryableError('Invalid IIIF processing message')
     const task = parsed.data
+    if (task.type === 'replace-maps') {
+      await this.databaseStep(step, 'Resolve uploaded images', (db) =>
+        resolveMapImages(db, task.maps)
+      )
+      await step.do('Save maps to Live', async () => {
+        await saveMapsToLive(liveMapTarget(this.env), task.maps)
+      })
+      await this.databaseStep(step, 'Queue parent manifests', async (db) => {
+        const tasks = await uploadedMapManifestTasks(db, task.maps)
+        for (const batch of batchImportTasks(tasks))
+          await this.env.IIIF_QUEUE.sendBatch(batch)
+      })
+      return
+    }
     if (task.type === 'map-colors') {
       if (!this.thumbnailsEnabled) return
       const { thumbnailDetector } = await import('./map-colors.js')

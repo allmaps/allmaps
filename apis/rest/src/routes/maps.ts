@@ -1,4 +1,9 @@
-import { serviceBaseUrl } from '@allmaps/api-shared/service-auth'
+import {
+  LiveImportError,
+  liveMapTarget,
+  resolveMapImages,
+  saveMapsToLive
+} from '@allmaps/api-shared/map-imports'
 import {
   readBrowsePage,
   paginationQueryProperties,
@@ -9,6 +14,7 @@ import {
   setCacheControl
 } from '@allmaps/api-shared'
 import { t } from 'elysia'
+import { ZodError } from 'zod'
 import type { DocumentDecoration } from 'elysia'
 
 import {
@@ -28,7 +34,6 @@ import {
   queryMaps,
   queryChecksums,
   archiveMap,
-  resolveImageServices,
   uploadedMapManifestTasks
 } from '@allmaps/api-shared/db'
 
@@ -92,63 +97,20 @@ const mapRoute = new RegExpRoute<{
   }
 )
 
-async function writeMaps(
+async function updateMap(
   db: Db,
   env: RestEnv,
   body: unknown,
-  queue?: ProcessingQueue,
-  mapId?: string
+  queue: ProcessingQueue | undefined,
+  mapId: string
 ) {
-  if (!env.LIVE_IMPORT_SECRET) {
-    return error(503, 'Georeference imports are not configured')
-  }
-
-  const path =
-    mapId === undefined ? '/maps' : `/maps/${encodeURIComponent(mapId)}`
-  const url = serviceBaseUrl(env.PUBLIC_LIVE_BASE_URL)
-  if (!url) return error(503, 'Live imports require HTTPS or local HTTP')
-  url.pathname = url.pathname.replace(/\/+$/, '') + path
-
-  const mapOrMaps = validateGeoreferencedMap(body)
-  if (mapId !== undefined && Array.isArray(mapOrMaps))
+  const target = liveMapTarget(env, mapId)
+  const map = validateGeoreferencedMap(body)
+  if (Array.isArray(map))
     throw new ResponseError('body must be a single map', 400)
-
-  const maps = Array.isArray(mapOrMaps) ? mapOrMaps : [mapOrMaps]
-  const serviceUris = new Set(
-    maps
-      .filter((map) => map.resource.type !== 'Canvas')
-      .map((map) => map.resource.id)
-  )
-  for (const uri of serviceUris) await resolveImageServices(db, [uri])
-
-  const response = await fetch(url.href, {
-    method: mapId === undefined ? 'POST' : 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${env.LIVE_IMPORT_SECRET}`
-    },
-    redirect: 'manual',
-    body: JSON.stringify(mapOrMaps)
-  })
-
-  if (response.status >= 300 && response.status < 400) {
-    return error(502, 'Live import returned a redirect')
-  }
-  if (response.status === 401 || response.status === 403) {
-    return error(502, 'Live import authentication failed')
-  }
-  if (response.status === 503) {
-    return error(503, 'Georeference imports are unavailable')
-  }
-
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}))
-    throw new ResponseError(
-      (data as { error?: string }).error ?? `Live API error ${response.status}`,
-      response.status
-    )
-  }
-  const saved = (await response.json()) as object | object[]
+  const maps = [map]
+  await resolveMapImages(db, maps)
+  const saved = await saveMapsToLive(target, map)
   try {
     const tasks = await uploadedMapManifestTasks(db, maps)
     for (const batch of batchImportTasks(tasks)) {
@@ -314,9 +276,37 @@ export function createMapsRoutes(
     )
     .post(
       '/maps',
-      async ({ env, db, body, set }) => {
+      async ({ body, env, set }) => {
         setCacheControl(set, 'private-no-store')
-        return writeMaps(db, env, body, queue)
+        if (!env.LIVE_IMPORT_SECRET)
+          return error(503, 'Georeference imports are not configured')
+        let validated: ReturnType<typeof validateGeoreferencedMap>
+        try {
+          validated = validateGeoreferencedMap(body)
+        } catch (cause) {
+          if (cause instanceof ZodError)
+            return error(400, 'Invalid georeferenced map')
+          throw cause
+        }
+        const maps = Array.isArray(validated) ? validated : [validated]
+        if (!maps.length)
+          throw new ResponseError('Expected at least one map', 400)
+        // The Live API accepts a maximum JSON request body of 100 KiB.
+        if (
+          new TextEncoder().encode(JSON.stringify(maps)).byteLength >
+          100 * 1024
+        )
+          throw new ResponseError('Map upload exceeds 100 KiB', 413)
+        if (!queue)
+          throw new ResponseError('Map import queue is unavailable', 503)
+        const [batch] = batchImportTasks([{ type: 'replace-maps', maps }])
+        try {
+          await queue.sendBatch(batch)
+        } catch (cause) {
+          console.error('Map import queue submission failed', cause)
+          throw new ResponseError('Map import queue is unavailable', 503)
+        }
+        return new Response(null, { status: 202 })
       },
       {
         admin: true,
@@ -324,8 +314,12 @@ export function createMapsRoutes(
           ...adminDetail,
           summary: 'Replace maps on one or more images',
           description:
-            '**Replace all current maps on each submitted image.** Send one `GeoreferencedMap` object or an array of them. Include every map you want to keep on each image. The response groups `mapIds` by `imageId` and `imageUri`. Allmaps admins only. ' +
-            manifestProcessingDescription,
+            '**Replace all current maps on each submitted image.** Send one `GeoreferencedMap` object or an array of them. Include every map you want to keep on each image. Returns an empty HTTP 202 after the complete upload is queued. A background worker resolves images, saves maps, and schedules parent manifests. Allmaps admins only.',
+          responses: {
+            202: { description: 'Map upload accepted for processing' },
+            413: { description: 'Map upload exceeds 100 KiB' },
+            503: { description: 'Map import queue is unavailable' }
+          },
           tags: ['Maps'],
           requestBody: replaceMapsRequestBody
         }
@@ -381,7 +375,13 @@ export function createMapsRoutes(
       '/maps/:mapId',
       async ({ env, db, params, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return writeMaps(db, env, body, queue, params.mapId)
+        try {
+          return await updateMap(db, env, body, queue, params.mapId)
+        } catch (cause) {
+          if (cause instanceof LiveImportError)
+            return error(cause.status, cause.message)
+          throw cause
+        }
       },
       {
         admin: true,

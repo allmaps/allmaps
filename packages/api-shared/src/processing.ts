@@ -1,3 +1,4 @@
+import { GeoreferencedMapSchema } from '@allmaps/annotation'
 import { z } from 'zod'
 import { ResponseError } from './shared/errors.js'
 
@@ -50,6 +51,10 @@ export type MapColorsTask = z.infer<typeof mapColorsTaskSchema>
 
 export const processingTaskSchema = z.discriminatedUnion('type', [
   importTaskSchema,
+  z.object({
+    type: z.literal('replace-maps'),
+    maps: z.array(GeoreferencedMapSchema).min(1)
+  }),
   thumbnailTaskSchema,
   mapColorsTaskSchema,
   z.object({

@@ -60,7 +60,8 @@ These standalone commands retain their configured PostgreSQL connection; use
 `pnpm dev:apis` for the shared PGlite database.
 
 To enable admin georeference imports in the local runner, set
-`LIVE_IMPORT_SECRET` in `.env.localhost.local`. REST and Live share that value.
+`LIVE_IMPORT_SECRET` in `.env.localhost.local`. REST and Live share that value. Supply the same `LIVE_IMPORT_SECRET` to local
+Wrangler in `workers/iiif-processing/.env.dev.local` when testing queued map uploads.
 See the [Live API setup instructions](../../apis/live/README.md#configure-http-imports).
 
 ### Share PGlite with Wrangler

@@ -7,8 +7,23 @@ import { uploadedMapManifestTasks } from '@allmaps/api-shared/db'
 import type { ImportTask, ProcessingTask } from '@allmaps/api-shared/processing'
 import { deriveMetadata } from '../../../workers/iiif-processing/src/derive-metadata.ts'
 import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
+import { IiifProcessing } from '../../../workers/iiif-processing/src/worker.ts'
 import { fixtureMap } from '../test/fixtures/map.ts'
 import { createTestContext, type TestContext } from '../test/helpers/context.ts'
+
+vi.mock('cloudflare:workers', () => ({
+  WorkflowEntrypoint: class {
+    protected readonly env: Env
+    constructor(_context: unknown, env: Env) {
+      this.env = env
+    }
+  }
+}))
+vi.mock('cloudflare:workflows', () => ({ NonRetryableError: Error }))
+vi.mock('@allmaps/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@allmaps/db')>()),
+  getPgContext: () => ({ db: context.db, close: async () => {} })
+}))
 
 let context: TestContext
 let cookie: string
@@ -111,11 +126,32 @@ it.for(['maps first', 'manifest first', 'overlapping'] as const)(
           body: JSON.stringify(body)
         })
       )
-      expect(response.status).toBe(path === '/maps' ? 200 : 202)
-      if (path === '/maps')
-        expect(await response.json()).toMatchObject(
-          maps.map((m) => ({ imageId: generateId(m.resource.id) }))
+      expect(response.status).toBe(202)
+      expect(await response.text()).toBe('')
+      if (path === '/maps') {
+        const task = messages.findLast((task) => task.type === 'replace-maps')
+        expect(task?.maps).toEqual(maps)
+        const workflow = new IiifProcessing(
+          {} as ExecutionContext,
+          {
+            ...env,
+            HYPERDRIVE: { connectionString: 'test' },
+            IIIF_QUEUE: {
+              sendBatch: async (batch: { body: ProcessingTask }[]) => {
+                messages.push(...batch.map((message) => message.body))
+              }
+            }
+          } as unknown as Env
         )
+        const step = {
+          do: (_name: string, ...args: unknown[]) =>
+            (args.at(-1) as () => Promise<unknown>)()
+        }
+        await workflow.run(
+          { payload: task } as Parameters<typeof workflow.run>[0],
+          step as unknown as Parameters<typeof workflow.run>[1]
+        )
+      }
     }
     const imports = () =>
       messages.filter(
