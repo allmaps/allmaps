@@ -75,38 +75,6 @@ const mapExample = {
   transformation: { type: 'polynomial', options: { order: 1 } }
 }
 
-const mapSchemas = [2, 1].map((version) => ({
-  $ref: `https://schemas.allmaps.org/map/${version}/schema.json`
-}))
-
-const replaceMapsRequestBody: DocumentDecoration['requestBody'] = {
-  required: true,
-  content: {
-    'application/json': {
-      schema: {
-        anyOf: [
-          ...mapSchemas,
-          ...mapSchemas.map((items) => ({ type: 'array' as const, items }))
-        ]
-      },
-      examples: {
-        single: { summary: 'One map', value: mapExample },
-        batch: { summary: 'Map array', value: [mapExample] }
-      }
-    }
-  }
-}
-
-const updateMapRequestBody: DocumentDecoration['requestBody'] = {
-  required: true,
-  content: {
-    'application/json': {
-      schema: { anyOf: mapSchemas },
-      example: mapExample
-    }
-  }
-}
-
 const mapRoute = new RegExpRoute<{
   mapId: string
   version?: string
@@ -206,8 +174,41 @@ const manifestProcessingDescription =
 
 export function createMapsRoutes(
   betterAuth: BetterAuthContext,
+  schemasBaseUrl: string,
   queue?: ProcessingQueue
 ) {
+  const mapSchemas = [2, 1].map((version) => ({
+    $ref: new URL(`/map/${version}/schema.json`, schemasBaseUrl).href
+  }))
+
+  const replaceMapsRequestBody: DocumentDecoration['requestBody'] = {
+    required: true,
+    content: {
+      'application/json': {
+        schema: {
+          anyOf: [
+            ...mapSchemas,
+            ...mapSchemas.map((items) => ({ type: 'array' as const, items }))
+          ]
+        },
+        examples: {
+          single: { summary: 'One map', value: mapExample },
+          batch: { summary: 'Map array', value: [mapExample] }
+        }
+      }
+    }
+  }
+
+  const updateMapRequestBody: DocumentDecoration['requestBody'] = {
+    required: true,
+    content: {
+      'application/json': {
+        schema: { anyOf: mapSchemas },
+        example: mapExample
+      }
+    }
+  }
+
   return createElysia({
     name: 'maps-routes'
   })
