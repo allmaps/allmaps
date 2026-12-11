@@ -19,7 +19,10 @@ export function analyzeMap(stored: DbMap): MapAnalysis {
     type: 'GeoreferencedMap' as const,
     id: map.id,
     resource: { ...map.resource, id: map.resource.uri },
-    gcps: Object.values(map.gcps),
+    // Match Editor's numbering, including incomplete and unindexed points.
+    gcps: Object.values(map.gcps).sort(
+      (gcpA, gcpB) => (gcpA.index ?? 0) - (gcpB.index ?? 0)
+    ),
     resourceMask: map.resourceMask,
     transformation: toGeoreferencedMapTransformation(map.transformation),
     resourceCrs:

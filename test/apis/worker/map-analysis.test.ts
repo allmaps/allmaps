@@ -184,8 +184,17 @@ it('summarizes repeated warnings and errors once while retaining each finding', 
     { resource: [50, 25], geo: map.gcps[0].geo },
     { resource: [975, 25], geo: map.gcps[1].geo }
   )
-  const { summary, findings } = analyzeMap(await toDbMap3(map))
-  expect(findings.filter((f) => f.code === 'gcpoutsidemask')).toHaveLength(6)
+  const stored = await toDbMap3(map)
+  // JSONB key order can differ from the order shown in Editor.
+  stored.gcps = Object.fromEntries(Object.entries(stored.gcps).reverse())
+  const { summary, findings } = analyzeMap(stored)
+  const outside = findings.filter((f) => f.code === 'gcpoutsidemask')
+  expect(outside).toHaveLength(6)
+  expect(outside[0]).toMatchObject({
+    gcpIndex: 0,
+    resourcePoint: map.gcps[0].resource,
+    message: expect.stringContaining('GCP 1 ')
+  })
   expect(findings.filter((f) => f.code === 'gcpgeorepeatedpoint')).toHaveLength(
     2
   )
