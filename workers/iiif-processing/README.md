@@ -2,7 +2,7 @@
 
 Each queue message starts a Cloudflare Workflow that fetches an image information document or manifest and writes it through Hyperdrive. After an Editor edit commits, Live supplies an expected canonical Allmaps ID and a parsed-resource checksum as a change hint. The worker checks for an existing match under the publisher lock, otherwise it fetches the publisher’s current document and verifies its identity. An explicit import without an expected ID can pin the submitted document with its raw checksum. For an organization-scoped import, supply `domains` to restrict the fetched URL, redirects and parsed IIIF identifiers.
 
-The queue uses the message ID as the Workflow instance ID so redeliveries can acknowledge an existing instance. The dead-letter queue receives messages that exhaust their retries while starting a Workflow. Once the instance starts, its step retries and final import result are visible in Cloudflare Workflows.
+Except for analysis backfills, the queue uses the message ID as the Workflow instance ID so redeliveries can acknowledge an existing instance. The dead-letter queue receives messages that exhaust their retries while starting a Workflow. Once the instance starts, its step retries and final import result are visible in Cloudflare Workflows.
 
 Map uploads accepted by REST run in the same workflow. At most two instances
 run concurrently per environment, including map, manifest and thumbnail jobs.
@@ -252,6 +252,14 @@ scale and angular distortion is in degrees.
 Use **Backfill map analysis** or the CLI to populate missing results. The
 backfill counts maps, honors the same quiet period, and sends work through the
 queue. An existing, current result is skipped on subsequent runs.
+
+Backfill messages for the same image, map, snapshot version, checksum and
+analysis processor version share a Workflow ID. Restarting a scan can send
+another queue message, but it joins the existing Workflow. If the previous
+attempt errored or was terminated, the next submission starts one shared
+successor. The snapshot version lets a later edit restore an earlier checksum.
+Live edits keep their queue message IDs. Messages queued before this change
+also keep their original IDs.
 
 ```sh
 pnpm iiif:backfill map-analysis --env production --dry-run

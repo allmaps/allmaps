@@ -112,10 +112,12 @@ it('analyzes only the current eligible revision and publishes a compact summary'
   expect(await enqueueMapAnalysis(db, queue, { limit: 1 })).toBe(1)
   const old = queued()
   expect(old.delay).toBe(0)
+  expect(old.task.backfillMapVersion).toBe(original.version)
   const edited = structuredClone(fixtureMap)
   edited.gcps[0].geo = [4.9, 52.369]
   await edit(edited)
   const intermediate = queued()
+  expect(intermediate.task).not.toHaveProperty('backfillMapVersion')
   edited.gcps[0].geo = [4.904, 52.369]
   await edit(edited)
   const current = queued()
