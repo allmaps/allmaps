@@ -1,4 +1,5 @@
-import { and, asc, eq, gte, isNotNull, isNull, or } from 'drizzle-orm'
+import { and, asc, eq, gte, isNotNull, isNull, type SQL } from 'drizzle-orm'
+import { unionAll } from 'drizzle-orm/pg-core'
 import { yearProcessor } from '@allmaps/iiif-inspector'
 import { schema, type Db } from '@allmaps/db'
 
@@ -7,8 +8,9 @@ import { schema, type Db } from '@allmaps/db'
 export function mapYear(db: Db, imageId: typeof schema.maps.imageId) {
   const { canvasesToImages, manifestsToCanvases, manifests, derivedMetadata } =
     schema
-  const candidates = db.$with('year_candidates').as(
-    db
+
+  function selectYears(canvasFilter: SQL) {
+    return db
       .selectDistinct({
         year: derivedMetadata.value,
         manifestLevel: isNull(derivedMetadata.canvasId).as('manifest_level')
@@ -24,10 +26,7 @@ export function mapYear(db: Db, imageId: typeof schema.maps.imageId) {
         and(
           eq(derivedMetadata.manifestId, manifests.id),
           eq(derivedMetadata.sourceChecksum, manifests.checksum),
-          or(
-            eq(derivedMetadata.canvasId, canvasesToImages.canvasId),
-            isNull(derivedMetadata.canvasId)
-          )
+          canvasFilter
         )
       )
       .where(
@@ -38,7 +37,17 @@ export function mapYear(db: Db, imageId: typeof schema.maps.imageId) {
           isNotNull(derivedMetadata.value)
         )
       )
+  }
+
+  // Separate lookups let Postgres use the partial indexes for canvas and
+  // manifest metadata. Each branch returns distinct years at a single level.
+  const canvasYears = selectYears(
+    eq(derivedMetadata.canvasId, canvasesToImages.canvasId)
   )
+  const manifestYears = selectYears(isNull(derivedMetadata.canvasId))
+  const candidates = db
+    .$with('year_candidates')
+    .as(unionAll(canvasYears, manifestYears))
   const preferredLevel = db
     .select({ level: candidates.manifestLevel })
     .from(candidates)
