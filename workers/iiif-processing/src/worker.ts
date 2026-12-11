@@ -9,11 +9,13 @@ import {
   type WorkflowStep
 } from 'cloudflare:workers'
 import { NonRetryableError } from 'cloudflare:workflows'
+import { generateId } from '@allmaps/id/sync'
 import { ResourceFetchError } from '@allmaps/stdlib'
 import { getPgContext, type PgDb } from '@allmaps/db'
 import { ResponseError } from '@allmaps/api-shared'
 import {
   batchImportTasks,
+  mapProcessors,
   processingTaskSchema,
   type ProcessingTask
 } from '@allmaps/api-shared/processing'
@@ -97,24 +99,13 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
   ) {
     const workflows = this.env.PROCESS
     return step.do('Join manifest scan', async () => {
-      // A later submission can retry an exhausted scan. Concurrent callers
-      // choose the same successor and Cloudflare admits only one instance.
-      for (let attempt = 0; ; attempt++) {
-        const id = attempt ? scanId + '-' + attempt : scanId
-        const { errors } = await workflows.createBatch({
-          instances: [
-            {
-              id,
-              params: { type: 'scan-manifest', manifestId, checksum }
-            }
-          ]
-        })
-        if (!errors.length) return id
-        if (errors[0].code !== 10405) throw new Error(errors[0].message)
-        const existing = await workflows.get(id)
-        const { status } = await existing.status()
-        if (status !== 'errored' && status !== 'terminated') return id
-      }
+      const params = { type: 'scan-manifest', manifestId, checksum } as const
+      const { errors } = await workflows.createBatch({
+        instances: [{ id: scanId, params }]
+      })
+      if (!errors.length) return scanId
+      if (errors[0].code !== 10405) throw new Error(errors[0].message)
+      return joinWorkflow(workflows, scanId, params)
     })
   }
 
@@ -234,20 +225,65 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
   }
 }
 
+// A later submission can retry an exhausted Workflow. Concurrent callers
+// choose the same successor and Cloudflare admits only one instance.
+async function joinWorkflow(
+  workflows: Env['PROCESS'],
+  baseId: string,
+  params: ProcessingTask
+) {
+  let id = baseId
+  for (let attempt = 1; ; attempt++) {
+    const existing = await workflows.get(id)
+    const { status } = await existing.status()
+    if (status === 'unknown')
+      throw new Error('Unknown Workflow status for ' + id)
+    if (status !== 'errored' && status !== 'terminated') return id
+    id = baseId + '-' + attempt
+    const { errors } = await workflows.createBatch({
+      instances: [{ id, params }]
+    })
+    if (!errors.length) return id
+    if (errors[0].code !== 10405) throw new Error(errors[0].message)
+  }
+}
+
+function workflowId({ id, body }: Message<ProcessingTask>) {
+  if (body?.type !== 'map-analysis' || body.backfillMapVersion === undefined)
+    return id
+  // A revert can restore a checksum after a newer result replaced it.
+  const key = [body.imageId, body.mapId, body.checksum, body.backfillMapVersion]
+  return `analysis-v${mapProcessors.analysis.version}-${generateId(JSON.stringify(key), 32)}`
+}
+
 export default {
   async queue(batch: MessageBatch<ProcessingTask>, env: Env) {
-    const { errors } = await env.PROCESS.createBatch({
-      instances: batch.messages.map((message) => ({
-        id: message.id,
-        params: message.body
-      }))
-    })
-    // A redelivery can find the instance already running or completed.
-    const failedIndices = new Set(
-      errors.filter((error) => error.code !== 10405).map((error) => error.index)
+    const instances = batch.messages.map((message) => ({
+      id: workflowId(message),
+      params: message.body
+    }))
+    const { errors } = await env.PROCESS.createBatch({ instances })
+    const failed = new Set<number>()
+    await Promise.all(
+      errors.map(async ({ index, code }) => {
+        // 10415 duplicates an earlier entry in this same batch.
+        if (code === 10415) return
+        if (code !== 10405) {
+          failed.add(index)
+          return
+        }
+        const { id, params } = instances[index]
+        if (id === batch.messages[index].id) return // ordinary redelivery
+        try {
+          await joinWorkflow(env.PROCESS, id, params)
+        } catch (error) {
+          console.error('Failed to join analysis Workflow', id, error)
+          failed.add(index)
+        }
+      })
     )
     for (const [index, message] of batch.messages.entries()) {
-      if (failedIndices.has(index)) message.retry()
+      if (failed.has(index)) message.retry()
       else message.ack()
     }
   }

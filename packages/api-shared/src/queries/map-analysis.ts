@@ -101,6 +101,7 @@ export async function enqueueMapAnalysis(
         imageId: maps.imageId,
         mapId: maps.id,
         checksum: maps.checksum,
+        version: maps.version,
         age: sql<number>`floor(extract(epoch from now() - ${maps.updatedAt}))::int`
       })
       .from(maps)
@@ -117,11 +118,13 @@ export async function enqueueMapAnalysis(
       .orderBy(maps.imageId, maps.id)
       .limit(pageSize)
     if (!page.length) break
-    const tasks = page.map(({ imageId, mapId, checksum }) => ({
+    const tasks = page.map(({ imageId, mapId, checksum, version }) => ({
       type: 'map-analysis' as const,
       imageId,
       mapId,
-      checksum
+      checksum,
+      // Live submits one image at a time. Only backfills share Workflow IDs.
+      ...(options.imageId ? {} : { backfillMapVersion: version })
     }))
     let index = 0
     for (const batch of batchImportTasks(tasks)) {
