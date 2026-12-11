@@ -82,9 +82,11 @@ dry-run URL substitutions and invoke the same single-image migration per result.
 
 ## Image thumbnails
 
-Maps and annotation bodies include `_allmaps.image.thumbnails` when the source
-image has a current, nonempty set of published thumbnails. Each entry contains
-an absolute `url` and the encoded WebP's `width` and `height` in pixels. Entries
+Maps and annotation bodies include `_allmaps.image.thumbnail` when the source
+image has a current, nonempty set of published thumbnails. Each entry follows the
+[IIIF Presentation 3 thumbnail format](https://iiif.io/api/presentation/3.0/#thumbnail)
+and includes the WebP URL as `id`, `type: "Image"`, `format: "image/webp"`,
+and the encoded `width` and `height` in pixels. Entries
 are ordered by rendition size (256, 512, 1024). An image smaller than a requested
 size keeps its original dimensions.
 
