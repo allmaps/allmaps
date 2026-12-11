@@ -4,8 +4,9 @@ Each queue message starts a Cloudflare Workflow that fetches an image informatio
 
 Except for analysis backfills, the queue uses the message ID as the Workflow instance ID so redeliveries can acknowledge an existing instance. The dead-letter queue receives messages that exhaust their retries while starting a Workflow. Once the instance starts, its step retries and final import result are visible in Cloudflare Workflows.
 
-Map uploads accepted by REST run in the same workflow. At most two instances
-run concurrently per environment, including map, manifest and thumbnail jobs.
+Map uploads accepted by REST run in the same workflow. Up to five instances run
+concurrently in production and two in development. Map, manifest and thumbnail
+jobs share this limit.
 The map workflow resolves image services before saving to Live. It checkpoints
 the save before scheduling parent manifests, so retrying the scheduling step
 does not repeat the map replacement. Set the processing Worker's

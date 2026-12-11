@@ -30,7 +30,7 @@
       "name": "iiif-processing",
       "binding": "PROCESS",
       "class_name": "IiifProcessing",
-      "concurrency": { "limit": 2 }
+      "concurrency": { "limit": 5 }
     }
   ],
   "r2_buckets": [
