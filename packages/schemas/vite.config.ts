@@ -68,7 +68,7 @@ export default defineConfig({
           Record<string, Record<string, string>>
         > = {}
         for (const path of Object.keys(bundle).sort()) {
-          const match = /^site\/(\w+)\/(\d+)\/(schema|context)\.json$/.exec(
+          const match = /^site\/([\w-]+)\/(\d+)\/(schema|context)\.json$/.exec(
             path
           )
           if (!match) continue

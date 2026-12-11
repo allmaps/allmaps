@@ -21,6 +21,7 @@ const mapTerms = origin + '/map/'
 const listTerms = origin + '/lists/'
 const georef = 'http://iiif.io/api/extension/georef/vocab/georef-terms/#'
 const mapContext = mapTerms + '2/context.json'
+const metadataContext = origin + '/annotation-metadata/1/context.json'
 const listContext = listTerms + '1/context.json'
 
 async function readJson<T>(path: string): Promise<T> {
@@ -29,6 +30,12 @@ async function readJson<T>(path: string): Promise<T> {
 
 const annotationContext = await readJson<NodeObject>('./fixtures/anno.jsonld')
 const contexts = new Map([
+  [
+    metadataContext,
+    await readJson<NodeObject>(
+      '../dist/site/annotation-metadata/1/context.json'
+    )
+  ],
   [mapContext, await readJson<NodeObject>('../dist/site/map/2/context.json')],
   [
     listContext,
@@ -51,6 +58,7 @@ test('the root JSON index links to every published document', async () => {
   const rewrite = await readFile(new URL('_redirects', site), 'utf8')
   assert.match(rewrite, /^\/\s+\/index\.json\s+200$/m)
   const index = await readJson<{
+    'annotation-metadata': Record<string, Record<string, string>>
     maps: Record<string, Record<string, string>>
     lists: Record<string, Record<string, string>>
   }>('../dist/site/index.json')
@@ -61,6 +69,7 @@ test('the root JSON index links to every published document', async () => {
   assert.deepEqual(index.lists, { '1': { context: '/lists/1/context.json' } })
   const indexedPaths = []
   for (const version of [
+    ...Object.values(index['annotation-metadata']),
     ...Object.values(index.maps),
     ...Object.values(index.lists)
   ]) {
@@ -75,6 +84,107 @@ test('the root JSON index links to every published document', async () => {
     publishedPaths.push(path)
   }
   assert.deepEqual(indexedPaths.sort(), publishedPaths.sort())
+})
+
+test('annotation metadata has its own node and identifies nested pages by IRI', async () => {
+  const id = 'https://annotations.allmaps.org/maps/a'
+  const image = 'https://annotations.allmaps.org/images/b'
+  const canvas = 'https://annotations.allmaps.org/canvases/c'
+  const manifests = [
+    'https://annotations.allmaps.org/manifests/d',
+    'https://annotations.allmaps.org/manifests/e'
+  ]
+  const thumbnail = 'https://thumbnails.allmaps.org/b/256.webp'
+  const terms = origin + '/terms/'
+  const version = 'http://purl.org/dc/terms/hasVersion'
+  // The Presentation context supplies the thumbnail vocabulary.
+  const presentation = 'http://iiif.io/api/presentation/3#'
+  const thumbnailTerms = {
+    thumbnail: {
+      '@id': presentation + 'thumbnail',
+      '@type': '@id',
+      '@container': '@set'
+    },
+    Image: 'http://purl.org/dc/dcmitype/StillImage'
+  } satisfies ContextDefinition
+  const [expanded] = await jsonld.expand(
+    {
+      '@context': [
+        metadataContext,
+        'http://www.w3.org/ns/anno.jsonld',
+        thumbnailTerms
+      ],
+      id,
+      body: {
+        _allmaps: {
+          id,
+          version: id + '@1',
+          image: {
+            id: image,
+            version: image + '@2',
+            canvases: [
+              { id: canvas, manifests: manifests.map((id) => ({ id })) }
+            ],
+            thumbnail: [{ id: thumbnail, type: 'Image' }]
+          },
+          prominentColors: [{ rgb: [228, 210, 178], share: 0.821 }],
+          year: 1905,
+          scale: 4.87,
+          area: 1648675.45
+        }
+      }
+    },
+    options
+  )
+  assert.deepEqual(expanded, {
+    '@id': id,
+    'http://www.w3.org/ns/oa#hasBody': [
+      {
+        [mapTerms + '_allmaps']: [
+          {
+            [terms + 'georeferenceAnnotation']: [{ '@id': id }],
+            [version]: [{ '@id': id + '@1' }],
+            [terms + 'imageAnnotationPage']: [
+              {
+                [presentation + 'thumbnail']: [
+                  { '@id': thumbnail, '@type': [thumbnailTerms.Image] }
+                ],
+                '@id': image,
+                [version]: [{ '@id': image + '@2' }],
+                [terms + 'canvasAnnotationPage']: [
+                  {
+                    '@id': canvas,
+                    [terms + 'manifestAnnotationPage']: manifests.map((id) => ({
+                      '@id': id
+                    }))
+                  }
+                ]
+              }
+            ],
+            [terms + 'prominentColors']: [
+              {
+                '@list': [
+                  {
+                    [terms + 'rgb']: [
+                      {
+                        '@list': [228, 210, 178].map((value) => ({
+                          '@value': value
+                        }))
+                      }
+                    ],
+                    [terms + 'sampledPixelFraction']: [{ '@value': 0.821 }]
+                  }
+                ]
+              }
+            ],
+            [terms + 'inferredMapYear']: [{ '@value': 1905 }],
+            [terms + 'resourcePixelsPerGroundMetre']: [{ '@value': 4.87 }],
+            [terms + 'maskAreaSquareMetres']: [{ '@value': 1648675.45 }]
+          }
+        ]
+      }
+    ]
+  })
 })
 
 for (const [version, schema] of [
