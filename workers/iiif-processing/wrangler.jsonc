@@ -7,7 +7,10 @@
     "enabled": true
   },
   "name": "iiif-processing",
-  "vars": { "PUBLIC_LIVE_BASE_URL": "https://live.allmaps.org" },
+  "vars": {
+    "PUBLIC_LIVE_BASE_URL": "https://live.allmaps.org",
+    "THUMBNAILS_ENABLED": "true"
+  },
   "secrets": { "required": ["LIVE_IMPORT_SECRET"] },
   "queues": {
     "producers": [{ "binding": "IIIF_QUEUE", "queue": "iiif-processing" }],
@@ -41,7 +44,10 @@
   "env": {
     "dev": {
       "name": "iiif-processing-develop",
-      "vars": { "PUBLIC_LIVE_BASE_URL": "https://dev.live.allmaps.org" },
+      "vars": {
+        "PUBLIC_LIVE_BASE_URL": "https://dev.live.allmaps.org",
+        "THUMBNAILS_ENABLED": "false"
+      },
       "secrets": { "required": ["LIVE_IMPORT_SECRET"] },
       "r2_buckets": [
         { "binding": "THUMBNAILS", "bucket_name": "allmaps-thumbnails-dev" }

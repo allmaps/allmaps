@@ -2,11 +2,9 @@ import {
   processingTaskSchema,
   type ProcessingTask
 } from '@allmaps/api-shared/processing'
-import worker, { IiifProcessing as HostedIiifProcessing } from './worker.js'
+import worker from './worker.js'
 
-export class IiifProcessing extends HostedIiifProcessing {
-  protected override readonly thumbnailsEnabled = false
-}
+export { IiifProcessing } from './worker.js'
 
 // Only the local dev command uses this entry point.
 export default {

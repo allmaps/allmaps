@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import {
@@ -332,8 +333,21 @@ for (const branch of ['develop', 'main']) {
       'wrangler',
       'versions'
     ]
-    assert.deepEqual(commands.slice(0, -1), [
-      [...iiif, 'upload', '--keep-vars', '--tag', 'ci-12345-2', ...envArgs],
+    const profile = branch === 'develop' ? '.env.dev' : '.env.production'
+    const { THUMBNAILS_ENABLED } = parseEnv(
+      readFileSync(new URL('../' + profile, import.meta.url), 'utf8')
+    )
+    assert.deepEqual(commands.slice(0, -2), [
+      [
+        ...iiif,
+        'upload',
+        '--keep-vars',
+        '--tag',
+        'ci-12345-2',
+        '--var',
+        'THUMBNAILS_ENABLED:' + THUMBNAILS_ENABLED,
+        ...envArgs
+      ],
       [...iiif, 'deploy', `${versionId}@100%`, '--yes', ...envArgs],
       ...['@allmaps/api-rest', '@allmaps/api-annotations'].map((workspace) => [
         '--filter',
@@ -345,11 +359,24 @@ for (const branch of ['develop', 'main']) {
         ...envArgs
       ])
     ])
-    assert.ok(commands[4].includes('@railway/cli@5.71.0'))
-    assert.ok(commands[4].includes(`Allmaps ${branch} ${sha}`))
-    assert.ok(commands[4].includes('--project'))
-    assert.ok(commands[4].includes('--environment'))
-    assert.ok(commands[4].includes('--service'))
+    const [setFlag, upload] = commands.slice(4)
+    assert.deepEqual(setFlag.slice(3), [
+      'variable',
+      'set',
+      'THUMBNAILS_ENABLED=' + THUMBNAILS_ENABLED,
+      '--skip-deploys',
+      '--project',
+      environment.RAILWAY_PROJECT_ID,
+      '--environment',
+      environment.RAILWAY_ENVIRONMENT_ID,
+      '--service',
+      environment.RAILWAY_SERVICE_ID
+    ])
+    assert.ok(upload.includes('@railway/cli@5.71.0'))
+    assert.ok(upload.includes(`Allmaps ${branch} ${sha}`))
+    assert.ok(upload.includes('--project'))
+    assert.ok(upload.includes('--environment'))
+    assert.ok(upload.includes('--service'))
     assert.deepEqual(polledIds, ['submitted-deployment'])
     assert.equal(healthUrls.length, 3)
     assert.ok(
@@ -557,7 +584,7 @@ test('release configuration normalizes values for HTTP requests and deployment c
       if (args.includes('upload'))
         recordUpload(commandEnvironment.WRANGLER_OUTPUT_FILE_PATH)
       assert.equal(commandEnvironment.DATABASE_URL, undefined)
-      if (args.includes('up')) {
+      if (args.includes('up') || args.includes('variable')) {
         assert.equal(
           commandEnvironment.RAILWAY_TOKEN,
           environment.RAILWAY_TOKEN

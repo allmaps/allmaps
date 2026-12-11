@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
+import { parseEnv, promisify } from 'node:util'
 import { setTimeout } from 'node:timers/promises'
 import { minimatch } from 'minimatch'
 import { parse } from 'yaml'
@@ -67,6 +67,13 @@ function releaseConfiguration(
   configuration: WorkerConfigReader
 ) {
   const target = releaseTarget(environment)
+  const profile = target.branch === 'develop' ? '.env.dev' : '.env.production'
+  const { THUMBNAILS_ENABLED: thumbnailsEnabled } = parseEnv(
+    readFileSync(new URL('../' + profile, import.meta.url), 'utf8')
+  )
+  if (thumbnailsEnabled !== 'true' && thumbnailsEnabled !== 'false')
+    throw new Error('Set THUMBNAILS_ENABLED to true or false in ' + profile)
+
   const workers = (['rest', 'annotations', 'iiif-processing'] as const).map(
     (api, index) => {
       const worker = hyperdriveTarget(
@@ -84,6 +91,7 @@ function releaseConfiguration(
   return {
     target,
     workers,
+    thumbnailsEnabled,
     databaseUrl: required(environment, 'DATABASE_URL'),
     cloudflareAccountId: required(environment, 'CLOUDFLARE_ACCOUNT_ID'),
     cloudflareApiToken: required(environment, 'CLOUDFLARE_API_TOKEN'),
@@ -399,7 +407,15 @@ export async function deploy(
     const outputFile = join(directory, 'wrangler.jsonl')
     await deployWorker(
       '@allmaps/iiif-processing',
-      ['versions', 'upload', '--keep-vars', '--tag', tag],
+      [
+        'versions',
+        'upload',
+        '--keep-vars',
+        '--tag',
+        tag,
+        '--var',
+        'THUMBNAILS_ENABLED:' + configuration.thumbnailsEnabled
+      ],
       { WRANGLER_OUTPUT_FILE_PATH: outputFile }
     )
     versionId = uploadedVersionId(outputFile)
@@ -415,6 +431,27 @@ export async function deploy(
   for (const workspace of ['@allmaps/api-rest', '@allmaps/api-annotations']) {
     await deployWorker(workspace, ['deploy', '--keep-vars'])
   }
+  const railwayTarget = [
+    '--project',
+    configuration.railwayProjectId,
+    '--environment',
+    configuration.railwayEnvironmentId,
+    '--service',
+    configuration.railwayServiceId
+  ]
+  const railwayEnvironment = { RAILWAY_TOKEN: configuration.railwayToken }
+  // Apply the shared setting with the checkout below in a single deployment.
+  await command(
+    [
+      ...railwayCli,
+      'variable',
+      'set',
+      'THUMBNAILS_ENABLED=' + configuration.thumbnailsEnabled,
+      '--skip-deploys',
+      ...railwayTarget
+    ],
+    railwayEnvironment
+  )
   // Upload this checkout, never "deploy latest commit" from a moving Git branch.
   const output = await command(
     [
@@ -422,16 +459,11 @@ export async function deploy(
       'up',
       '--detach',
       '--json',
-      '--project',
-      configuration.railwayProjectId,
-      '--environment',
-      configuration.railwayEnvironmentId,
-      '--service',
-      configuration.railwayServiceId,
+      ...railwayTarget,
       '--message',
       `Allmaps ${target.branch} ${target.sha}`
     ],
-    { RAILWAY_TOKEN: configuration.railwayToken }
+    railwayEnvironment
   )
   const { deploymentId } = JSON.parse(output)
   if (typeof deploymentId !== 'string' || !deploymentId)

@@ -374,6 +374,20 @@ it('rejects thumbnail backfills on dev before connecting to the database or queu
   ).rejects.toThrow('require --env production')
 })
 
+it('respects disabled thumbnail generation in production', async ({
+  onTestFinished
+}) => {
+  vi.stubEnv('THUMBNAILS_ENABLED', 'false')
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  await expect(
+    backfillCommand().parseAsync(['thumbnails', '--env', 'production'], {
+      from: 'user'
+    })
+  ).rejects.toThrow('Thumbnail generation is disabled')
+})
+
 it('signs R2 uploads and treats HTTP and transport errors as fatal', async ({
   onTestFinished
 }) => {
