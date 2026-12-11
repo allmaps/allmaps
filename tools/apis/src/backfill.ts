@@ -55,7 +55,8 @@ export async function runBackfill(
   db: Db,
   job: BackfillJob,
   processRound: (ids: string[]) => Promise<unknown>,
-  limit = Infinity
+  limit = Infinity,
+  defer?: (hostname: string) => boolean
 ) {
   const { table, where } = candidates(db, job)
   let after: string | undefined
@@ -73,10 +74,14 @@ export async function runBackfill(
 
     const rounds = job === 'thumbnails' ? thumbnailRounds(page) : [page]
     for (const round of rounds) {
+      const selected = defer
+        ? round.filter(({ uri }) => !defer(URL.parse(uri)?.hostname ?? ''))
+        : round
+      if (!selected.length) continue
       // The processed count spans pages, so the first round on a new page waits too.
       if (job === 'thumbnails' && processed > 0) await timers.setTimeout(2000)
-      await processRound(round.map(({ id }) => id))
-      processed += round.length
+      await processRound(selected.map(({ id }) => id))
+      processed += selected.length
     }
     after = page[page.length - 1].id
     if (page.length < pageSize) break

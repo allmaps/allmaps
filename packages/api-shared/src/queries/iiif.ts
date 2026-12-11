@@ -186,11 +186,32 @@ export function looksLikeHtml(prefix: string) {
   return /^\s*(?:<!doctype\s+html\b|<html\b|<head\b|<body\b)/i.test(prefix)
 }
 
+export type PublisherFetch = (
+  url: string,
+  init: RequestInit
+) => Promise<Response>
+
+export class PublisherHtmlError extends Error {
+  readonly challenge: boolean
+
+  constructor(message: string, html: string) {
+    super(message)
+    this.challenge = isPublisherChallenge(html)
+  }
+}
+
+export function isPublisherChallenge(html: string) {
+  return /(?:class=["'][^"']*(?:g-recaptcha|h-captcha|cf-turnstile)|\/cdn-cgi\/challenge-platform\/|<title[^>]*>[^<]*captcha|verify (?:that )?you are human)/i.test(
+    html.slice(0, 8192)
+  )
+}
+
 // Scoped imports must validate redirects before making another request.
 export async function fetchIiifResource(
   url: string,
   allowedDomains?: string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  publisherFetch?: PublisherFetch
 ) {
   const requestOptions = { ...iiifRequestOptions, signal }
   const requested = url
@@ -199,13 +220,16 @@ export async function fetchIiifResource(
   for (let redirects = 0; redirects <= maxRedirects; redirects++) {
     if (allowedDomains)
       assertAllowedDomain(getHttpUrlDomain(url), allowedDomains)
+    const manualRedirect = Boolean(allowedDomains || publisherFetch)
+    const init: RequestInit = {
+      ...requestOptions,
+      redirect: manualRedirect ? 'manual' : 'follow'
+    }
     let response: Response
     try {
-      response = await fetch(url, {
-        ...requestOptions,
-        redirect: allowedDomains ? 'manual' : 'follow'
-      })
+      response = await (publisherFetch ?? fetch)(url, init)
     } catch (error) {
+      if (publisherFetch) throw error
       // Preserve the usual IIIF network error handling.
       return fetchUrl(diagnosticUrl(url), requestOptions, () =>
         Promise.reject(error)
@@ -213,7 +237,7 @@ export async function fetchIiifResource(
     }
     const location = response.headers.get('Location')
     if (
-      !allowedDomains ||
+      !manualRedirect ||
       !location ||
       ![301, 302, 303, 307, 308].includes(response.status)
     ) {
@@ -229,7 +253,9 @@ export async function fetchIiifResource(
     }
     await response.body?.cancel()
     try {
-      url = new URL(location, url).href
+      const target = new URL(location, url)
+      if (!['http:', 'https:'].includes(target.protocol)) throw new Error()
+      url = target.href
     } catch {
       throw new ResponseError('Invalid IIIF redirect URL', 502)
     }
@@ -241,9 +267,15 @@ export async function fetchIiifDocument(
   url: string,
   kind: 'manifest' | 'image',
   allowedDomains?: string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  publisherFetch?: PublisherFetch
 ) {
-  const response = await fetchIiifResource(url, allowedDomains, signal)
+  const response = await fetchIiifResource(
+    url,
+    allowedDomains,
+    signal,
+    publisherFetch
+  )
   const text = await response.text()
   try {
     const data: unknown = JSON.parse(text)
@@ -251,10 +283,12 @@ export async function fetchIiifDocument(
   } catch {
     const expected =
       kind === 'manifest' ? 'a IIIF manifest' : 'IIIF image information'
-    const received = looksLikeHtml(text) ? 'HTML' : 'invalid JSON'
-    throw new Error(
-      `Expected ${expected}, received ${received}: ${describeIiifResponse(url, response)}`
-    )
+    const html =
+      looksLikeHtml(text) ||
+      response.headers.get('content-type')?.includes('text/html')
+    const message = `Expected ${expected}, received ${html ? 'HTML' : 'invalid JSON'}: ${describeIiifResponse(url, response)}`
+    if (html) throw new PublisherHtmlError(message, text)
+    throw new Error(message)
   }
 }
 
