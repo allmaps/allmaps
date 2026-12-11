@@ -68,6 +68,8 @@ See the [Live API setup instructions](../../apis/live/README.md#configure-http-i
 
 In socket mode the REST API forwards import submissions to the local IIIF Worker.
 Run `pnpm --filter @allmaps/iiif-processing dev` alongside the API runner.
+Both commands read `PUBLIC_LIVE_BASE_URL` from the same localhost configuration,
+including local file and shell overrides.
 For a Node runner targeting Neon development, set `CLOUDFLARE_ACCOUNT_ID`,
 `IIIF_QUEUE_ID` and `IIIF_QUEUE_TOKEN` to publish to the corresponding remote queue.
 

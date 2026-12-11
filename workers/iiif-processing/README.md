@@ -41,7 +41,9 @@ completed canvas processor version. An unchanged manifest can then skip all
 its canvases. Older manifest rows have no completion marker and are scanned
 once on their next import. When a pending atlas spans multiple pages,
 concurrent workflows join one scan for the same source revision and processor
-versions. The import waits for that scan to finish.
+versions. Once the scan is accepted, the import continues to schedule thumbnails.
+The scan processes metadata independently and records its own success or failure.
+A later import can start a successor if the shared scan failed.
 
 To add a processor, add a file beside
 [`year.ts`](../../packages/iiif-inspector/src/processors/year.ts), declare its

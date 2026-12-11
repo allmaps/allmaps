@@ -226,6 +226,18 @@ test('queues manifest work only after a map update succeeds', async () => {
   vi.mocked(uploadedMapManifestTasks).mockResolvedValue([])
 })
 
+test('queues the write-time empty-image condition', async () => {
+  const { app, sendBatch } = createImportApp('admin')
+  const response = await app.handle(request('/maps/if-empty', fixtureMap))
+  expect(response.status).toBe(202)
+  expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
+    {
+      contentType: 'json',
+      body: { type: 'save-maps-if-empty', maps: [fixtureMap] }
+    }
+  ])
+})
+
 test('accepts a complete map replacement only after the queue accepts it', async () => {
   const { app, sendBatch } = createImportApp('admin')
   const fetch = vi.fn()

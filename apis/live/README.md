@@ -8,6 +8,11 @@ checks the service credential before parsing either request.
 
 ## Configure HTTP imports
 
+The authenticated `POST /maps/if-empty` route performs the empty-image check
+under the same database lock as the ShareDB write. It returns the submitted
+image URIs whose maps are saved, including identical uploads on retry. The
+Worker uses these URIs to schedule parent manifests.
+
 Before deploying, set the same `LIVE_IMPORT_SECRET` on REST, Live and the IIIF processing Worker in each
 environment. Generate a separate random value per environment, for example
 with `openssl rand -hex 32`. Use at least 32 printable ASCII characters without spaces.

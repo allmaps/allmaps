@@ -143,6 +143,37 @@ export function createMapsRoutes(
     $ref: new URL(`/map/${version}/schema.json`, schemasBaseUrl).href
   }))
 
+  async function queueMapUpload(
+    body: unknown,
+    env: RestEnv,
+    type: 'replace-maps' | 'save-maps-if-empty'
+  ) {
+    if (!env.LIVE_IMPORT_SECRET)
+      return error(503, 'Georeference imports are not configured')
+    let validated: ReturnType<typeof validateGeoreferencedMap>
+    try {
+      validated = validateGeoreferencedMap(body)
+    } catch (cause) {
+      if (cause instanceof ZodError)
+        return error(400, 'Invalid georeferenced map')
+      throw cause
+    }
+    const maps = Array.isArray(validated) ? validated : [validated]
+    if (!maps.length) throw new ResponseError('Expected at least one map', 400)
+    // The Live API accepts a maximum JSON request body of 100 KiB.
+    if (new TextEncoder().encode(JSON.stringify(maps)).byteLength > 100 * 1024)
+      throw new ResponseError('Map upload exceeds 100 KiB', 413)
+    if (!queue) throw new ResponseError('Map import queue is unavailable', 503)
+    const [batch] = batchImportTasks([{ type, maps }])
+    try {
+      await queue.sendBatch(batch)
+    } catch (cause) {
+      console.error('Map import queue submission failed', cause)
+      throw new ResponseError('Map import queue is unavailable', 503)
+    }
+    return new Response(null, { status: 202 })
+  }
+
   const replaceMapsRequestBody: DocumentDecoration['requestBody'] = {
     required: true,
     content: {
@@ -278,35 +309,7 @@ export function createMapsRoutes(
       '/maps',
       async ({ body, env, set }) => {
         setCacheControl(set, 'private-no-store')
-        if (!env.LIVE_IMPORT_SECRET)
-          return error(503, 'Georeference imports are not configured')
-        let validated: ReturnType<typeof validateGeoreferencedMap>
-        try {
-          validated = validateGeoreferencedMap(body)
-        } catch (cause) {
-          if (cause instanceof ZodError)
-            return error(400, 'Invalid georeferenced map')
-          throw cause
-        }
-        const maps = Array.isArray(validated) ? validated : [validated]
-        if (!maps.length)
-          throw new ResponseError('Expected at least one map', 400)
-        // The Live API accepts a maximum JSON request body of 100 KiB.
-        if (
-          new TextEncoder().encode(JSON.stringify(maps)).byteLength >
-          100 * 1024
-        )
-          throw new ResponseError('Map upload exceeds 100 KiB', 413)
-        if (!queue)
-          throw new ResponseError('Map import queue is unavailable', 503)
-        const [batch] = batchImportTasks([{ type: 'replace-maps', maps }])
-        try {
-          await queue.sendBatch(batch)
-        } catch (cause) {
-          console.error('Map import queue submission failed', cause)
-          throw new ResponseError('Map import queue is unavailable', 503)
-        }
-        return new Response(null, { status: 202 })
+        return queueMapUpload(body, env, 'replace-maps')
       },
       {
         admin: true,
@@ -319,6 +322,27 @@ export function createMapsRoutes(
             202: { description: 'Map upload accepted for processing' },
             413: { description: 'Map upload exceeds 100 KiB' },
             503: { description: 'Map import queue is unavailable' }
+          },
+          tags: ['Maps'],
+          requestBody: replaceMapsRequestBody
+        }
+      }
+    )
+    .post(
+      '/maps/if-empty',
+      ({ body, env, set }) => {
+        setCacheControl(set, 'private-no-store')
+        return queueMapUpload(body, env, 'save-maps-if-empty')
+      },
+      {
+        admin: true,
+        detail: {
+          ...adminDetail,
+          summary: 'Import maps only on images without maps',
+          description:
+            'Queue an upload. Live skips each image that already has maps when the import is saved.',
+          responses: {
+            202: { description: 'Map upload accepted for processing' }
           },
           tags: ['Maps'],
           requestBody: replaceMapsRequestBody
