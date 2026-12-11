@@ -1748,6 +1748,20 @@ Array<number>
 [Array<number>, Array<number>]
 ```
 
+### `new InsufficientControlPointsError(message)`
+
+###### Parameters
+
+* `message` (`string`)
+
+###### Returns
+
+`InsufficientControlPointsError`.
+
+###### Extends
+
+* `Error`
+
 ### `InverseOptions`
 
 ###### Fields

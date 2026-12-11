@@ -18,6 +18,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "prepare": "svelte-kit sync",
     "dev": "vite dev --mode localhost",
     "dev-ssl": "SSL=true NODE_TLS_REJECT_UNAUTHORIZED=0 vite dev --host --mode localhost",
     "build": "vite build",
@@ -26,9 +27,10 @@
     "deploy:dev": "node ../../scripts/wrangler-deploy.ts --cwd . --wrangler-env dev --dotenv-file ../../.env.dev --dotenv-file ../../.env.dev.local",
     "tail": "wrangler tail",
     "preview": "vite preview",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "cf-typegen": "wrangler types --include-main-module=false",
+    "check": "wrangler types --check --include-main-module=false && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-    "lint": "prettier --ignore-path ../../.gitignore --check . && eslint .",
+    "lint": "prettier --ignore-path ../../.gitignore --ignore-path ../../.prettierignore --check . && eslint .",
     "format": "prettier --ignore-path ../../.gitignore --write src",
     "types": "tsc --noEmit",
     "test": "node --test test/*.test.ts",

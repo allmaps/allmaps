@@ -10,7 +10,8 @@ import {
   computeBbox,
   bboxToPolygon,
   combineBboxes,
-  bufferBbox
+  bufferBbox,
+  bboxToDiameter
 } from '@allmaps/stdlib'
 
 import { WarpedMap } from './WarpedMap.js'
@@ -249,7 +250,10 @@ export class TriangulatedWarpedMap extends WarpedMap {
       distortionMeasure &&
       !this.options.distortionMeasures.includes(distortionMeasure)
     ) {
-      this.options.distortionMeasures.push(distortionMeasure)
+      this.options.distortionMeasures = [
+        ...this.options.distortionMeasures,
+        distortionMeasure
+      ]
     }
     this.updateTriangulation()
   }
@@ -365,6 +369,11 @@ export class TriangulatedWarpedMap extends WarpedMap {
     )
   }
 
+  destroy() {
+    super.destroy()
+    this.clearResourceTriangulationCaches()
+  }
+
   /**
    * Update the (previous and new) triangulation of the resourceMask. Use cache if available.
    */
@@ -382,11 +391,19 @@ export class TriangulatedWarpedMap extends WarpedMap {
     }
 
     // Get resolution from transform
-    const resourceResolution =
-      this.options.resourceResolution ||
+    let resourceTransformationResolution =
       this.projectedTransformer.getToProjectedGeoTransformationResolution(
         this.resourceMaskBbox
       )
+    // Rescale resolution full mask to avoid computing too many triangles
+    // when mask diameter is much smaller then full mask diameter (i.e. for inset maps)
+    resourceTransformationResolution = resourceTransformationResolution
+      ? (resourceTransformationResolution *
+          bboxToDiameter(this.resourceFullMaskBbox)) /
+        bboxToDiameter(this.resourceMaskBbox)
+      : undefined
+    const resourceResolution =
+      this.options.resourceResolution || resourceTransformationResolution
 
     // Adapt resolution from previous
     let refinePrevious = false

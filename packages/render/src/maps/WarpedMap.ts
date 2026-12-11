@@ -1,10 +1,10 @@
 import { GeoreferencedMap } from '@allmaps/annotation'
 import { Image } from '@allmaps/iiif-parser'
 import {
-  ProjectedGcpTransformer,
-  ProjectedGcpTransformerOptions,
-  Projection,
-  webMercatorProjection
+  lonLatProjection,
+  projectPoints,
+  webMercatorProjection,
+  ProjectedGcpTransformer
 } from '@allmaps/project'
 import {
   computeBbox,
@@ -21,10 +21,12 @@ import {
   objectDifference,
   omit,
   mergePartialOptions,
-  mixNumbers
+  mixNumbers,
+  mixAffineTransform,
+  affineTransformPoints,
+  identityAffineTransform
 } from '@allmaps/stdlib'
 
-import { applyHomogeneousTransform } from '../shared/homogeneous-transform.js'
 import {
   WarpedMapErrorEvent,
   WarpedMapEvent,
@@ -38,13 +40,18 @@ import type {
   Rectangle,
   Bbox,
   TileZoomLevel,
-  Size
+  Size,
+  AffineTransform
 } from '@allmaps/types'
 import type {
   Helmert,
   TransformationType,
   DistortionMeasure
 } from '@allmaps/transform'
+import type {
+  ProjectedGcpTransformerOptions,
+  Projection
+} from '@allmaps/project'
 
 import type {
   AnimationOptions,
@@ -54,7 +61,8 @@ import type {
   WarpedMapListOptions,
   WarpedMapOptions,
   ShouldRenderOptions,
-  WarpedMapWithoutGeoreferencedMapOptions
+  WarpedMapWithoutGeoreferencedMapOptions,
+  MaskOptions
 } from '../shared/types.js'
 import type { Viewport } from '../viewport/Viewport.js'
 import type { FetchableTile } from '../tilecache/FetchableTile.js'
@@ -75,7 +83,8 @@ export const DEFAULT_WARPED_MAP_OPTIONS: WarpedMapOptions = {
   overviewTilesMaxResolution: undefined, // Used to be 1024 * 1024 to support one such tile, e.g. for Rotterdam map.
   overviewTilesSelection: 'lowest',
   applyMask: true,
-  distortionMeasure: undefined
+  distortionMeasure: undefined,
+  projectedGeoAffineTransform: identityAffineTransform
 }
 
 const DEFAULT_SPECIFIC_PROJECTED_GCP_TRANSFORMER_OPTIONS = {
@@ -180,6 +189,8 @@ export function createWarpedMapFactory<W extends WarpedMap>() {
  * @param projectedGeoAppliedMask - resourceAppliedMask in projected geospatial coordinates
  * @param projectedGeoAppliedMaskBbox - Bbox of the projectedGeoAppliedMask
  * @param projectedGeoAppliedMaskRectangle - resourceAppliedMaskRectangle in projected geospatial coordinates
+ * @param projectedGeoAffineTransform - Additional Affine Transform applied in projected geospatial coordinates before rendering
+ * @param projectedPreviousGeoAffineTransform - Previous additional Affine Transform applied in projected geospatial coordinates before rendering
  * @param resourceToProjectedGeoScale - Scale of the warped map, in resource pixels per projected geospatial coordinates
  * @param distortionMeasure - Distortion measure displayed for this map
  * @param previousDistortionMeasure - Previous distortion measure displayed for this map
@@ -276,6 +287,8 @@ export class WarpedMap extends EventTarget {
   projectedGeoAppliedMask!: Ring
   projectedGeoAppliedMaskBbox!: Bbox
   projectedGeoAppliedMaskRectangle!: Rectangle
+  projectedGeoAffineTransform!: AffineTransform
+  projectedGeoPreviousAffineTransform!: AffineTransform
 
   resourceToProjectedGeoScale!: number
 
@@ -358,10 +371,10 @@ export class WarpedMap extends EventTarget {
   /**
    * Get the resource applied mask, mask or full mask, based on an input option.
    */
-  getResourceAppliedMask(applyMask?: boolean): Ring {
-    if (applyMask === undefined) {
+  getResourceMask(options?: Partial<MaskOptions>): Ring {
+    if (options?.applyMask === undefined) {
       return this.resourceAppliedMask
-    } else if (applyMask) {
+    } else if (options.applyMask) {
       return this.resourceMask
     } else {
       return this.resourceFullMask
@@ -371,27 +384,45 @@ export class WarpedMap extends EventTarget {
   /**
    * Get the geo applied mask, mask or full mask, based on an input option.
    */
-  getGeoAppliedMask(applyMask?: boolean): Ring {
-    if (applyMask === undefined) {
-      return this.geoAppliedMask
-    } else if (applyMask) {
-      return this.geoMask
+  getGeoMask(options?: Partial<MaskOptions>): Ring {
+    if (options?.applyAffineTransform) {
+      return projectPoints(
+        this.projection,
+        lonLatProjection,
+        this.getProjectedGeoMask(options)
+      )
     } else {
-      return this.geoFullMask
+      if (options?.applyMask === undefined) {
+        return this.geoAppliedMask
+      } else if (options.applyMask) {
+        return this.geoMask
+      } else {
+        return this.geoFullMask
+      }
     }
   }
 
   /**
    * Get the projected geo applied mask, mask or full mask, based on an input option.
    */
-  getProjectedGeoAppliedMask(applyMask?: boolean): Ring {
-    if (applyMask === undefined) {
-      return this.projectedGeoAppliedMask
-    } else if (applyMask) {
-      return this.projectedGeoMask
+  getProjectedGeoMask(options?: Partial<MaskOptions>): Ring {
+    let projectedGeoMask: Ring
+
+    if (options?.applyMask === undefined) {
+      projectedGeoMask = this.projectedGeoAppliedMask
+    } else if (options.applyMask) {
+      projectedGeoMask = this.projectedGeoMask
     } else {
-      return this.projectedGeoFullMask
+      projectedGeoMask = this.projectedGeoFullMask
     }
+
+    if (options?.applyAffineTransform) {
+      projectedGeoMask = affineTransformPoints(
+        this.projectedGeoAffineTransform,
+        projectedGeoMask
+      )
+    }
+    return projectedGeoMask
   }
 
   /**
@@ -413,12 +444,10 @@ export class WarpedMap extends EventTarget {
   getResourceToViewportScale(viewport: Viewport): number {
     return rectanglesToScale(
       this.resourceMaskRectangle,
-      this.projectedGeoMaskRectangle.map((point) => {
-        return applyHomogeneousTransform(
-          viewport.projectedGeoToViewportHomogeneousTransform,
-          point
-        )
-      }) as Rectangle
+      affineTransformPoints(
+        viewport.projectedGeoToViewportAffineTransform,
+        this.projectedGeoMaskRectangle
+      )
     )
   }
 
@@ -464,14 +493,6 @@ export class WarpedMap extends EventTarget {
     transformationType?: TransformationType,
     partialProjectedGcpTransformerOptions?: Partial<ProjectedGcpTransformerOptions>
   ): ProjectedGcpTransformer {
-    const options = mergeOptionsUnlessUndefined(
-      DEFAULT_PROJECTED_GCP_TRANSFORMER_OPTIONS,
-      {
-        projection: this.projection,
-        internalProjection: this.internalProjection
-      },
-      partialProjectedGcpTransformerOptions
-    )
     transformationType = transformationType ?? this.transformationType
 
     return getPropertyFromDoubleCacheOrComputation(
@@ -479,6 +500,14 @@ export class WarpedMap extends EventTarget {
       transformationType,
       this.projection.definition,
       () => {
+        const options = mergeOptionsUnlessUndefined(
+          DEFAULT_PROJECTED_GCP_TRANSFORMER_OPTIONS,
+          {
+            projection: this.projection,
+            internalProjection: this.internalProjection
+          },
+          partialProjectedGcpTransformerOptions
+        )
         const projectedTransformer = getPropertyFromCacheOrComputation(
           this.projectedTransformerCache,
           transformationType,
@@ -612,6 +641,11 @@ export class WarpedMap extends EventTarget {
       this.projection = this.options.projection
 
       this.updateProjectedTransformerProperties()
+
+      this.projectedGeoAffineTransform =
+        this.options.projectedGeoAffineTransform
+      this.projectedGeoPreviousAffineTransform =
+        this.projectedGeoAffineTransform
     } else {
       if ('visible' in changedOptions) {
         this.visible = this.options.visible
@@ -645,6 +679,11 @@ export class WarpedMap extends EventTarget {
         'distortionMeasures' in changedOptions
       ) {
         this.setDistortionMeasure(this.options.distortionMeasure)
+      }
+
+      if ('projectedGeoAffineTransform' in changedOptions) {
+        this.projectedGeoAffineTransform =
+          this.options.projectedGeoAffineTransform
       }
     }
 
@@ -857,6 +896,7 @@ export class WarpedMap extends EventTarget {
     this.projectedPreviousTransformer = this.projectedTransformer
     this.projectedGeoPreviousTransformedResourcePoints =
       this.projectedGeoTransformedResourcePoints
+    this.projectedGeoPreviousAffineTransform = this.projectedGeoAffineTransform
   }
 
   /**
@@ -885,6 +925,11 @@ export class WarpedMap extends EventTarget {
     this.projectedGeoPreviousTransformedResourcePoints = mixLineStrings(
       this.projectedGeoTransformedResourcePoints,
       this.projectedGeoPreviousTransformedResourcePoints,
+      t
+    )
+    this.projectedGeoPreviousAffineTransform = mixAffineTransform(
+      this.projectedGeoAffineTransform,
+      this.projectedGeoPreviousAffineTransform,
       t
     )
   }
@@ -976,6 +1021,14 @@ export class WarpedMap extends EventTarget {
     }
   }
 
+  destroy() {
+    if (this.abortController) {
+      this.abortController.abort()
+    }
+    this.clearProjectedTransformerCaches()
+    this.resetForViewport()
+  }
+
   private updateResourceMaskProperties() {
     this.resourceFullMaskBbox = computeBbox(this.resourceFullMask)
     this.resourceFullMaskRectangle = bboxToRectangle(this.resourceFullMaskBbox)
@@ -987,7 +1040,7 @@ export class WarpedMap extends EventTarget {
     )
   }
 
-  private getResourceFullMask() {
+  private getResourceFullMask(): Rectangle {
     const resourceWidth = this.georeferencedMap.resource.width
     const resourceHeight = this.georeferencedMap.resource.height
 
@@ -1132,12 +1185,6 @@ export class WarpedMap extends EventTarget {
   protected clearProjectedTransformerCaches() {
     this.projectedTransformerCache = new Map()
     this.projectedTransformerDoubleCache = new Map()
-  }
-
-  destroy() {
-    if (this.abortController) {
-      this.abortController.abort()
-    }
   }
 }
 

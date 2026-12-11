@@ -1,0 +1,47 @@
+<mj-head>
+  <mj-title>{{subject}}</mj-title>
+  <mj-preview>Your Allmaps sign-in code: {{otp}}</mj-preview>
+  <mj-attributes>
+    <mj-all font-family="Geograph, Arial, Helvetica, sans-serif" />
+    <mj-text font-size="16px" line-height="1.6" color="#202020" />
+  </mj-attributes>
+  <mj-style>
+    @font-face {
+      font-family: Geograph;
+      font-style: normal;
+      font-weight: 400;
+      src: url('https://fonts.allmaps.org/geograph/geograph-regular.woff2') format('woff2');
+      mso-font-alt: Arial;
+      mso-generic-font-family: swiss;
+    }
+    @font-face {
+      font-family: Geograph;
+      font-style: normal;
+      font-weight: 700;
+      src: url('https://fonts.allmaps.org/geograph/geograph-bold.woff2') format('woff2');
+      mso-font-alt: Arial;
+      mso-generic-font-family: swiss;
+    }
+
+    @supports (isolation: isolate) and (box-shadow: 38px 0 #eeeeee) {
+      .otp-code {
+        position: relative;
+        isolation: isolate;
+        background: none !important;
+      }
+      .otp-code::before {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        top: 0;
+        bottom: 0;
+        left: 2px;
+        width: 34px;
+        border-radius: 3px;
+        background: #eeeeee;
+        box-shadow: 38px 0 #eeeeee, 76px 0 #eeeeee, 114px 0 #eeeeee,
+          152px 0 #eeeeee, 190px 0 #eeeeee;
+      }
+    }
+  </mj-style>
+</mj-head>

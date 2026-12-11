@@ -20,7 +20,7 @@ beforeAll(async () => {
 
 describe('error tiles', () => {
   it.each([401, 404, 429, 503])(
-    'preserves upstream HTTP %s from map loading in diagnostic headers',
+    'returns a diagnostic image and HTTP error status for upstream HTTP %s',
     async (status) => {
       vi.stubGlobal(
         'fetch',
@@ -29,7 +29,7 @@ describe('error tiles', () => {
       try {
         const env = { USE_CACHE: false } as Parameters<typeof mapsFromQuery>[0]
         const request = Object.assign(
-          new Request('https://example.org/1/0/0.png'),
+          new Request('https://example.org/1/0/0.png?error=status'),
           {
             route: '/:z/:x/:y.png',
             params: { z: '1', x: '0', y: '0' },
@@ -44,6 +44,10 @@ describe('error tiles', () => {
           throw new Error('Expected a TileError')
         expect(error.status).toBe(status === 404 ? 404 : 502)
         const response = createErrorTileResponse(error, request)
+        expect(response.status).toBe(error.status)
+        expect(response.headers.get('Content-Type')).toBe('image/png')
+        expect(response.headers.get('Cache-Control')).toBe('no-store')
+        expect(response.headers.get('CDN-Cache-Control')).toBe('no-store')
         expect(response.headers.get('X-Allmaps-Error')).toBe('map-data')
         expect(response.headers.get('X-Allmaps-Upstream-Status')).toBe(
           String(status)
@@ -87,9 +91,10 @@ describe('error tiles', () => {
   it('encodes WebP requests as WebP', async () => {
     const response = createErrorTileResponse(
       new TileError('invalid-data', 422),
-      new Request('https://example.org/1/0/0.webp')
+      new Request('https://example.org/1/0/0.webp?error=status')
     )
     const bytes = new Uint8Array(await response.arrayBuffer())
+    expect(response.status).toBe(422)
     expect(response.headers.get('Content-Type')).toBe('image/webp')
     expect(new TextDecoder().decode(bytes.slice(8, 12))).toBe('WEBP')
   })

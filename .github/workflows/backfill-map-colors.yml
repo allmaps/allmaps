@@ -1,0 +1,29 @@
+name: Backfill map prominent colors
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Count eligible images without queueing jobs
+        type: boolean
+        default: true
+        required: true
+      limit:
+        description: Maximum number of images (leave blank for all eligible images)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  backfill:
+    uses: ./.github/workflows/iiif-backfill.yml
+    with:
+      kind: prominent-colors
+      dry_run: ${{ inputs.dry_run }}
+      limit: ${{ inputs.limit }}
+    secrets:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      IIIF_QUEUE_TOKEN: ${{ secrets.IIIF_QUEUE_TOKEN }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -1,0 +1,86 @@
+{
+  "name": "@allmaps/docs",
+  "description": "Allmaps Documentation",
+  "version": "1.0.0-beta.32",
+  "private": true,
+  "contributors": [
+    {
+      "name": "Bert Spaan",
+      "email": "hello@bertspaan.nl",
+      "url": "https://bertspaan.nl"
+    },
+    {
+      "name": "Jules Schoonman",
+      "email": "J.A.Schoonman@tudelft.nl"
+    },
+    {
+      "name": "Manuel Claeys Bouuaert",
+      "email": "manuel.claeys.b@gmail.com",
+      "url": "https://manuelclaeysbouuaert.be"
+    }
+  ],
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/allmaps/allmaps.git",
+    "directory": "apps/docs"
+  },
+  "homepage": "https://docs.allmaps.org",
+  "keywords": [
+    "allmaps",
+    "documentation",
+    "docs"
+  ],
+  "license": "MIT",
+  "scripts": {
+    "dev": "node --env-file=../../.env.localhost --env-file-if-exists=../../.env.localhost.local ./node_modules/astro/bin/astro.mjs dev --mode localhost",
+    "start": "pnpm run dev",
+    "check": "pnpm run astro check",
+    "build": "pnpm run build:production",
+    "build:dev": "pnpm run copy-readmes && PUBLIC_DOCS_BASE_URL=https://dev.docs.allmaps.org node --env-file=../../.env.dev ./node_modules/astro/bin/astro.mjs build --mode dev",
+    "deploy:dev": "wrangler deploy",
+    "build:production": "pnpm run copy-readmes && PUBLIC_DOCS_BASE_URL=https://docs.allmaps.org pnpm run astro build --mode production",
+    "deploy:production": "wrangler deploy --env production",
+    "lerna-build": "lerna run build --scope @allmaps/docs --include-dependencies",
+    "preview": "pnpm run astro preview",
+    "astro": "node --env-file=../../.env.production ./node_modules/astro/bin/astro.mjs",
+    "copy-readmes": "node --experimental-strip-types ./scripts/copy-readmes.ts",
+    "test": "node --test test/*.test.mjs test/*.test.ts"
+  },
+  "dependencies": {
+    "@allmaps/annotation": "workspace:^",
+    "@allmaps/id": "workspace:^",
+    "@allmaps/iiif-parser": "workspace:^",
+    "@allmaps/io": "workspace:^",
+    "@allmaps/render": "workspace:^",
+    "@allmaps/tailwind": "workspace:^",
+    "@allmaps/transform": "workspace:^",
+    "@allmaps/ui": "workspace:^",
+    "@astrojs/check": "^0.9.9",
+    "@astrojs/markdown-remark": "^7.3.1",
+    "@astrojs/markdown-satteri": "^0.4.2",
+    "@astrojs/starlight": "^0.42.4",
+    "@astrojs/starlight-tailwind": "^4.0.0",
+    "@astrojs/svelte": "^9.0.1",
+    "@scalar/starlight": "^0.2.8",
+    "@tailwindcss/vite": "catalog:",
+    "astro": "^7.3.5",
+    "eslint": "catalog:",
+    "eslint-config-prettier": "catalog:",
+    "maplibre-gl": "catalog:",
+    "ol": "catalog:",
+    "phosphor-svelte": "catalog:",
+    "prettier": "catalog:",
+    "prettier-plugin-svelte": "catalog:",
+    "svelte": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:"
+  },
+  "devDependencies": {
+    "@allmaps/types": "workspace:^",
+    "remark": "15.0.1",
+    "remark-gfm": "4.0.1",
+    "vite": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

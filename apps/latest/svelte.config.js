@@ -13,9 +13,8 @@ const config = {
       fallback: 'index.html',
       precompress: false
     }),
-    alias: {
-      $lib: './src/lib',
-      '$lib/*': './src/lib/*'
+    env: {
+      dir: '../..'
     }
   }
 }

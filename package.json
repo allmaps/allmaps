@@ -3,12 +3,19 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "watch": "turbo watch build --filter \"./packages/**\"",
+    "watch": "turbo watch build --filter \"./packages/**\" --filter \"./apis/**\"",
+    "watch:apps": "turbo watch build --filter \"{./apps/**}^...\"",
+    "watch:packages": "turbo watch build --filter \"./packages/**\"",
     "init": "pnpm install --recursive && pnpm run build:packages && pnpm run check && pnpm run build:apps",
+    "init:apps": "pnpm install --recursive && turbo run build --filter \"{./apps/**}^...\" && turbo run check --filter \"./apps/**\"",
+    "init:packages": "pnpm install --recursive && pnpm run build:packages && turbo run check --filter \"./packages/**\"",
+    "dev:apps": "pnpm --parallel --filter \"./apps/**\" run dev",
+    "dev:packages": "pnpm --parallel --filter \"./packages/**\" run dev",
     "types": "turbo run types",
     "types:packages": "turbo run types --filter \"./packages/**\"",
     "types:packages:force": "turbo run types --force --filter \"./packages/**\"",
     "build": "turbo run build",
+    "screenshots": "node tools/screenshots/src/cli.ts --manifest apps/homepage/.screenshots/manifest.json --output apps/homepage/.screenshots/captures",
     "build:packages": "turbo run build --filter \"./packages/**\"",
     "build:packages:force": "turbo run build --force --filter \"./packages/**\"",
     "build:apps": "turbo run build --filter \"./apps/**\"",
@@ -25,25 +32,41 @@
     "version-prerelease": "lerna version prerelease",
     "publish-beta": "pnpm run publish --dist-tag beta",
     "publish": "npm whoami && lerna publish from-git",
-    "publish-resume": "npm whoami && npm_lifecycle_event=publish lerna publish from-package"
+    "publish-resume": "npm whoami && npm_lifecycle_event=publish lerna publish from-package",
+    "dev:apis": "pnpm build:apis && node tools/apis/src/cli.ts",
+    "maps:backfill-geo-masks": "node tools/apis/src/geo-mask-backfill.ts",
+    "iiif:backfill": "node tools/apis/src/backfill-cli.ts",
+    "db:generate": "pnpm --filter @allmaps/db run db:generate",
+    "db:migrate": "node tools/apis/src/cli.ts migrate",
+    "build:apis": "turbo run build --filter=@allmaps/iiif-processing... --filter=@allmaps/api-rest... --filter=@allmaps/api-annotations... --filter=@allmaps/api-live...",
+    "test:apis": "pnpm --filter @allmaps/test-apis test",
+    "test:release": "node --test scripts/api-release.test.ts scripts/hyperdrive-config.test.ts",
+    "types:apis": "pnpm --filter @allmaps/iiif-inspector --filter @allmaps/db --filter @allmaps/api-shared --filter @allmaps/api-rest --filter @allmaps/api-annotations --filter @allmaps/api-live --filter @allmaps/tools-apis --filter @allmaps/iiif-processing --filter @allmaps/test-apis run types",
+    "types:release": "pnpm --filter @allmaps/db exec tsc --project ../../scripts/tsconfig.release.json",
+    "setup:env": "node tools/setup/src/setup.ts",
+    "emails:preview": "pnpm --filter @allmaps/api-rest run emails:preview",
+    "emails:build": "pnpm --filter @allmaps/api-rest run emails:build"
   },
   "devDependencies": {
+    "@eslint/js": "catalog:",
     "@lerna-lite/cli": "catalog:",
     "@lerna-lite/publish": "catalog:",
     "@lerna-lite/run": "catalog:",
-    "@eslint/js": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",
     "globals": "catalog:",
-    "turbo": "catalog:",
     "husky": "catalog:",
+    "minimatch": "10.2.5",
     "prettier": "catalog:",
+    "turbo": "catalog:",
     "typescript": "catalog:",
-    "typescript-eslint": "catalog:"
+    "typescript-eslint": "catalog:",
+    "wrangler": "catalog:",
+    "yaml": "2.9.1"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=24.11.0"
   },
   "packageManager": "pnpm@12.9.1"
 }

@@ -1,3 +1,10 @@
+import { refreshMapColorInputs } from '@allmaps/api-shared/map-processes'
+import {
+  missingThumbnails,
+  canonicalImageId,
+  lockImageIds,
+  getSavedImageResource
+} from '@allmaps/api-shared/db'
 import ShareDB from 'sharedb'
 import WebSocketJSONStream from '@teamwork/websocket-json-stream'
 import json1 from 'ot-json1'
@@ -5,50 +12,64 @@ import jsondiff from 'json0-ot-diff'
 import diffMatchPatch from 'diff-match-patch'
 import { groupBy } from 'ramda'
 import { debounce } from 'lodash-es'
+import { debuglog } from 'node:util'
 
-import { sql, eq, and } from 'drizzle-orm'
+import { sql, eq, and, or } from 'drizzle-orm'
 
 import { generateId, generateChecksum } from '@allmaps/id'
-import { polygonToGeojsonPolygon } from '@allmaps/stdlib'
-import { ProjectedGcpTransformer } from '@allmaps/project'
 import { schema } from '@allmaps/db/schema'
-import { dbMapToDbMap3, getCompleteGcps, toDbMap3 } from '@allmaps/api-shared'
+import { dbMapToDbMap3, toDbMap3 } from '@allmaps/api-shared'
+import { computeGeoMask, geoMaskGeometry } from '../shared/geo-mask.ts'
+import { isResourceMaskValid } from '../shared/validate.ts'
+import ShareDbPostgresDb from './postgres.ts'
+
 import {
-  getProjectionsByDbId,
-  getProjectionByDbId
-} from '@allmaps/api-shared/projections'
-
-import { isGcpsValid, isResourceMaskValid } from '../shared/validate.js'
-import ShareDbPostgresDb from './postgres.js'
-
-import { DbMap3Schema, DbMapsSchema } from '@allmaps/db/maps'
+  DbMap3Schema,
+  DbMaps3Schema,
+  DbImageDocumentSchema,
+  getImageDocumentMaps,
+  getImageDocumentContainsMaps
+} from '@allmaps/db/maps'
 
 import type { Polygon } from 'geojson'
+import type { PublishEdit } from '../saved-edit.ts'
 import type { WebSocket } from 'ws'
 import type { GeoreferencedMap } from '@allmaps/annotation'
 import type { DebouncedFunc } from 'lodash-es'
 
-import type { DbMaps, DbMaps3, PostgresContext } from '@allmaps/db'
-import type { Callback } from '@allmaps/api-shared/types'
+import type { Db, DbMaps, DbMaps3 } from '@allmaps/db'
 
 ShareDB.types.register(json1.type)
 
-const projectionsByDbId = getProjectionsByDbId()
+const debug = debuglog('allmaps:sharedb')
 
 type PersistEntry = {
   debouncedPersist: DebouncedFunc<() => Promise<void>>
+  persisting: Promise<void>
   idleTimer: ReturnType<typeof setTimeout>
 }
 
+function isEditedImage(snapshot: ShareDB.Snapshot) {
+  const maps = DbMaps3Schema.safeParse(snapshot.data)
+  // Removing the last map also leaves a valid, empty editing document.
+  return (
+    maps.success &&
+    Object.values(maps.data).every((map) => map.resource.id === snapshot.id)
+  )
+}
+
 export default class AllmapsShareDB {
-  db: PostgresContext['db']
+  db: Db
+  private readonly queueThumbnail?: (imageId: string) => Promise<void>
   shareDb: ShareDB
   connection: ReturnType<ShareDB['connect']>
   latestSnapshotByImageId = new Map<string, ShareDB.Snapshot>()
   persistEntries = new Map<string, PersistEntry>()
+  private readonly pendingImports = new Set<Promise<void>>()
   commitsReceived = 0
   persistExecutions = 0
   persistErrors = 0
+  pendingSubmissions = new Set<unknown>()
 
   // - SNAPSHOT_DEBOUNCE_MS: how long to wait after the latest commit before persisting.
   //     - New commits reset this timer.
@@ -64,83 +85,157 @@ export default class AllmapsShareDB {
   readonly SNAPSHOT_MAX_WAIT_MS = 10 /* seconds */ * 1000
   readonly SNAPSHOT_IDLE_TTL_MS = 2 /* minutes */ * 60 * 1000
 
-  constructor(postgresContext: PostgresContext) {
+  constructor(
+    postgresContext: { db: Db },
+    queueThumbnail?: (imageId: string) => Promise<void>,
+    publishEdit?: PublishEdit
+  ) {
     this.db = postgresContext.db
+    this.queueThumbnail = queueThumbnail
 
     const shareDbPostgresDb = new ShareDbPostgresDb(postgresContext)
 
     this.shareDb = new ShareDB({ db: shareDbPostgresDb })
     this.connection = this.shareDb.connect()
 
+    this.shareDb.use('submit', (context, callback) => {
+      this.pendingSubmissions.add(context)
+      callback()
+    })
+    this.shareDb.on('submitRequestEnd', (_error, request) => {
+      this.pendingSubmissions.delete(request)
+    })
+
+    this.shareDb.use('commit', (context, callback) => {
+      if (context.collection !== 'images') return callback()
+      void this.validateSnapshot(context.snapshot).then(
+        () => callback(),
+        (error) => callback(error)
+      )
+    })
+    // A competing migration can win the database write after commit middleware runs.
     this.shareDb.use(
-      'commit',
-      (context: ShareDB.middleware.CommitContext, callback: Callback<never>) =>
-        this.onCommit(context.snapshot, callback)
+      'afterWrite',
+      ({ snapshot, op, extra, agent, collection }, next) => {
+        // Editor initializes an empty ShareDB document on subscription.
+        // Opening that document must not materialize maps or start processors.
+        if (
+          collection === 'images' &&
+          snapshot &&
+          !(
+            'create' in op &&
+            !agent.stream.isServer &&
+            Object.keys(snapshot.data ?? {}).length === 0
+          )
+        ) {
+          this.onWrite(snapshot)
+        }
+        // ShareDB has committed the edit. Document creates and automatic schema
+        // upgrades carry no Editor source and do not request an import.
+        if (
+          publishEdit &&
+          snapshot &&
+          collection === 'images' &&
+          'op' in op &&
+          Array.isArray(op.op) &&
+          op.op.length > 0 &&
+          extra?.source?.image
+        ) {
+          const key = JSON.stringify([snapshot.id, extra.source])
+          if (agent.custom.lastImport !== key && isEditedImage(snapshot)) {
+            agent.custom.lastImport = key
+            const job = publishEdit(snapshot.id, extra.source).catch(
+              (error) => {
+                if (agent.custom.lastImport === key)
+                  delete agent.custom.lastImport
+                console.error('Failed to request saved Editor sources', error)
+              }
+            )
+            this.pendingImports.add(job)
+            void job.finally(() => this.pendingImports.delete(job))
+          }
+        }
+        next()
+      }
     )
   }
 
-  private onCommit(
-    snapshot: ShareDB.Snapshot | null,
-    callback: Callback<never>
-  ) {
+  private async validateSnapshot(snapshot: ShareDB.Snapshot | null) {
+    if (!snapshot?.type) return
+    const document = DbImageDocumentSchema.parse(snapshot.data)
+    if (getImageDocumentContainsMaps(document) === false) {
+      const image = await this.db.query.images.findFirst({
+        columns: { id: true },
+        where: { id: snapshot.id }
+      })
+      if (!image) {
+        throw new Error(
+          'Register the IIIF image before marking it as containing no maps'
+        )
+      }
+    }
+  }
+
+  private onWrite(snapshot: ShareDB.Snapshot | null) {
     console.log(
       'Received ShareDB commit for document',
       snapshot ? snapshot.id : null
     )
     if (!snapshot) {
-      callback()
       return
     }
 
     this.commitsReceived += 1
-    this.latestSnapshotByImageId.set(snapshot.id, snapshot)
+    this.latestSnapshotByImageId.set(snapshot.id, structuredClone(snapshot))
 
     const persistEntry = this.getOrCreatePersistEntry(snapshot.id)
     persistEntry.debouncedPersist()
 
     this.logSnapshotMetrics()
-
-    callback()
   }
 
   private getOrCreatePersistEntry(imageId: string) {
     let persistEntry = this.persistEntries.get(imageId)
 
     if (!persistEntry) {
-      const debouncedPersist = debounce(
-        async () => {
-          const latestSnapshot = this.latestSnapshotByImageId.get(imageId)
+      const entry: PersistEntry = {
+        persisting: Promise.resolve(),
+        debouncedPersist: debounce(
+          () => {
+            const latestSnapshot = this.latestSnapshotByImageId.get(imageId)
 
-          if (!latestSnapshot) {
-            return
+            if (!latestSnapshot) {
+              return entry.persisting
+            }
+
+            // Serialize projections so an older transaction cannot finish last.
+            entry.persisting = entry.persisting.then(async () => {
+              try {
+                await this.processSnapshot(latestSnapshot)
+                this.persistExecutions += 1
+              } catch (err) {
+                this.persistErrors += 1
+                console.error(
+                  'Failed to persist debounced ShareDB snapshot for document',
+                  imageId,
+                  err
+                )
+              }
+            })
+            return entry.persisting
+          },
+          this.SNAPSHOT_DEBOUNCE_MS,
+          {
+            trailing: true,
+            leading: false,
+            maxWait: this.SNAPSHOT_MAX_WAIT_MS
           }
-
-          try {
-            await this.processSnapshot(latestSnapshot)
-            this.persistExecutions += 1
-          } catch (err) {
-            this.persistErrors += 1
-            console.error(
-              'Failed to persist debounced ShareDB snapshot for document',
-              imageId,
-              err
-            )
-          }
-        },
-        this.SNAPSHOT_DEBOUNCE_MS,
-        {
-          trailing: true,
-          leading: false,
-          maxWait: this.SNAPSHOT_MAX_WAIT_MS
-        }
-      )
-
-      persistEntry = {
-        debouncedPersist,
+        ),
         idleTimer: setTimeout(() => {
           void this.cleanupPersistEntry(imageId)
         }, this.SNAPSHOT_IDLE_TTL_MS)
       }
+      persistEntry = entry
       this.persistEntries.set(imageId, persistEntry)
     }
 
@@ -166,7 +261,15 @@ export default class AllmapsShareDB {
     clearTimeout(persistEntry.idleTimer)
 
     try {
-      await Promise.resolve(persistEntry.debouncedPersist.flush())
+      let snapshot
+      do {
+        snapshot = this.latestSnapshotByImageId.get(imageId)
+        await Promise.resolve(persistEntry.debouncedPersist.flush())
+        await persistEntry.persisting
+      } while (
+        this.persistEntries.get(imageId) === persistEntry &&
+        this.latestSnapshotByImageId.get(imageId) !== snapshot
+      )
     } catch (err) {
       this.persistErrors += 1
       console.error(
@@ -176,6 +279,8 @@ export default class AllmapsShareDB {
       )
     }
 
+    if (this.persistEntries.get(imageId) !== persistEntry) return
+    clearTimeout(persistEntry.idleTimer)
     persistEntry.debouncedPersist.cancel()
     this.persistEntries.delete(imageId)
     this.latestSnapshotByImageId.delete(imageId)
@@ -191,6 +296,14 @@ export default class AllmapsShareDB {
   }
 
   async close() {
+    // The runner first stops HTTP and WebSocket input. Finish submissions that
+    // were already accepted before flushing their debounced SQL snapshots.
+    while (this.pendingSubmissions.size) {
+      await new Promise<void>((resolve) => {
+        this.shareDb.once('submitRequestEnd', () => resolve())
+      })
+    }
+    await Promise.all(this.pendingImports)
     await this.flushPendingSnapshots()
 
     await new Promise<void>((resolve, reject) => {
@@ -210,7 +323,7 @@ export default class AllmapsShareDB {
       return
     }
 
-    console.log('ShareDB snapshot persistence metrics', {
+    debug('ShareDB snapshot persistence metrics', {
       commitsReceived: this.commitsReceived,
       persistExecutions: this.persistExecutions,
       persistErrors: this.persistErrors,
@@ -225,49 +338,68 @@ export default class AllmapsShareDB {
 
     console.log('Processing ShareDB snapshot for document', snapshot.id)
 
-    const maps = snapshot.data
-
-    let dbMaps: DbMaps
-    try {
-      dbMaps = DbMapsSchema.parse(maps)
-    } catch {
-      return
-    }
-
-    if (!Object.keys(dbMaps).length) {
-      return
-    }
+    const document = DbImageDocumentSchema.parse(snapshot.data)
+    const dbMaps = getImageDocumentMaps(document)
+    const containsMaps = getImageDocumentContainsMaps(document)
 
     const dbMaps3 = Object.values(dbMaps).map((map) => dbMapToDbMap3(map))
     const firstDbMap3 = dbMaps3[0]
 
-    // TODO: update database schema - then this is not needed
-    const resourceWidth = firstDbMap3.resource.width || 0
-    const resourceHeight = firstDbMap3.resource.height || 0
-
     const imageId = snapshot.id
     const version = snapshot.v
 
-    const imageChecksum = await generateChecksum(maps)
+    const imageChecksum = await generateChecksum(snapshot.data)
 
-    await this.db.transaction(async (tx) => {
-      // First, ensure that the image exists
-      await tx
-        .insert(schema.images)
-        .values({
-          id: imageId,
-          uri: firstDbMap3.resource.uri,
-          width: resourceWidth,
-          height: resourceHeight
-        })
-        .onConflictDoNothing()
+    const saved = await this.db.transaction(async (tx) => {
+      await lockImageIds(tx, [imageId])
+      if ((await canonicalImageId(tx, imageId)) !== imageId) return
+      // An alias promotion can populate an empty document while its initial
+      // Editor snapshot is still waiting in the persistence debounce.
+      if (!firstDbMap3 && version === 1) {
+        const { snapshots } = schema
+        const [current] = await tx
+          .select({ version: snapshots.version })
+          .from(snapshots)
+          .where(
+            and(
+              eq(snapshots.collection, 'images'),
+              eq(snapshots.docId, imageId)
+            )
+          )
+        if (current && current.version > version) return
+      }
+      // A saved editor change republishes the whole image, including siblings.
+      if (firstDbMap3) {
+        await tx
+          .insert(schema.images)
+          .values({
+            id: imageId,
+            uri: firstDbMap3.resource.uri,
+            containsMaps,
+            width: firstDbMap3.resource.width || 0,
+            height: firstDbMap3.resource.height || 0
+          })
+          .onConflictDoUpdate({
+            target: schema.images.id,
+            set: { archived: false, containsMaps }
+          })
+      } else {
+        await tx
+          .update(schema.images)
+          .set({ archived: false, containsMaps })
+          .where(eq(schema.images.id, imageId))
+      }
 
-      // Then, set latest = false for all maps with imageId
+      // Clear archive flags on every version and replace the current maps,
+      // including when the editor removes the image's last map.
       await tx
         .update(schema.maps)
-        .set({ latest: false })
+        .set({ latest: false, archived: false })
         .where(
-          and(eq(schema.maps.imageId, imageId), eq(schema.maps.latest, true))
+          and(
+            eq(schema.maps.imageId, imageId),
+            or(eq(schema.maps.latest, true), eq(schema.maps.archived, true))
+          )
         )
 
       // Then, insert new maps
@@ -281,53 +413,20 @@ export default class AllmapsShareDB {
 
         let geoMask: Polygon | null = null
 
-        const gcpsValid = isGcpsValid(map)
-        const resourceMaskValid = isResourceMaskValid(map)
-
-        const gcps = getCompleteGcps(map)
-
-        if (gcpsValid && resourceMaskValid) {
-          try {
-            const projectedTransformer = new ProjectedGcpTransformer(
-              gcps,
-              map.transformation,
-              // TODO: make sure the ProjectedGcpTransformer constructor also works when
-              // map.resourceCrs is undefined
-              map.resourceCrs
-                ? {
-                    internalProjection: getProjectionByDbId(
-                      projectionsByDbId,
-                      map.resourceCrs.id
-                    ),
-                    projection: { definition: 'EPSG:4326' }
-                  }
-                : {
-                    internalProjection: { definition: 'EPSG:3857' },
-                    projection: { definition: 'EPSG:4326' }
-                  }
-            )
-            geoMask = polygonToGeojsonPolygon(
-              projectedTransformer.transformToGeo([resourceMask])
-            )
-          } catch (err) {
-            // This is fine! It just means that the polygon is not valid,
-            // a map without a geometry is still inserted
-            console.error('Failed to transform resource mask to geo mask', err)
-          }
+        try {
+          geoMask = computeGeoMask(map)
+        } catch (err) {
+          console.error('Failed to transform resource mask to geo mask', err)
         }
 
-        const wktResourceMask = resourceMaskValid
+        const wktResourceMask = isResourceMaskValid(map)
           ? `POLYGON((${resourceMask.map((p) => `${p[0]} ${p[1]}`).join(',')}))`
           : null
 
         const resourceMaskSql = wktResourceMask
           ? sql`ST_PolygonFromText(${wktResourceMask})`
           : null
-        const geoMaskSql = geoMask
-          ? sql`ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(
-              geoMask
-            )}), 4326)`
-          : null
+        const geoMaskSql = geoMask ? geoMaskGeometry(geoMask) : null
 
         await tx
           .insert(schema.maps)
@@ -358,7 +457,18 @@ export default class AllmapsShareDB {
             }
           })
       }
+      return { colorsChanged: await refreshMapColorInputs(tx, imageId) }
     })
+    if (saved && this.queueThumbnail) {
+      try {
+        const missing = await missingThumbnails(this.db, 'image', imageId)
+        if (missing.length || saved.colorsChanged)
+          await this.queueThumbnail(imageId)
+      } catch (error) {
+        // The snapshot is committed. A later edit or import can queue the image again.
+        console.error('Failed to queue thumbnails for image', imageId, error)
+      }
+    }
   }
 
   onWebSocketConnection(ws: WebSocket) {
@@ -394,11 +504,11 @@ export default class AllmapsShareDB {
     // generate random ID for each map.
     const result = []
 
+    maps = await Promise.all(maps.map((map) => this.resolveMap(map)))
     const mapsByImageUri = groupBy((map) => map.resource.id, maps)
 
     for (const [imageUri, mapsForImageUri] of Object.entries(mapsByImageUri)) {
       if (mapsForImageUri) {
-        // TODO: do we need to fetch imageUri and see if ID in info.json corresponds?
         const imageId = await generateId(imageUri)
         const dbMaps: DbMaps3 = {}
         for (const map of mapsForImageUri) {
@@ -412,26 +522,6 @@ export default class AllmapsShareDB {
           mapIds: Object.values(dbMaps).map((map) => map.id)
         }
 
-        // TODO: update database schema - then this is not needed
-        const resourceWidth = mapsForImageUri[0].resource.width || 0
-        const resourceHeight = mapsForImageUri[0].resource.height || 0
-
-        // Insert empty image if it doesn't exist
-        await this.db
-          .insert(schema.images)
-          .values({
-            id: imageId,
-            uri: imageUri,
-            width: resourceWidth,
-            height: resourceHeight
-          })
-          .onConflictDoUpdate({
-            target: schema.images.id,
-            set: {
-              updatedAt: sql`NOW()`
-            }
-          })
-
         await this.saveDoc(imageId, dbMaps)
         result.push(responseImage)
       }
@@ -440,7 +530,15 @@ export default class AllmapsShareDB {
     return result
   }
 
+  private async resolveMap(map: GeoreferencedMap) {
+    if (map.resource.type === 'Canvas') return map
+
+    const resource = await getSavedImageResource(this.db, map.resource.id)
+    return { ...map, resource: { ...map.resource, ...resource } }
+  }
+
   async updateMap(mapId: string, map: GeoreferencedMap) {
+    map = await this.resolveMap(map)
     // TODO: check map.id
 
     const imageId = await generateId(map.resource.id)
@@ -463,7 +561,7 @@ export default class AllmapsShareDB {
 
         let dbMaps: DbMaps
         try {
-          dbMaps = DbMapsSchema.parse(doc.data)
+          dbMaps = getImageDocumentMaps(DbImageDocumentSchema.parse(doc.data))
         } catch {
           throw new Error(`Invalid ShareDB document for imageId ${imageId}`)
         }

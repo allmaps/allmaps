@@ -1,4 +1,4 @@
-import { FetchError } from '$lib/shared/errors.js'
+import { FetchError } from './errors.js'
 
 const CHECK_DNS_TIMEOUT = 500
 
@@ -36,7 +36,9 @@ export async function superFetch(url: string, init?: RequestInit) {
   try {
     response = await fetch(url, init)
   } catch {
-    const domainValid = await checkDns(parsedUrl)
+    init?.signal?.throwIfAborted()
+    const domainValid = await checkDns(parsedUrl, init?.signal)
+    init?.signal?.throwIfAborted()
 
     if (domainValid === 'invalid') {
       throw new FetchError(url, {
@@ -60,20 +62,21 @@ export async function superFetch(url: string, init?: RequestInit) {
   }
 }
 
-async function checkDns(url: URL, init?: RequestInit) {
+async function checkDns(url: URL, requestSignal?: AbortSignal | null) {
   try {
     const checkDnsUrl = `https://dns.google/resolve?name=${url.hostname}`
 
     const timeoutSignal = AbortSignal.timeout(CHECK_DNS_TIMEOUT)
-    const signal = init?.signal
-      ? AbortSignal.any([timeoutSignal, init?.signal])
+    const signal = requestSignal
+      ? AbortSignal.any([timeoutSignal, requestSignal])
       : timeoutSignal
 
-    const response = await fetch(checkDnsUrl, {
-      ...init,
-      signal
-    })
+    const response = await fetch(checkDnsUrl, { signal })
     const data = await response.json()
+
+    if (!data || typeof data !== 'object' || !('Status' in data)) {
+      return 'unknown'
+    }
 
     if (data.Status === 0) {
       return 'valid'

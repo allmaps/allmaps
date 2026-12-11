@@ -1,7 +1,16 @@
+import {
+  ResponseError,
+  paginationHeaders,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { cors } from '@elysiajs/cors'
 import { openapi } from '@elysiajs/openapi'
 
-import { setCacheControl } from '@allmaps/api-shared'
+import {
+  createCachePolicy,
+  documentMapQueryParameters,
+  getLoginMethods
+} from '@allmaps/api-shared/elysia'
 
 import {
   createElysia,
@@ -9,10 +18,12 @@ import {
   redirect,
   handleApiError,
   createBetterAuthPlugin,
-  createBetterAuthRoutes as createSharedBetterAuthRoutes,
-  createTagsSorter
+  createBetterAuthRoutes as createSharedBetterAuthRoutes
 } from './elysia.js'
 
+import type { ProcessingQueue } from '@allmaps/api-shared/processing'
+import { createIiifImportRoutes } from './routes/internal/iiif-imports.js'
+import { createThumbnailRoutes } from './routes/thumbnails.js'
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { RestEnv } from '@allmaps/env/rest'
 
@@ -27,6 +38,12 @@ import { projections } from './routes/projections.js'
 
 import packageJson from '../package.json' with { type: 'json' }
 
+const allmapsAppOrigin =
+  /^https:\/\/(?:(?<dev>dev)\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.allmaps\.org$/
+
+const localhostOrigin = /^http:\/\/localhost(?::[0-9]+)?$/
+const readMethods = ['GET', 'HEAD', 'OPTIONS']
+
 const openApiTags = [
   { name: 'API' },
   { name: 'Maps' },
@@ -38,34 +55,99 @@ const openApiTags = [
   { name: 'Projections' },
   { name: 'Authentication' }
 ]
-const tagsSorter = createTagsSorter(openApiTags)
 
-export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
+const browseRoutes = new Set([
+  '/users',
+  '/organizations',
+  '/organizations/:organizationId/images',
+  '/maps'
+])
+
+export function createApp(
+  env: RestEnv,
+  betterAuth: BetterAuthContext,
+  queue?: ProcessingQueue
+) {
+  const apiDocsUrl = new URL('/apis', env.PUBLIC_DOCS_BASE_URL).href
+  const termsUrl = new URL(
+    '/terms#hosted-allmaps-services',
+    env.PUBLIC_HOMEPAGE_BASE_URL
+  ).href
+
   const betterAuthPlugin = createBetterAuthPlugin(betterAuth)
+  const restUrl = new URL(env.PUBLIC_REST_BASE_URL)
+  const isDevelopment = restUrl.origin === 'https://dev.api.allmaps.org'
+  const isLocal = restUrl.hostname === 'localhost'
+
   return createElysia({
     name: 'app'
   })
     .use(betterAuthPlugin)
-    .derive(({ request }) => ({
-      getOptionalSession: () =>
-        betterAuth.auth.api.getSession({ headers: request.headers })
-    }))
     .decorate('error', error)
     .decorate('redirect', redirect)
     .onError(handleApiError)
-    .use(cors())
+    .onRequest(({ request, set, status }) => {
+      const origin = request.headers.get('origin')
+      const appOrigin = origin?.match(allmapsAppOrigin)
+      if (
+        origin &&
+        (origin === restUrl.origin ||
+          (appOrigin && (!appOrigin.groups?.dev || isDevelopment)) ||
+          (isLocal && localhostOrigin.test(origin)))
+      ) {
+        set.headers['access-control-allow-credentials'] = 'true'
+        return
+      }
+
+      const browserRequest =
+        origin !== null ||
+        request.headers.get('sec-fetch-site') === 'cross-site'
+      if (browserRequest && !readMethods.includes(request.method)) {
+        setCacheControl(set, 'private-no-store')
+        return status(403, { error: 'Untrusted origin' })
+      }
+    })
+    .use(
+      cors({
+        origin: () => true,
+        credentials: false,
+        exposeHeaders: paginationHeaders
+      })
+    )
+    .onTransform(({ query, request, route }) => {
+      if (
+        request.method === 'GET' &&
+        query.cursor !== undefined &&
+        !browseRoutes.has(route)
+      ) {
+        throw new ResponseError(
+          'Cursor pagination is unavailable for this endpoint',
+          400
+        )
+      }
+    })
+    .use(createCachePolicy())
+    .onAfterHandle(documentMapQueryParameters)
     .use(
       openapi({
-        path: 'docs',
+        provider: null,
         specPath: 'openapi.json',
         documentation: {
+          servers: [{ url: env.PUBLIC_REST_BASE_URL }],
           info: {
             title: 'Allmaps API Documentation',
-            description: 'API documentation for the Allmaps REST API',
+            description: `API documentation for the Allmaps REST API. Use of this hosted service is subject to the [Allmaps Terms & Usage](${termsUrl}).`,
+            termsOfService: termsUrl,
             version: packageJson.version
           },
           components: {
             securitySchemes: {
+              bearerAuth: {
+                type: 'http',
+                scheme: 'bearer',
+                description:
+                  'Allmaps CLI session token. Route permissions are unchanged.'
+              },
               sessionCookie: {
                 type: 'apiKey',
                 in: 'cookie',
@@ -78,24 +160,21 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
           tags: openApiTags
         },
         exclude: {
-          staticFile: false
-        },
-        scalar: {
-          tagsSorter,
-          agent: {
-            disabled: true
-          }
+          staticFile: false,
+          tags: ['Lists']
         }
       })
     )
     .use(createSharedBetterAuthRoutes(betterAuth))
     .use(createAuthRoutes(env, betterAuth))
-    .use(createMapsRoutes(betterAuth))
+    .use(createMapsRoutes(betterAuth, queue))
     .use(createListsRoutes(betterAuth))
-    .use(createOrganizationsRoutes(env, betterAuth))
-    .use(createManifestsRoutes(env, betterAuth))
+    .use(createOrganizationsRoutes(env, betterAuth, queue))
+    .use(createManifestsRoutes(env, betterAuth, queue))
     .use(createCanvasesRoutes(env, betterAuth))
-    .use(createImagesRoutes(env, betterAuth))
+    .use(createImagesRoutes(env, betterAuth, queue))
+    .use(createThumbnailRoutes(queue))
+    .use(createIiifImportRoutes(queue))
     .use(projections)
     .get(
       '/',
@@ -117,10 +196,11 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
         return {
           name: 'Allmaps REST API',
           version: packageJson.version,
-          docs: `${env.PUBLIC_REST_BASE_URL}/docs`,
-          login: session
-            ? undefined
-            : `${env.PUBLIC_REST_BASE_URL}/login/github`,
+          docs: apiDocsUrl,
+          terms: termsUrl,
+          loginMethods: !session
+            ? getLoginMethods(betterAuth, env.PUBLIC_REST_BASE_URL)
+            : [],
           logout: session ? `${env.PUBLIC_REST_BASE_URL}/logout` : undefined,
           user
         }
@@ -128,6 +208,8 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
       {
         detail: {
           summary: 'Allmaps REST API',
+          description:
+            'Use `GET /` to get the API version, documentation and terms URLs, and available sign-in options in `loginMethods`. With an active session, the response includes the current user and a logout URL.',
           tags: ['API']
         }
       }

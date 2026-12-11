@@ -2,7 +2,7 @@ import { setContext, getContext } from 'svelte'
 
 import { validateGeoreferencedMap } from '@allmaps/annotation'
 
-import { fetchMaps, checkSource, createSource } from '$lib/shared/api.js'
+import { fetchMaps } from '$lib/shared/api.js'
 
 import type { GeoreferencedMap } from '@allmaps/annotation'
 
@@ -44,37 +44,20 @@ export class ApiState {
         (sourceState.source.type === 'manifest' ||
           sourceState.source.type === 'image')
       ) {
-        // TODO: don't use sourceState.source, use sourceState.parsedManifest
-        this.#fetchMapsOrCreateSource(sourceState.source)
+        this.#loadMaps(sourceState.source)
       }
 
       this.#lastSourceUrl = sourceState.source?.url
     })
   }
 
-  async #fetchMapsOrCreateSource(source: Source) {
+  async #loadMaps(source: Source) {
     try {
       this.#maps = await this.#fetchMaps(source)
     } catch {
       this.#maps = []
-
-      this.#createSource(source)
     } finally {
       this.#fetched = true
-    }
-  }
-
-  async #createSource(source: Source) {
-    try {
-      await checkSource(this.#apiBaseUrl, source)
-    } catch {
-      // If fetch fails, resource does not exist in Allmaps API
-      // PUT source to API to create resource
-      try {
-        await createSource(this.#apiBaseUrl, source)
-      } catch {
-        console.error('Error creating source in Allmaps API:', source.url)
-      }
     }
   }
 

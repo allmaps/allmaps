@@ -1,0 +1,21 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/*/README.md",
+        "$TURBO_ROOT$/packages/*/package.json",
+        "$TURBO_ROOT$/apps/cli/README.md",
+        "$TURBO_ROOT$/apps/cli/package.json",
+        "$TURBO_ROOT$/workers/tileserver/README.md",
+        "$TURBO_ROOT$/workers/tileserver/package.json"
+      ],
+      "outputs": [
+        "$TURBO_EXTENDS$",
+        "src/content/docs/packages/*.md",
+        "!src/content/docs/packages/index.md"
+      ]
+    }
+  }
+}

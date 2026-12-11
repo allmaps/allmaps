@@ -2,7 +2,6 @@ import { z } from 'zod'
 
 import type ShareDB from 'sharedb'
 import type postgres from 'postgres'
-import type { NeonQueryFunction } from '@neondatabase/serverless'
 
 import {
   PointSchema,
@@ -28,13 +27,13 @@ import {
   DbMaps3Schema,
   DbGcpSchema,
   DbMapSchema,
-  DbMapsSchema
+  DbMapsSchema,
+  DbImageDocumentSchema
 } from './maps.js'
 
 // SQL client types
 
 export type PostgresSql = postgres.Sql
-export type NeonSql = NeonQueryFunction<false, false>
 
 // ShareDB types
 
@@ -108,3 +107,5 @@ export type DbGcp = z.infer<typeof DbGcpSchema>
 export type DbMap = z.infer<typeof DbMapSchema>
 
 export type DbMaps = z.infer<typeof DbMapsSchema>
+
+export type DbImageDocument = z.infer<typeof DbImageDocumentSchema>

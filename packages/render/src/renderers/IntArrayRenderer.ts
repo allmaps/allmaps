@@ -56,12 +56,12 @@ export class IntArrayRenderer<D>
     )
 
     await renderToIntArray(
+      intArray,
       this.warpedMapList,
       this.tileCache,
       this.viewport,
       this.getImageDataValue,
-      this.getImageDataSize,
-      intArray
+      this.getImageDataSize
     )
 
     return intArray

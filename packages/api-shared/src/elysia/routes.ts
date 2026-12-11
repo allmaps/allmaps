@@ -3,10 +3,16 @@ import { t } from 'elysia'
 export class RegExpRoute<T> {
   #param: string
   #regexp: RegExp
+  #documentation?: { description: string; examples: string[] }
 
-  constructor(param: string, regexp: RegExp) {
+  constructor(
+    param: string,
+    regexp: RegExp,
+    documentation?: { description: string; examples: string[] }
+  ) {
     this.#param = param
     this.#regexp = regexp
+    this.#documentation = documentation
   }
 
   get path() {
@@ -16,7 +22,8 @@ export class RegExpRoute<T> {
   get params() {
     return t.Object({
       [this.#param]: t.String({
-        pattern: this.#regexp.toString().slice(1, -1)
+        pattern: this.#regexp.toString().slice(1, -1),
+        ...this.#documentation
       })
     })
   }

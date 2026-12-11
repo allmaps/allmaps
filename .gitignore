@@ -1,6 +1,7 @@
 .DS_Store
 node_modules
 .svelte-kit
+.screenshots
 .wrangler
 .astro
 
@@ -26,8 +27,14 @@ vite.config.ts.timestamp-*
 # Paraglide JS generated output
 **/src/lib/paraglide/
 
+# Generated Inlang project files
+/apps/editor/project.inlang/*
+!/apps/editor/project.inlang/settings.json
+
 .pnpm-store
 
 .turbo
 .claude
 plans
+
+.email-previews

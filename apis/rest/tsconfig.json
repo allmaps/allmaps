@@ -10,7 +10,8 @@
     "outDir": "./dist",
     "types": ["./worker-configuration.d.ts"],
     "composite": false,
-    "declaration": false
+    "declaration": false,
+    "rewriteRelativeImportExtensions": true
   },
   "references": [
     { "path": "../../packages/api-shared" },

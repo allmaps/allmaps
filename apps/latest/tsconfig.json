@@ -2,6 +2,7 @@
   "extends": "./.svelte-kit/tsconfig.json",
   "compilerOptions": {
     "allowJs": true,
+    "allowImportingTsExtensions": true,
     "checkJs": true,
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
@@ -12,11 +13,8 @@
     "strict": true
   },
   "references": [
-    { "path": "../../packages/annotation" },
-    { "path": "../../packages/project" },
-    { "path": "../../packages/stdlib" },
-    { "path": "../../packages/tailwind" },
-    { "path": "../../packages/types" },
-    { "path": "../../packages/id" }
+    {
+      "path": "../../packages/tailwind"
+    }
   ]
 }

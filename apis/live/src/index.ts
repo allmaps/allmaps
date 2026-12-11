@@ -1,15 +1,10 @@
-import express from 'express'
-import http from 'node:http'
-import cors from 'cors'
-import { WebSocketServer } from 'ws'
+import { createSavedEditPublisher } from './saved-edit.ts'
+import { createThumbnailPublisher } from './thumbnail-publisher.ts'
+import AllmapsShareDB from './sharedb/sharedb.ts'
+import { createLiveServer } from './app.ts'
 
-import AllmapsShareDB from './sharedb/sharedb.js'
-
-import { getPostgresContext } from '@allmaps/db'
-import { validateGeoreferencedMap } from '@allmaps/annotation'
+import { getPgContext } from '@allmaps/db'
 import { parseLiveEnv } from '@allmaps/env/live'
-
-import packageJson from '../package.json' with { type: 'json' }
 
 const env = parseLiveEnv(process.env)
 
@@ -17,41 +12,16 @@ if (!env.DATABASE_URL) {
   throw new Error('Missing DATABASE_URL')
 }
 
-const postgresContext = getPostgresContext(env.DATABASE_URL)
-const shareDb = new AllmapsShareDB(postgresContext)
+const publishThumbnail = createThumbnailPublisher(env)
 
-const app = express()
-app.use(cors())
-app.use(express.json())
-app.set('json spaces', 2)
+const database = getPgContext(env.DATABASE_URL)
+const shareDb = new AllmapsShareDB(
+  database,
+  publishThumbnail,
+  createSavedEditPublisher(env)
+)
 
-app.get('/', (_req, res) => {
-  res.send({
-    name: 'Allmaps Live API',
-    version: packageJson.version
-  })
-})
-
-app.post('/maps', async (req, res) => {
-  const mapOrMaps = validateGeoreferencedMap(req.body)
-  const maps = Array.isArray(mapOrMaps) ? mapOrMaps : [mapOrMaps]
-  res.send(await shareDb.saveMaps(maps))
-})
-
-app.patch('/maps/:mapId', async (req, res) => {
-  const mapId = req.params.mapId
-  const mapOrMaps = validateGeoreferencedMap(req.body)
-  if (Array.isArray(mapOrMaps)) {
-    res.status(400).send({ error: 'body must be a single map' })
-    return
-  }
-  res.send(await shareDb.updateMap(mapId, mapOrMaps))
-})
-
-const server = http.createServer(app)
-const wss = new WebSocketServer({ server })
-
-wss.on('connection', shareDb.onWebSocketConnection.bind(shareDb))
+const { server, wss } = createLiveServer(shareDb, env)
 
 console.log(`⚡ Allmaps Live API starting...`)
 
@@ -99,8 +69,11 @@ function closeHttpServer() {
 function cleanupResources() {
   if (!cleanupPromise) {
     cleanupPromise = (async () => {
-      await shareDb.close()
-      await postgresContext.sql.end({ timeout: 5 })
+      try {
+        await shareDb.close()
+      } finally {
+        await database.close()
+      }
     })()
   }
 

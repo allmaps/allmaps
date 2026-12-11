@@ -3,16 +3,22 @@
   "version": "3.0.1-alpha.1",
   "private": "true",
   "module": "src/index.js",
+  "type": "module",
+  "exports": "./dist/app.js",
   "license": "AGPL-3.0-only",
   "scripts": {
     "deploy": "node ../../scripts/wrangler-deploy.ts --cwd . --dotenv-file ../../.env.production --dotenv-file ../../.env.production.local",
     "deploy:dev": "node ../../scripts/wrangler-deploy.ts --cwd . --wrangler-env dev --dotenv-file ../../.env.dev --dotenv-file ../../.env.dev.local",
-    "dev": "wrangler dev --port $(../../port.js rest) --env dev --env-file ../../.env.localhost --env-file ../../.env.localhost.local",
+    "dev": "node ../../scripts/hyperdrive-dev.ts rest",
     "cf-typegen": "wrangler types",
-    "build": "tsc --noCheck",
+    "build": "pnpm run emails:build && tsc --noCheck",
     "lerna-build": "lerna run build --scope @allmaps/api-rest --include-dependencies",
     "lint": "prettier --ignore-path ../../.gitignore --check src && eslint src --ext .js,.ts",
-    "types": "pnpm run cf-typegen && tsc --noEmit"
+    "types": "wrangler types --check && pnpm run types:emails && tsc --noEmit",
+    "test": "vitest run",
+    "emails:build": "node scripts/emails.ts build",
+    "emails:preview": "node scripts/emails.ts preview",
+    "types:emails": "tsc --project tsconfig.emails.json"
   },
   "dependencies": {
     "@allmaps/annotation": "workspace:^",
@@ -24,7 +30,6 @@
     "@allmaps/stdlib": "workspace:^",
     "@elysiajs/cors": "catalog:",
     "@elysiajs/openapi": "catalog:",
-    "@neondatabase/serverless": "catalog:",
     "@sinclair/typebox": "catalog:",
     "better-auth": "catalog:",
     "elysia": "catalog:",
@@ -39,6 +44,9 @@
     "drizzle-kit": "catalog:",
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "mjml": "4.18.0",
+    "@types/mjml": "^4.18.2"
   }
 }

@@ -101,6 +101,12 @@ export class EmbeddedImage {
   width: number
   height: number
 
+  #serviceUris: string[] = []
+
+  get serviceUris(): readonly string[] {
+    return [...new Set([this.uri, ...this.#serviceUris])]
+  }
+
   majorVersion: MajorVersion
 
   constructor(
@@ -123,6 +129,11 @@ export class EmbeddedImage {
           try {
             const currentMajorVersion =
               getMajorIiifVersionFromImageService(currentImageService)
+            const uri =
+              '@id' in currentImageService
+                ? currentImageService['@id']
+                : currentImageService.id
+            this.#serviceUris.push(uri)
             if (!majorVersion || currentMajorVersion > majorVersion) {
               majorVersion = currentMajorVersion
               imageService = currentImageService
@@ -437,7 +448,7 @@ export class Image extends EmbeddedImage {
   }
 
   /**
-   * Parses a IIIF image and returns a [Image](#image) containing the parsed version
+   * Parses a IIIF image and returns an [Image](#new-imageparsedimage-options) containing the parsed version
    * @param iiifImage - Source data of IIIF Image
    * @param majorVersion - IIIF API version of Image. If not provided, it will be determined automatically
    * @returns Parsed IIIF Image

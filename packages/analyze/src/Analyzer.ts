@@ -539,16 +539,15 @@ export class Analyzer {
     if (codes.includes(code)) {
       const measures = this.getMeasures()
       if (
-        measures &&
-        measures.polynomial1Measures &&
-        (measures.polynomial1Measures.shears[0] > options.maxShear ||
-          measures.polynomial1Measures.shears[1] > options.maxShear)
+        measures?.polynomial1Measures?.shears.some(
+          (shear) => Math.abs(shear) > options.maxShear
+        )
       ) {
         this.warnings.push({
           mapId: this.mapId,
           type: 'warning',
           code,
-          message: `The shear is higher then ${options.maxShear} for a polynomial transformation.`
+          message: `The shear magnitude exceeds ${options.maxShear} radians for a polynomial transformation.`
         })
       }
     }

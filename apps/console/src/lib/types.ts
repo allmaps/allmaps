@@ -26,6 +26,7 @@ export type Organization = {
 }
 
 export type ConsoleUser = {
+  isAnonymous?: boolean | null
   id: string
   name?: string | null
   slug?: string | null
@@ -78,6 +79,7 @@ export type ListItem = {
 export type ListSummary = {
   id: string
   name: string
+  deletable: boolean
   label: string | null
   createdAt: string
 }

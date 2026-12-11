@@ -13,11 +13,15 @@ Commands:
   frame [options] [files...]   compute best viewport frame for georeferenced
                                maps
   iiif                         parse and generate IIIF resources
+  import [options] <url>       import a IIIF manifest or collection into Allmaps
   id [urls...]                 generate Allmaps IDs from input URLs
   open                         open maps in Allmaps Viewer
   script                       generate Bash scripts
   transform                    transform resource coordinates to geospatial
                                coordinates and vice versa
+  login [options]              sign in to Allmaps through your browser
+  logout [options]             revoke your CLI session and remove saved login
+  whoami [options]             show the account signed in to the CLI
   help [command]               display help for command
 
 For more details about Allmaps, see https://allmaps.org

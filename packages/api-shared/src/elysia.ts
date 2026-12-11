@@ -1,3 +1,12 @@
+export {
+  mapsQuerySchema,
+  documentMapQueryParameters,
+  intersectsDescription,
+  containedByDescription,
+  mapFiltersDescription,
+  mapSortDescription
+} from './elysia/maps-query.js'
+export { apiExamples } from './elysia/openapi-examples.js'
 import type { ElysiaConfig } from 'elysia'
 import type { BetterAuthContext } from '@allmaps/db/auth'
 
@@ -10,7 +19,9 @@ import {
 export { createElysia } from './elysia/app.js'
 export {
   createBetterAuthPlugin,
-  createBetterAuthRoutes
+  createBetterAuthRoutes,
+  getLoginProviders,
+  getLoginMethods
 } from './elysia/auth.js'
 export { error, redirect } from './elysia/response.js'
 export { handleApiError } from './elysia/errors.js'
@@ -55,3 +66,5 @@ export function createTypedElysiaHelpers<TEnv>() {
     }
   }
 }
+
+export { createCachePolicy } from './elysia/cache-policy.js'

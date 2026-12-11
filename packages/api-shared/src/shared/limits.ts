@@ -1,3 +1,4 @@
+import { ResponseError } from './errors.js'
 import { DEFAULT_LIMIT, MAX_LIMITS, PUBLIC_MAX_LIMIT } from './tiers.js'
 
 import type { UserRole } from './tiers.js'
@@ -5,6 +6,8 @@ import type { UserRole } from './tiers.js'
 export {
   ADMIN_MAX_LIMIT,
   ADMIN_MAX_PAGES,
+  COLLABORATOR_MAX_LIMIT,
+  COLLABORATOR_MAX_PAGES,
   DEFAULT_LIMIT,
   ORGANIZATION_PLAN_MEMBER_MAX_LIMIT,
   ORGANIZATION_PLAN_MEMBER_MAX_PAGES,
@@ -23,6 +26,9 @@ export function clampLimit(
   limit: number | undefined,
   userRole: UserRole = 'public'
 ): number {
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) {
+    throw new ResponseError('limit must be a positive integer', 400)
+  }
   const maxLimit = getMaxLimitForRole(userRole)
   return Math.min(limit ?? DEFAULT_LIMIT, maxLimit)
 }

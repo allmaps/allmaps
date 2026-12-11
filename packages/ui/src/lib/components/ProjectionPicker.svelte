@@ -1,7 +1,7 @@
 <script lang="ts">
   import Combobox from '$lib/components/Combobox.svelte'
 
-  import { Globe as GlobeIcon } from 'phosphor-svelte'
+  import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon'
 
   import type { Bbox } from '@allmaps/types'
 
@@ -60,11 +60,11 @@
     })
   }
 
-  const currentProjection = projections.find(
-    (projection) => projection.id === value
+  const currentProjection = $derived(
+    projections.find((projection) => projection.id === value)
   )
 
-  let inputValue = $state(currentProjection?.name || '')
+  let inputValue = $state('')
 
   const defaultProjection: PickerProjection = {
     id: '__DEFAULT__',

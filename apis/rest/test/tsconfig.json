@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../../..",
+    "noEmit": true,
+    "types": ["node"],
+    "lib": ["es2024", "DOM", "DOM.Iterable"]
+  },
+  "references": [],
+  "include": ["./**/*.ts"]
+}

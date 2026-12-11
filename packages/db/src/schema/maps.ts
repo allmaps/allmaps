@@ -62,6 +62,7 @@ export const maps = pgTable(
     imageChecksum: text('image_checksum').notNull(),
     version: integer('version').notNull(),
     latest: boolean('latest').notNull().default(true),
+    archived: boolean('archived').notNull().default(false),
     createdAt: createTimestamp('created_at'),
     updatedAt: createTimestamp('updated_at'),
     map: jsonb('data').notNull().$type<DbMap>(),
@@ -96,8 +97,18 @@ export const maps = pgTable(
       .on(table.imageId)
       .where(sql`${table.latest} = true`),
     index().on(table.latest),
-    index().on(table.updatedAt),
-    index().using('GIST', table.geoMask)
+    index('maps_latest_georeferenced_updated_at_idx')
+      .on(
+        table.updatedAt.desc().nullsFirst(),
+        table.id.desc().nullsFirst(),
+        table.imageId.desc().nullsFirst(),
+        table.checksum.desc().nullsFirst(),
+        table.version.desc().nullsFirst()
+      )
+      .where(sql`${table.latest} = true AND ${table.geoMask} IS NOT NULL`),
+    index('maps_latest_georeferenced_geo_mask_idx')
+      .using('gist', table.geoMask)
+      .where(sql`${table.latest} = true AND ${table.geoMask} IS NOT NULL`)
   ]
 )
 

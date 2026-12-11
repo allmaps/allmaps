@@ -22,10 +22,20 @@ const PRUNE_MAX_LOWER_LOG2_SCALE_FACTOR_DIFF = 2
 
 const MAX_REMOVE_QUEUE_LENGTH = 100
 
+// After a tile fetch fails, don't re-request that URL for this long. Panning
+// back over a broken tile (404, CORS, offline) otherwise re-fetches it every
+// time it re-enters the viewport — each retry re-runs the fetch and rebuilds a
+// (costly) error on the workers. The cooldown lets a transient failure recover.
+const FAILED_TILE_RETRY_COOLDOWN_MS = 60_000
+// Bound on remembered failed URLs, so a long session can't grow it unboundedly.
+const MAX_FAILED_TILE_URLS = 5000
+
 /**
  * Class that fetches and caches IIIF tiles.
  */
 export class TileCache<D> extends EventTarget {
+  #destroyed = false
+
   cacheableTileFactory: CacheableTileFactory<D>
   fetchFn?: FetchFn
   tileCacheForTilesFromSprites?: TileCache<D>
@@ -33,6 +43,8 @@ export class TileCache<D> extends EventTarget {
   protected tilesByTileUrl: Map<string, CacheableTile<D>> = new Map()
   protected mapIdsByTileUrl: Map<string, Set<string>> = new Map()
   protected tileUrlsByMapId: Map<string, Set<string>> = new Map()
+
+  #failedTimestampsByTileUrl: Map<string, number> = new Map()
 
   protected tilesFetchingCount = 0
   protected tileRemoveQueue: {
@@ -175,9 +187,16 @@ export class TileCache<D> extends EventTarget {
    * @param partialTileCacheOptions - Options
    */
   setOptions(partialTileCacheOptions?: Partial<TileCacheOptions<D>>) {
-    this.fetchFn = partialTileCacheOptions?.fetchFn
-    this.tileCacheForTilesFromSprites =
-      partialTileCacheOptions?.tileCacheForSprites
+    if (partialTileCacheOptions && 'fetchFn' in partialTileCacheOptions) {
+      this.fetchFn = partialTileCacheOptions.fetchFn
+    }
+    if (
+      partialTileCacheOptions &&
+      'tileCacheForSprites' in partialTileCacheOptions
+    ) {
+      this.tileCacheForTilesFromSprites =
+        partialTileCacheOptions.tileCacheForSprites
+    }
   }
 
   // TODO: this function needs a new name!
@@ -187,6 +206,10 @@ export class TileCache<D> extends EventTarget {
    * @param fetchableTiles
    */
   requestFetchableTiles(fetchableTiles: FetchableTile[]) {
+    if (this.#destroyed) {
+      return
+    }
+
     const previousKeys = new Set(
       this.fetchableTiles.map((fetchableTile) => fetchableTile.fetchableTileKey)
     )
@@ -263,16 +286,43 @@ export class TileCache<D> extends EventTarget {
     for (const cacheableTile of this.getCacheableTiles()) {
       cacheableTile.abort()
       this.removeEventListenersFromCacheableTile(cacheableTile)
+      cacheableTile.release()
     }
 
     this.tilesByTileUrl = new Map()
     this.mapIdsByTileUrl = new Map()
     this.tileUrlsByMapId = new Map()
+    this.tileRemoveQueue = []
+    // Otherwise re-requesting identical tiles early-returns in requestFetchableTiles
+    this.fetchableTiles = []
+    this.#failedTimestampsByTileUrl.clear()
+
+    const wasFetching = this.tilesFetchingCount > 0
     this.tilesFetchingCount = 0
+    // Settle anyone awaiting allRequestedTilesLoaded()
+    if (wasFetching) {
+      this.dispatchEvent(
+        new WarpedMapEvent(WarpedMapEventType.ALLREQUESTEDTILESLOADED)
+      )
+    }
   }
 
   destroy() {
+    this.#destroyed = true
     this.clear()
+  }
+
+  // Record a failed tile URL (bounded, evicting the oldest entry when full).
+  // Re-inserting moves the entry to the most-recent position.
+  #rememberFailedTileUrl(tileUrl: string) {
+    this.#failedTimestampsByTileUrl.delete(tileUrl)
+    if (this.#failedTimestampsByTileUrl.size >= MAX_FAILED_TILE_URLS) {
+      const oldest = this.#failedTimestampsByTileUrl.keys().next().value
+      if (oldest !== undefined) {
+        this.#failedTimestampsByTileUrl.delete(oldest)
+      }
+    }
+    this.#failedTimestampsByTileUrl.set(tileUrl, Date.now())
   }
 
   protected requestFetchableTile(fetchableTile: FetchableTile) {
@@ -280,6 +330,18 @@ export class TileCache<D> extends EventTarget {
     const tileUrl = fetchableTile.tileUrl
 
     if (!this.tilesByTileUrl.has(tileUrl)) {
+      // Skip tiles that failed to fetch recently. Without this, panning back
+      // over a broken tile re-creates and re-fetches it every time, re-failing
+      // and rebuilding a costly error on the workers. Retry only after the
+      // cooldown, in case the failure was transient.
+      const failedAt = this.#failedTimestampsByTileUrl.get(tileUrl)
+      if (failedAt !== undefined) {
+        if (Date.now() - failedAt < FAILED_TILE_RETRY_COOLDOWN_MS) {
+          return
+        }
+        this.#failedTimestampsByTileUrl.delete(tileUrl)
+      }
+
       const cacheableTile = this.cacheableTileFactory(
         fetchableTile,
         this.fetchFn
@@ -315,6 +377,10 @@ export class TileCache<D> extends EventTarget {
 
   // Directly add cached tiles created from sprites
   addCachedTile(cachedTile: CachedTile<D>) {
+    if (this.#destroyed) {
+      return
+    }
+
     const mapId = cachedTile.fetchableTile.mapId
     const tileUrl = cachedTile.fetchableTile.tileUrl
 
@@ -385,6 +451,8 @@ export class TileCache<D> extends EventTarget {
       }
 
       this.tilesByTileUrl.delete(tileUrl)
+      this.removeEventListenersFromCacheableTile(cacheableTile)
+      cacheableTile.release()
     }
 
     this.dispatchEvent(
@@ -403,6 +471,8 @@ export class TileCache<D> extends EventTarget {
       const { tileUrl } = event.data
 
       this.updateTilesFetchingCount(-1)
+
+      this.#failedTimestampsByTileUrl.delete(tileUrl)
 
       for (const mapId of this.mapIdsByTileUrl.get(tileUrl) || []) {
         this.dispatchEvent(
@@ -444,6 +514,8 @@ export class TileCache<D> extends EventTarget {
       if (this.tilesByTileUrl.has(tileUrl)) {
         this.updateTilesFetchingCount(-1)
       }
+
+      this.#rememberFailedTileUrl(tileUrl)
 
       const mapIds = [
         ...new Set([

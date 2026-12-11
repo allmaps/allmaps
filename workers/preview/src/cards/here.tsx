@@ -15,8 +15,8 @@ import { loadImage } from '../shared/image.js'
 import { computeCrop, computeMaxSize } from '../shared/crop.js'
 import { arrayBufferToBase64 } from '../shared/base64.js'
 
-import { Pin } from '../components/Pin.js'
 import { Dots } from '../components/Dots.js'
+import { HereMarker, pinHeight } from '../components/HereMarker.js'
 
 import type { IRequestStrict } from 'itty-router'
 
@@ -28,8 +28,6 @@ import type { Size, Point } from '@allmaps/types'
 
 const padding = 40
 
-const pinSize = [182.4, 315]
-const pinShadowSize = [825, 260]
 const stampSize = [300.8, 147.4]
 
 async function getImageSource(
@@ -147,12 +145,6 @@ export async function generateHereCard(
   ]
 
   const stampWidth = 275
-
-  const pinWidth = 120
-  const pinHeight = (pinSize[1] / pinSize[0]) * pinWidth
-
-  const pinShadowWidth = 200
-  const pinShadowHeight = (pinShadowSize[1] / pinShadowSize[0]) * pinShadowWidth
 
   const mapUrl = `${env.PUBLIC_REST_BASE_URL}/maps/${mapId}`
 
@@ -279,16 +271,11 @@ export async function generateHereCard(
     }
   }
 
-  const pinLeft = crop.coordinates[0] - pinWidth / 2
-  const pinTop = crop.coordinates[1] - pinHeight
-
-  const pinShadowLeft = crop.coordinates[0]
-  const pinShadowTop =
-    crop.coordinates[1] -
-    (pinShadowSize[1] / pinShadowSize[0]) * pinShadowWidth +
-    pinShadowHeight / 2
-
   const pinRotation = (Math.random() * 10 + 5) * (Math.random() > 0.5 ? 1 : -1)
+  const markerPoint: Point = [
+    crop.coordinates[0] + padding,
+    crop.coordinates[1] + padding
+  ]
 
   const jsx = (
     <div
@@ -343,25 +330,6 @@ export async function generateHereCard(
             scale
           )
         )}
-
-        <img
-          src={pinShadow}
-          width={pinShadowWidth}
-          height={pinShadowHeight}
-          style={{
-            position: 'absolute',
-            left: `${pinShadowLeft}px`,
-            top: `${pinShadowTop}px`
-          }}
-        />
-
-        {Pin(color, pinWidth, pinHeight, {
-          position: 'absolute',
-          left: `${pinLeft}px`,
-          top: `${pinTop}px`,
-          transformOrigin: 'bottom center',
-          transform: `rotate(${pinRotation}deg)`
-        })}
       </div>
       <img
         src={stamp}
@@ -375,6 +343,7 @@ export async function generateHereCard(
           opacity: 1
         }}
       />
+      {HereMarker(color, markerPoint, size, pinRotation, pinShadow)}
     </div>
   )
 

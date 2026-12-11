@@ -1,8 +1,15 @@
-import { sql } from 'drizzle-orm'
-
-import { generateAnnotation } from '@allmaps/annotation'
-
+import { currentMapColors } from './map-processes.js'
+import { eq, sql, type SQL } from 'drizzle-orm'
 import { schema } from '@allmaps/db/schema'
+import { mapYear } from './map-year.js'
+import { canonicalImageIdSql } from './image-aliases.js'
+import { mapFilters, imageFilters } from './map-filters.js'
+
+import {
+  generateAnnotationPage,
+  generateSingleAnnotation
+} from '@allmaps/annotation'
+
 import { ResponseError, clampLimit } from '@allmaps/api-shared'
 
 import {
@@ -13,60 +20,17 @@ import { fromDbRow } from '../shared/maps.js'
 
 import type { Polygon } from 'geojson'
 
+import { paginationWhere, cursorTimestamp } from '../shared/pagination.js'
+
 import type { Db } from '@allmaps/db'
 
-import type { MapsQueryParams, ResponseOptions } from '../types.js'
-
-function addScaleAreaFilters(params: Partial<MapsQueryParams>) {
-  return [
-    {
-      area: {
-        lt: params.maxArea,
-        gt: params.minArea
-      }
-    },
-    {
-      scale: {
-        lt: params.maxScale,
-        gt: params.minScale
-      }
-    }
-  ]
-}
+import type { DbRow, MapsQueryParams, ResponseOptions } from '../types.js'
 
 function addRandomMapFilters(params: Partial<MapsQueryParams>) {
   return {
     gt: params.randomMapIdOp === 'gt' ? params.randomMapId : undefined,
     lte: params.randomMapIdOp === 'lte' ? params.randomMapId : undefined
   }
-}
-
-function addGeospatialFilters(
-  isGeospatialQuery: boolean,
-  params: Partial<MapsQueryParams>,
-  maps: typeof schema.maps
-) {
-  if (isGeospatialQuery) {
-    if (params.intersectsWith && params.intersectsWith.length === 2) {
-      const lat = params.intersectsWith[0]
-      const lng = params.intersectsWith[1]
-      return sql`ST_Contains(${maps.geoMask}, ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326))`
-    } else if (params.intersectsWith && params.intersectsWith.length === 4) {
-      const lat1 = params.intersectsWith[0]
-      const lng1 = params.intersectsWith[1]
-      const lat2 = params.intersectsWith[2]
-      const lng2 = params.intersectsWith[3]
-      return sql`ST_Intersects(${maps.geoMask}, ST_MakeEnvelope(${lng1}, ${lat1}, ${lng2}, ${lat2}, 4326))`
-    } else if (params.containedBy) {
-      const lat1 = params.containedBy[0]
-      const lng1 = params.containedBy[1]
-      const lat2 = params.containedBy[2]
-      const lng2 = params.containedBy[3]
-      return sql`ST_Contains(ST_MakeEnvelope(${lng1}, ${lat1}, ${lng2}, ${lat2}, 4326), ${maps.geoMask})`
-    }
-  }
-
-  return sql`TRUE`
 }
 
 export async function queryMaps(
@@ -90,8 +54,27 @@ export async function queryMaps(
   const isGeospatialQuery =
     params.intersectsWith || params.containedBy ? true : false
   const onlyLatest = !(params.checksum || params.imageChecksum)
+  const imageId =
+    onlyLatest && params.imageId
+      ? canonicalImageIdSql(params.imageId)
+      : params.imageId
+  // Explicit historical versions remain available even when archived.
+  const excludeArchived = onlyLatest && responseOptions.excludeArchived
 
-  const rows = await db.query.maps.findMany({
+  const pagination =
+    !responseOptions.singular &&
+    responseOptions.resultScope === 'bounded' &&
+    !params.randomMapId
+      ? params.pagination
+      : undefined
+  const columns = (maps: typeof schema.maps) => [
+    isGeospatialQuery ? maps.scale : maps.updatedAt,
+    maps.id,
+    maps.imageId,
+    maps.checksum,
+    maps.version
+  ]
+  let rows = await db.query.maps.findMany({
     columns: {
       id: true,
       imageId: true,
@@ -105,6 +88,14 @@ export async function queryMaps(
       updatedAt: true
     },
     extras: {
+      prominentColors: (map) => currentMapColors(db, map),
+      year: (map) => mapYear(db, map.imageId),
+      ...(pagination && !isGeospatialQuery
+        ? {
+            cursorTimestamp: (maps: typeof schema.maps) =>
+              sql<string>`${maps.updatedAt}::text`.as('cursorTimestamp')
+          }
+        : {}),
       geoMask: (maps, { sql }) =>
         responseOptions.format === 'geojson'
           ? sql<Polygon>`ST_AsGeoJSON(${maps.geoMask})::json`.as('geoMask')
@@ -168,7 +159,17 @@ export async function queryMaps(
       }
     },
     where: {
+      archived: { eq: excludeArchived ? false : undefined },
+      ...mapFilters(params),
       AND: [
+        ...(pagination?.cursor
+          ? [
+              {
+                RAW: (maps: typeof schema.maps) =>
+                  paginationWhere(pagination, columns(maps), 'desc')!
+              }
+            ]
+          : []),
         {
           id: {
             eq: params.mapId,
@@ -176,9 +177,10 @@ export async function queryMaps(
           }
         },
         {
-          imageId: {
-            eq: params.imageId
-          }
+          RAW:
+            imageId === undefined
+              ? undefined
+              : (maps) => eq(maps.imageId, imageId)
         },
         {
           latest: { eq: onlyLatest ? true : undefined }
@@ -186,10 +188,6 @@ export async function queryMaps(
         {
           geoMask: { isNotNull: onlyLatest ? true : undefined }
         },
-        {
-          RAW: (maps) => addGeospatialFilters(isGeospatialQuery, params, maps)
-        },
-        ...addScaleAreaFilters(params),
         {
           imageChecksum: {
             eq: params.imageChecksum
@@ -199,18 +197,11 @@ export async function queryMaps(
           checksum: {
             eq: params.checksum
           }
-        },
-        {
-          updatedAt: {
-            gte: params.modifiedAfter,
-            lte: params.modifiedBefore
-          }
         }
       ],
       image: {
-        domain: {
-          eq: params.imageServiceDomain
-        },
+        archived: { eq: excludeArchived ? false : undefined },
+        ...imageFilters(params),
         organizationUrl: params.organizationSlug
           ? {
               organization: {
@@ -219,29 +210,11 @@ export async function queryMaps(
                 }
               }
             }
-          : undefined,
-        canvases:
-          params.canvasId || params.manifestId || params.manifestDomain
-            ? {
-                id: {
-                  eq: params.canvasId
-                },
-                manifests:
-                  params.manifestId || params.manifestDomain
-                    ? {
-                        id: {
-                          eq: params.manifestId
-                        },
-                        domain: {
-                          eq: params.manifestDomain
-                        }
-                      }
-                    : undefined
-              }
-            : undefined
+          : undefined
       }
     },
     orderBy: (maps, { asc, desc }) => {
+      if (pagination) return columns(maps).map((column) => desc(column))
       if (params.randomMapId) {
         return asc(maps.id)
       } else if (isGeospatialQuery) {
@@ -254,10 +227,25 @@ export async function queryMaps(
       ? 1
       : responseOptions.resultScope === 'complete'
         ? undefined
-        : clampLimit(params.limit, params.userRole)
+        : (pagination?.fetchLimit ?? clampLimit(params.limit, params.userRole))
   })
 
-  if (responseOptions.expectRows && rows.length === 0) {
+  if (pagination)
+    rows = await pagination.finish(rows, (row) => [
+      isGeospatialQuery ? row.scale : cursorTimestamp(row),
+      row.id,
+      row.imageId,
+      row.checksum,
+      row.version
+    ])
+
+  if (
+    !pagination &&
+    rows.length === 0 &&
+    (responseOptions.expectRows ||
+      (responseOptions.expectIiifResource &&
+        !(await iiifScopeExists(db, params, imageId))))
+  ) {
     let message = 'Not found'
     if (params.mapId) {
       if (params.checksum) {
@@ -278,36 +266,55 @@ export async function queryMaps(
     throw new ResponseError(message, 404)
   }
 
-  const apiMaps = rows.map((row) => fromDbRow(row, annotationsBaseUrl))
+  if (responseOptions.format === 'annotation') {
+    const annotationFromRow = (row: DbRow) =>
+      generateSingleAnnotation(fromDbRow(row, annotationsBaseUrl))
 
-  if (responseOptions.singular && apiMaps.length > 1) {
-    console.error(
-      'Single map requested, but multiple maps found:',
-      apiMaps.length
-    )
+    if (responseOptions.singular) return annotationFromRow(rows[0])
+
+    return {
+      id: responseOptions.id,
+      ...generateAnnotationPage(rows.map(annotationFromRow))
+    }
   }
 
+  const apiMaps = rows.map((row) => fromDbRow(row, annotationsBaseUrl))
   if (responseOptions.format === 'map') {
     return responseOptions.singular ? apiMaps[0] : apiMaps
   } else if (responseOptions.format === 'geojson') {
     return responseOptions.singular
       ? generateFeature(apiMaps[0])
       : generateFeatureCollection(apiMaps)
-  } else if (responseOptions.format === 'annotation') {
-    const annotation = generateAnnotation(
-      responseOptions.singular ? apiMaps[0] : apiMaps
-    )
-
-    if (annotation.type === 'AnnotationPage') {
-      const annotationPage = annotation
-      return {
-        id: responseOptions.id,
-        ...annotationPage
-      }
-    } else {
-      return annotation
-    }
   } else {
     throw new Error(`Invalid responseFormat: ${responseOptions.format}`)
   }
+}
+
+async function iiifScopeExists(
+  db: Db,
+  params: Partial<MapsQueryParams>,
+  imageId: SQL<string> | string | undefined
+) {
+  const columns = { id: true } as const
+  if (params.imageChecksum) {
+    return db.query.maps.findFirst({
+      columns,
+      where: { imageId: params.imageId, imageChecksum: params.imageChecksum }
+    })
+  }
+  if (imageId !== undefined)
+    return db.query.images.findFirst({
+      columns,
+      where: { archived: false, RAW: (images) => eq(images.id, imageId) }
+    })
+  if (params.canvasId)
+    return db.query.canvases.findFirst({
+      columns,
+      where: { id: params.canvasId }
+    })
+  if (params.manifestId)
+    return db.query.manifests.findFirst({
+      columns,
+      where: { id: params.manifestId }
+    })
 }

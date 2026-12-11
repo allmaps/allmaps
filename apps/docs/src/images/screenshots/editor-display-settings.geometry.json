@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "slug": "editor-display-settings",
+  "version": 4,
+  "imageSha256": "3f2075d164111e9dfaad50f41f5ce96d2084acc829613bedfcac1c1d724b08d5",
+  "viewport": {
+    "width": 1080,
+    "height": 675
+  },
+  "targets": {
+    "settings": {
+      "height": 506,
+      "width": 291.015625,
+      "x": 772,
+      "y": 117
+    }
+  }
+}

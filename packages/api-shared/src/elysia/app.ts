@@ -1,10 +1,13 @@
-import { Elysia } from 'elysia'
+import { Elysia, ElysiaCustomStatusResponse } from 'elysia'
 
-import type { SingletonBase, ElysiaConfig } from 'elysia'
+import type { ElysiaConfig } from 'elysia'
 
 import type { Db } from '@allmaps/db'
 
-export type DecoratedElysia<TEnv> = SingletonBase & {
+export type DecoratedElysia<TEnv> = {
+  store: Record<never, never>
+  derive: Record<never, never>
+  resolve: Record<never, never>
   decorator: {
     db: Db
     env: TEnv
@@ -18,6 +21,7 @@ export function createElysia<TEnv, const BasePath extends string = ''>(
     ({ response, set }) => {
       if (
         response instanceof Response ||
+        response instanceof ElysiaCustomStatusResponse ||
         response === undefined ||
         response === null ||
         typeof response !== 'object'

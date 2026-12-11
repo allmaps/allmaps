@@ -1,15 +1,12 @@
 {
   "files": [],
   "references": [
-    { "path": "./apps/latest" },
     { "path": "./packages/analyze" },
     { "path": "./packages/annotation" },
     { "path": "./packages/api-shared" },
     { "path": "./packages/attach" },
-    { "path": "./packages/background-color" },
     { "path": "./packages/basemap" },
     { "path": "./packages/bearing" },
-    { "path": "./packages/components" },
     { "path": "./packages/db" },
     { "path": "./packages/env" },
     { "path": "./packages/frame" },
@@ -19,6 +16,7 @@
     { "path": "./packages/maplibre" },
     { "path": "./packages/openlayers" },
     { "path": "./packages/project" },
+    { "path": "./packages/prominent-colors" },
     { "path": "./packages/render" },
     { "path": "./packages/schemas" },
     { "path": "./packages/stdlib" },

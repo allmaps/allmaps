@@ -3,13 +3,37 @@
   "name": "annotations",
   "main": "./src/worker.ts",
   "compatibility_date": "2025-06-01",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "observability": {
     "enabled": false
   },
   "env": {
     "dev": {
-      "name": "annotations-develop"
+      "name": "annotations-develop",
+      "vars": {
+        "PUBLIC_SCHEMAS_BASE_URL": "https://dev.schemas.allmaps.org",
+        "PUBLIC_DOCS_BASE_URL": "https://dev.docs.allmaps.org",
+        "PUBLIC_HOMEPAGE_BASE_URL": "https://dev.allmaps.org"
+      },
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "d0b30a925f434ccfbd8c15279e7071df"
+        }
+      ]
     }
-  }
+  },
+  "vars": {
+    "PUBLIC_SCHEMAS_BASE_URL": "https://schemas.allmaps.org",
+    "PUBLIC_DOCS_BASE_URL": "https://docs.allmaps.org",
+    "PUBLIC_HOMEPAGE_BASE_URL": "https://allmaps.org"
+  },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "90d27742a8a74d57a6fc301ad1f2bc98"
+    }
+  ]
 }

@@ -1,24 +1,16 @@
 export { schema, relations } from './schema.js'
-export {
-  getDb,
-  getNeonSql,
-  getPostgresSql,
-  getNeonHttpDb,
-  getNeonDb,
-  getPostgresDb,
-  getPostgresContext
-} from './db.js'
+export { getPostgresSql, getPostgresDb, getPgContext } from './db.js'
 
 export type {
   Db,
   DbOrTx,
   DbTransaction,
   PostgresDb,
-  PostgresContext,
-  NeonHttpDb,
-  NeonDb
+  PgDb,
+  PgliteDb,
+  PgContext
 } from './db.js'
-export type { PostgresSql, NeonSql } from './types.js'
+export type { PostgresSql } from './types.js'
 export type {
   DbMap,
   DbMap1,
@@ -28,6 +20,7 @@ export type {
   DbMaps1,
   DbMaps2,
   DbMaps3,
+  DbImageDocument,
   DbGcp1,
   DbGcp2,
   DbGcps1,

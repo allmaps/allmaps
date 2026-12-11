@@ -183,6 +183,15 @@ function generateGeoreferenceAnnotation(
   }
 }
 
+/** Wraps generated annotations in an Annotation Page. */
+export function generateAnnotationPage(items: Annotation1[]): AnnotationPage1 {
+  return {
+    type: 'AnnotationPage',
+    '@context': 'http://www.w3.org/ns/anno.jsonld',
+    items
+  }
+}
+
 /**
  * Generates a Georeference Annotation from a single Georeferenced Map or
  * an Annotation Page containing multiple Georeference Annotations from an array of Georeferenced Maps.
@@ -213,20 +222,17 @@ export function generateAnnotation(
       generateGeoreferenceAnnotation(parsedGeoreferencedMap)
     )
 
-    return {
-      type: 'AnnotationPage',
-      '@context': 'http://www.w3.org/ns/anno.jsonld',
-      items: annotations
-    }
-  } else {
-    // Seperate .parse for different versions for better Zod errors
-    let parsedGeoreferencedMap: GeoreferencedMapAllVersions
-    if (isGeoreferencedMap2BeforeParse(mapOrMaps)) {
-      parsedGeoreferencedMap = GeoreferencedMap2Schema.parse(mapOrMaps)
-    } else {
-      parsedGeoreferencedMap = GeoreferencedMap1Schema.parse(mapOrMaps)
-    }
-
-    return generateGeoreferenceAnnotation(parsedGeoreferencedMap)
+    return generateAnnotationPage(annotations)
   }
+
+  return generateSingleAnnotation(mapOrMaps)
+}
+
+/** Generates one Georeference Annotation from a single Georeferenced Map. */
+export function generateSingleAnnotation(map: unknown): Annotation1 {
+  const parsedMap = isGeoreferencedMap2BeforeParse(map)
+    ? GeoreferencedMap2Schema.parse(map)
+    : GeoreferencedMap1Schema.parse(map)
+
+  return generateGeoreferenceAnnotation(parsedMap)
 }

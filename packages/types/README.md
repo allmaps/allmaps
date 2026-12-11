@@ -287,6 +287,16 @@ Note: The weights array of a Polynomial1 Transformation has a different order. S
 Array<Point>
 ```
 
+### `LoginMethod`
+
+Sign-in method advertised by the Allmaps REST API.
+
+###### Type
+
+```ts
+{type: 'oauth'; provider: string; url: string} | {type: 'email-otp'}
+```
+
 ### `Matrix4`
 
 ###### Type

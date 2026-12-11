@@ -1,8 +1,11 @@
-import { eq, inArray } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 
 import * as authSchema from '@allmaps/db/schema/auth'
 
 import { clampLimit } from '../shared/limits.js'
+
+import { paginationWhere, cursorTimestamp } from '../shared/pagination.js'
+import type { Pagination } from '../shared/pagination.js'
 
 import type { Db } from '@allmaps/db'
 import type { UserRole } from '../shared/limits.js'
@@ -360,10 +363,17 @@ export async function queryUsers(
   restBaseUrl: string,
   limit?: number,
   includeOrganizations = false,
-  userRole?: UserRole
+  userRole?: UserRole,
+  pagination?: Pagination
 ) {
   if (includeOrganizations) {
-    const users = await db.query.users.findMany({
+    let users = await db.query.users.findMany({
+      extras: pagination
+        ? {
+            cursorTimestamp: (users) =>
+              sql<string>`${users.createdAt}::text`.as('cursorTimestamp')
+          }
+        : undefined,
       with: {
         members: {
           columns: {
@@ -384,14 +394,26 @@ export async function queryUsers(
         }
       },
       where: {
+        RAW: pagination?.cursor
+          ? (users) =>
+              paginationWhere(pagination, [users.createdAt, users.id], 'asc')!
+          : undefined,
         isAnonymous: {
           eq: false
         }
       },
-      orderBy: (users, { asc }) => asc(users.createdAt),
-      limit: clampLimit(limit, userRole)
+      orderBy: (users, { asc }) =>
+        pagination
+          ? [asc(users.createdAt), asc(users.id)]
+          : asc(users.createdAt),
+      limit: pagination?.fetchLimit ?? clampLimit(limit, userRole)
     })
 
+    if (pagination)
+      users = await pagination.finish(users, (user) => [
+        cursorTimestamp(user),
+        user.id
+      ])
     return users.map((user) => fromDbUser(restBaseUrl, user))
   }
 

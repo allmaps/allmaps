@@ -1,33 +1,38 @@
+import { apiExamples, mapsQuerySchema } from '@allmaps/api-shared/elysia'
+import {
+  readBrowsePage,
+  paginationQueryProperties,
+  paginationDetail,
+  ResponseError,
+  normalizeMapsQueryParams
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
 
-import {
-  needsElevatedLimitRole,
-  ResponseError,
-  setCacheControl
-} from '@allmaps/api-shared'
 import { queryMaps, queryOrganizationBySlug } from '@allmaps/api-shared/db'
-import { createAuth } from '@allmaps/db/auth'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { AnnotationsEnv } from '@allmaps/env/annotations'
 
 import { createElysia, createBetterAuthPlugin, RegExpRoute } from '../elysia.js'
 
-const querySchema = t.Object({
-  limit: t.Optional(t.Number())
-})
-
 const organizationRoute = new RegExpRoute<{
   organizationSlug: string
   ext?: string
 }>(
   'organizationSlug',
-  /^(?<organizationSlug>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.(?<ext>\w+))?$/
+  /^(?<organizationSlug>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.(?<ext>\w+))?$/,
+  {
+    description: 'Organization slug with an optional .geojson suffix.',
+    examples: [
+      apiExamples.bnfOrganizationSlug,
+      `${apiExamples.bnfOrganizationSlug}.geojson`
+    ]
+  }
 )
 
 export function createOrganizationsRoutes(
   env: AnnotationsEnv,
-  betterAuth: BetterAuthContext = createAuth(env)
+  betterAuth: BetterAuthContext
 ) {
   return createElysia({ name: 'organizations' })
     .use(createBetterAuthPlugin(betterAuth))
@@ -35,10 +40,10 @@ export function createOrganizationsRoutes(
       `/organizations/${organizationRoute.path}`,
       async ({
         request,
+        query,
         env,
         db,
         params,
-        query,
         set,
         getOrganizationLimitRole
       }) => {
@@ -53,31 +58,50 @@ export function createOrganizationsRoutes(
           throw new ResponseError('Organization not found', 404)
         }
 
-        const userRole = needsElevatedLimitRole(query.limit)
-          ? await getOrganizationLimitRole({ slug: organizationSlug })
-          : 'public'
-        setCacheControl(
+        const filters = normalizeMapsQueryParams(request)
+        const { userRole, pagination } = await readBrowsePage(
+          request,
           set,
-          userRole === 'public' ? 'public-medium' : 'private-no-store'
+          env.BETTER_AUTH_SECRET,
+          {
+            cursor: query.cursor,
+            limit: filters.limit,
+            getRole: (current) =>
+              getOrganizationLimitRole({ slug: organizationSlug }, current),
+            order: ext ? undefined : 'maps:updated:v1',
+            publicCache: 'public-medium'
+          }
         )
-
         const format = ext === 'geojson' ? 'geojson' : 'annotation'
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
           db,
           {
+            ...filters,
             organizationSlug,
-            limit: query.limit,
-            userRole
+            userRole,
+            pagination
           },
-          { id: request.url, format, expectRows: true, singular: false }
+          {
+            id: request.url,
+            format,
+            excludeArchived: true,
+            expectRows: false,
+            singular: false
+          }
         )
       },
       {
         params: organizationRoute.params,
-        query: querySchema,
+        query: t.Object({
+          ...mapsQuerySchema.properties,
+          ...paginationQueryProperties
+        }),
         detail: {
-          summary: 'Get Georeference Annotations for a single organization',
+          ...paginationDetail,
+          summary: 'Get annotations for an organization',
+          description:
+            'Retrieve an `AnnotationPage` for current georeferenced maps associated with a partner organization’s IIIF image domains. Use the organization slug from the REST API. Append `.geojson` for a GeoJSON `FeatureCollection` of footprints. Cursor browsing supports recent edits in the AnnotationPage format with optional modifiedAfter. For example, `GET /organizations/bnf?limit=10`.',
           tags: ['Organizations']
         }
       }

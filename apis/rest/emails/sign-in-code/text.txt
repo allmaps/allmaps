@@ -1,0 +1,10 @@
+Sign in to Allmaps
+
+Enter this code in the window where you started signing in:
+
+{{otp}}
+
+This code expires in {{expiresInMinutes}} minutes and can only be used once.
+
+If you did not request this code, you can ignore this email.
+Do not share this code with anyone.

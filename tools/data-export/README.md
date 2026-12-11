@@ -11,9 +11,7 @@ functions as the API:
 
 ## Environment
 
-- `DATABASE_URL`: Postgres connection string
-- `DIRECT_DATABASE_URL`: direct Postgres connection string, preferred over
-  `DATABASE_URL` when set
+- `DATABASE_URL`: Postgres connection string for this export job
 - `ANNOTATIONS_BASE_URL`: base URL for annotation/map links, defaults to
   `https://annotations.allmaps.org`
 - `DATA_EXPORT_OUTPUT_DIR`: output directory, defaults to `./data`
@@ -32,14 +30,56 @@ pnpm --filter @allmaps/data-export run export production
 pnpm --filter @allmaps/data-export run pmtiles
 ```
 
-## Render Docker
+## GitHub Actions
 
-Configure the Render service with the monorepo root as the Docker build context,
-so workspace dependencies are available locally during the image build:
+The `Data export` workflow (`.github/workflows/data-export.yml`) runs the scripts
+on a standard Ubuntu runner with Node.js 24, the repository's pinned pnpm
+version, rclone 1.76.0, and Tippecanoe 2.79.0. It exports from Neon, generates
+PMTiles, then uploads to R2 and checks that remote file sizes match the local files.
+Only the export's workspace dependencies are built, with declaration generation
+disabled because this job only needs JavaScript.
 
-- Root Directory: unset, or repository root
-- Dockerfile Path: `tools/data-export/Dockerfile`
-- Docker Context: `.`
+The workflow installs rclone from its pinned official release and verifies the
+archive's SHA-256 checksum. Ubuntu's rclone 1.60.1 sends a version-specific
+`HEAD` request after uploading, which R2 rejects with `501 Not Implemented` even
+though the upload succeeded. The pinned version keeps the post-upload metadata
+check without requesting an object version. Normal retries remain enabled for
+transient failures; the workflow also verifies remote file sizes afterward.
+
+The workflow uses these secrets in the GitHub `production` environment:
+
+- `DATABASE_URL` (shared with the API release workflow)
+- `RCLONE_CONFIG_R2_ACCESS_KEY_ID`
+- `RCLONE_CONFIG_R2_SECRET_ACCESS_KEY`
+- `RCLONE_CONFIG_R2_ENDPOINT`
+
+Give the R2 credentials read/write access to the `allmaps-files` bucket. The
+endpoint is the existing R2 S3 API endpoint, not `files.allmaps.org`.
+
+To run it manually, select **Actions → Data export → Run workflow** on `main`:
+
+- `trial` (default) uploads to `r2:allmaps-files/github-actions-test`.
+- `production` uploads to `r2:allmaps-files`, updating the public downloads.
+
+Trial runs use the same production database and generate the full export. Their
+uploads stay under the test prefix; remove that prefix from R2 when finished.
+Uploads use `rclone copy`, retaining existing files that are absent from a run.
+The job uploads only after the export and PMTiles generation both succeed.
+Uploads are per file, so readers may see a mixture of versions during publishing.
+
+Set the **repository Actions variable** `DATA_EXPORT_SCHEDULE_ENABLED` to `true`
+after a successful trial to enable daily production exports at **03:17 UTC**.
+Set it to `false` to pause scheduled exports; manual runs remain available.
+The workflow must be on the default branch (`main`) for GitHub to schedule it.
+The production environment permits only `main`. Runs share a concurrency group,
+so GitHub does not run two exports simultaneously or cancel an active export.
+The job has a six-hour timeout. GitHub may delay or drop scheduled runs, and may
+disable schedules after 60 days without repository activity.
+
+The workflow supplies environment variables directly and invokes `export`
+without a profile, so repository env files cannot override the Actions secrets.
+
+## Environment profiles
 
 Passing `dev`, `localhost`, or `production` loads the matching env file from the
 repository root:
@@ -85,7 +125,3 @@ overzoomed when Explore is zoomed further in:
 | `masks_region`    |           `100,000,000-10,000,000,000` |       6-12 |
 | `masks_city`      |                `1,000,000-100,000,000` |       8-14 |
 | `masks_local`     |                          `< 1,000,000` |      10-14 |
-
-Next implementation steps:
-
-- upload completed files to R2

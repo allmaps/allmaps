@@ -5,6 +5,6 @@
     "outDir": "./dist",
     "paths": {}
   },
-  "references": [{ "path": "../types" }],
+  "references": [{ "path": "../id" }, { "path": "../types" }],
   "include": ["./src/**/*"]
 }

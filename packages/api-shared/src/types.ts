@@ -1,3 +1,5 @@
+import type { Pagination } from './shared/pagination.js'
+
 import type { Polygon } from 'geojson'
 
 import type { GeoreferencedMap } from '@allmaps/annotation'
@@ -18,6 +20,7 @@ export type OrganizationLocation = {
 
 export type OrganizationsQueryParams = {
   limit: number
+  domain: string
   organizationIds: string[]
   organizationSlugs: string[]
   plans: OrganizationPlan[]
@@ -25,6 +28,7 @@ export type OrganizationsQueryParams = {
 }
 
 export type MapsQueryParams = {
+  pagination: Pagination
   mapId: string
   imageId: string
   manifestId: string
@@ -72,7 +76,9 @@ export type ExtParams = {
 export type ResponseFormat = 'map' | 'annotation' | 'geojson'
 
 export type ResponseOptions = {
+  excludeArchived?: boolean
   format: ResponseFormat
+  expectIiifResource?: boolean
   expectRows: boolean
   singular: boolean
   resultScope: 'bounded' | 'complete'
@@ -81,11 +87,18 @@ export type ResponseOptions = {
 
 export type Callback<T> = (err?: Error | null, result?: T) => void
 
+export type ProminentColor = { rgb: [number, number, number]; share: number }
+
+export type ThumbnailMetadata = {
+  sizes: { size: number; width: number; height: number }[]
+}
+
 // Row type returned by Drizzle queries
 
 export type DbRow = {
   map: DbMap
   geoMask: Polygon
+  prominentColors?: ProminentColor[] | null
   image: {
     id: string
     uri: string
@@ -115,6 +128,7 @@ export type DbRow = {
   imageChecksum: string
   createdAt: Date
   updatedAt: Date
+  year?: number | null
   scale: number | null
   area: number | null
 }
@@ -124,6 +138,7 @@ export type DbRow = {
 export type ApiMap = GeoreferencedMap & {
   geoMask?: Polygon
   _allmaps?: {
+    prominentColors?: ProminentColor[]
     id: string
     version: string
     image:
@@ -138,6 +153,7 @@ export type ApiMap = GeoreferencedMap & {
           }[]
         }
       | undefined
+    year?: number
     scale?: number
     area?: number
   }

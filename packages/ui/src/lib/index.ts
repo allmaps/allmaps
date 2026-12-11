@@ -12,11 +12,12 @@ import Geocoder from '$lib/components/Geocoder.svelte'
 import Grid from '$lib/components/Grid.svelte'
 import Header from '$lib/components/Header.svelte'
 import IIIFLogo from '$lib/components/images/IIIFLogo.svelte'
-import Kbd from '$lib/components/Kbd.svelte'
+import { Kbd } from './kbd.js'
 import Loading from '$lib/components/Loading.svelte'
 import LoadingSmall from '$lib/components/LoadingSmall.svelte'
 import Logo from '$lib/components/Logo.svelte'
 import MapMonster from '$lib/components/MapMonster.svelte'
+import Screenshot from '$lib/components/Screenshot.svelte'
 import Modal from '$lib/components/Modal.svelte'
 import MovingMapsBackground from '$lib/components/MovingMapsBackground.svelte'
 import NorthArrow from './components/NorthArrow.svelte'
@@ -45,6 +46,17 @@ import Projective from '$lib/components/icons/transformations/Projective.svelte'
 import Straight from '$lib/components/icons/transformations/Straight.svelte'
 import ThinPlateSpline from '$lib/icons/transformations/ThinPlateSpline.svelte'
 
+export { Toggle, type Rounded } from './toggle.js'
+export { StarToggle } from './star-toggle.js'
+export { OTPInput } from './otp-input.js'
+export { ListDialog } from './list-dialog.js'
+export type { ListDialogItem, ListDialogState } from './list-dialog.js'
+export * as Tooltip from './tooltip.js'
+export * as Dialog from './dialog.js'
+export { Button } from './button.js'
+export type { ButtonProps, ButtonVariant } from './button.js'
+export { default as AllmapsLogo } from './components/AllmapsLogo.svelte'
+
 export {
   Banner,
   Checkbox,
@@ -61,6 +73,7 @@ export {
   LoadingSmall,
   Logo,
   MapMonster,
+  Screenshot,
   Modal,
   MovingMapsBackground,
   NorthArrow,
@@ -92,4 +105,11 @@ export {
 }
 
 export type { MapMonsterColor, MapMonsterMood } from '$lib/shared/types.js'
+export type {
+  ScreenshotOptions,
+  ScreenshotDefinition,
+  ScreenshotStep,
+  ScreenshotBounds,
+  ScreenshotGeometry
+} from './screenshots.js'
 export type { SelectBaseItem, ComboboxBaseItem } from '$lib/shared/types.js'

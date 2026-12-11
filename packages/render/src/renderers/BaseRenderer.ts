@@ -4,8 +4,12 @@ import {
   squaredDistance,
   intersectBboxes,
   bboxToRectangle,
+  doBboxesIntersect,
   mergeOptions,
-  mergePartialOptions
+  mergePartialOptions,
+  getAffineTransformScale,
+  affineTransformPoints,
+  invertAffineTransform
 } from '@allmaps/stdlib'
 import { isEqualProjection } from '@allmaps/project'
 
@@ -27,7 +31,7 @@ import {
   getTileResolution
 } from '../shared/tiles.js'
 
-import type { Size, Tile } from '@allmaps/types'
+import type { Rectangle, Size, Tile } from '@allmaps/types'
 
 import type { Viewport } from '../viewport/Viewport.js'
 import type { WarpedMap, WarpedMapWithImage } from '../maps/WarpedMap.js'
@@ -41,9 +45,9 @@ import type {
   SpritesInfo,
   Sprite,
   WarpedMapListOptions,
-  WebGL2WarpedMapOptions,
   BatchMapResult,
-  BatchOptions
+  BatchOptions,
+  GetWarpedMapOptionKeys
 } from '../shared/types.js'
 
 /**
@@ -51,6 +55,8 @@ import type {
  */
 export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
   DEFAULT_SPECIFIC_BASE_RENDER_OPTIONS: SpecificBaseRenderOptions<W>
+
+  destroyed = false
 
   warpedMapList: WarpedMapList<W>
   tileCache: TileCache<D>
@@ -90,13 +96,13 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
 
       // These buffers should be in growing order
       requestViewportBufferRatio: 1.2,
-      // requestViewportBufferRatio being more then 1 takes care of imperfections
+      // requestViewportBufferRatio being more than 1 takes care of imperfections
       // related to forward and backward TPS transform not being identical
       overviewRequestViewportBufferRatio: 8,
       pruneViewportBufferRatio: 8,
       overviewPruneViewportBufferRatio: 16,
 
-      // 0 = no correction, -1 = shaper, +1 = less sharp
+      // 0 = no correction, -1 = sharper, +1 = less sharp
       // Normal has more effect on smaller scale factors
       // Log2 (i.e. per zoomlevel) has equal effect on all scale factors
       scaleFactorCorrection: 0,
@@ -132,6 +138,8 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
    *
    * @param annotation - Annotation
    * @param mapOptions - Map options
+   * @param batchOptions - Batch options
+   * @returns Batch results of the maps that were added
    */
   addGeoreferenceAnnotation(
     annotation: unknown,
@@ -146,10 +154,28 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
   }
 
   /**
+   * Removes a Georeference Annotation
+   *
+   * @param annotation - Georeference Annotation
+   * @param batchOptions - Batch options
+   * @returns Batch results of the maps that were removed
+   */
+  removeGeoreferenceAnnotation(
+    annotation: unknown,
+    batchOptions?: Partial<BatchOptions>
+  ): BatchMapResult[] {
+    return this.warpedMapList.removeGeoreferenceAnnotation(
+      annotation,
+      batchOptions
+    )
+  }
+
+  /**
    * Adds a georeferenced map to this renderer's warped map list
    *
    * @param georeferencedMap - Georeferenced Map
    * @param mapOptions - Map options
+   * @returns Map ID of the map that was added
    */
   addGeoreferencedMap(
     georeferencedMap: unknown,
@@ -158,6 +184,14 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
     return this.warpedMapList.addGeoreferencedMap(georeferencedMap, mapOptions)
   }
 
+  /**
+   * Adds georeferenced maps
+   *
+   * @param georeferencedMaps - Georeferenced Maps
+   * @param mapOptions - Map options
+   * @param batchOptions - Batch options
+   * @returns Batch resuls of the maps that were added
+   */
   addGeoreferencedMaps(
     georeferencedMaps: unknown,
     mapOptions?: Partial<GetWarpedMapOptions<W>>,
@@ -228,6 +262,13 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
   }
 
   /**
+   * Get the viewport
+   */
+  getViewport(): Viewport | undefined {
+    return this.viewport
+  }
+
+  /**
    * Get the default options of the renderer and list
    */
   getDefaultOptions(): BaseRenderOptions<W> & GetWarpedMapOptions<W> {
@@ -240,7 +281,7 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
   /**
    * Get the default options of a map
    *
-   * These come from the default option settings for WebGL2WarpedMaps and the map's georeferenced map proporties
+   * These come from the default option settings for WebGL2WarpedMaps and the map's georeferenced map properties
    *
    * @param mapId - Map ID for which the options apply
    */
@@ -268,7 +309,7 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
    * Get the options of a map
    *
    * These options are the result of merging the default, georeferenced map,
-   * layer and map-specific options of that map.
+   * list and map-specific options of that map.
    *
    * @param mapId - Map ID for which the options apply
    */
@@ -312,7 +353,7 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
    */
   setMapsOptions(
     mapIds: string[],
-    mapsOptions?: Partial<WebGL2WarpedMapOptions>,
+    mapsOptions?: Partial<GetWarpedMapOptions<W>>,
     animationOptions?: Partial<AnimationOptions>
   ): void
   /**
@@ -330,23 +371,28 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
   setMapsOptions(
     mapsOptionsCallbackFn: (
       mapId: string
-    ) => Partial<WebGL2WarpedMapOptions> | undefined,
+    ) => Partial<GetWarpedMapOptions<W>> | undefined,
     animationOptions?: Partial<AnimationOptions>
   ): void
+  /**
+   * Combined signature of the overloads above.
+   * It exists because the forwarding code passes a union that matches neither documented overload
+   * @hidden
+   */
   setMapsOptions(
     firstArgument:
       | string[]
-      | ((mapId: string) => Partial<WebGL2WarpedMapOptions> | undefined),
+      | ((mapId: string) => Partial<GetWarpedMapOptions<W>> | undefined),
     secondArgument?:
-      Partial<WebGL2WarpedMapOptions> | Partial<AnimationOptions>,
+      Partial<GetWarpedMapOptions<W>> | Partial<AnimationOptions>,
     thirdArgument?: Partial<AnimationOptions>
   ): void
   setMapsOptions(
     firstArgument:
       | string[]
-      | ((mapId: string) => Partial<WebGL2WarpedMapOptions> | undefined),
+      | ((mapId: string) => Partial<GetWarpedMapOptions<W>> | undefined),
     secondArgument?:
-      Partial<WebGL2WarpedMapOptions> | Partial<AnimationOptions>,
+      Partial<GetWarpedMapOptions<W>> | Partial<AnimationOptions>,
     thirdArgument?: Partial<AnimationOptions>
   ): void {
     this.warpedMapList.setMapsOptions(
@@ -369,7 +415,7 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
    */
   setMapsAndListOptions(
     mapIds: string[],
-    mapsOptions?: Partial<WebGL2WarpedMapOptions>,
+    mapsOptions?: Partial<GetWarpedMapOptions<W>>,
     listOptions?: Partial<WarpedMapListOptions<W>>,
     animationOptions?: Partial<AnimationOptions>
   ): void
@@ -389,29 +435,28 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
   setMapsAndListOptions(
     mapsOptionsCallbackFn: (
       mapId: string
-    ) => Partial<WebGL2WarpedMapOptions> | undefined,
-    listOptions?: Partial<WarpedMapListOptions<W>>,
-    animationOptions?: Partial<AnimationOptions>
-  ): void
-  setMapsAndListOptions(
-    mapIds: string[],
-    mapsOptions?: Partial<WebGL2WarpedMapOptions>,
+    ) => Partial<GetWarpedMapOptions<W>> | undefined,
     listOptions?: Partial<WarpedMapListOptions<W>>,
     animationOptions?: Partial<AnimationOptions>
   ): void
   setMapsAndListOptions(
     mapsOptionsCallbackFn: (
       mapId: string
-    ) => Partial<WebGL2WarpedMapOptions> | undefined,
+    ) => Partial<GetWarpedMapOptions<W>> | undefined,
     listOptions?: Partial<WarpedMapListOptions<W>>,
     animationOptions?: Partial<AnimationOptions>
   ): void
+  /**
+   * Combined signature of the overloads above.
+   * It exists because the forwarding code passes a union that matches neither documented overload
+   * @hidden
+   */
   setMapsAndListOptions(
     firstArgument:
       | string[]
-      | ((mapId: string) => Partial<WebGL2WarpedMapOptions> | undefined),
+      | ((mapId: string) => Partial<GetWarpedMapOptions<W>> | undefined),
     secondArgument?:
-      Partial<WebGL2WarpedMapOptions> | Partial<WarpedMapListOptions<W>>,
+      Partial<GetWarpedMapOptions<W>> | Partial<WarpedMapListOptions<W>>,
     thirdArgument?:
       Partial<WarpedMapListOptions<W>> | Partial<AnimationOptions>,
     fourthArgument?: Partial<AnimationOptions>
@@ -419,9 +464,9 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
   setMapsAndListOptions(
     firstArgument:
       | string[]
-      | ((mapId: string) => Partial<WebGL2WarpedMapOptions> | undefined),
+      | ((mapId: string) => Partial<GetWarpedMapOptions<W>> | undefined),
     secondArgument?:
-      Partial<WebGL2WarpedMapOptions> | Partial<WarpedMapListOptions<W>>,
+      Partial<GetWarpedMapOptions<W>> | Partial<WarpedMapListOptions<W>>,
     thirdArgument?:
       Partial<WarpedMapListOptions<W>> | Partial<AnimationOptions>,
     fourthArgument?: Partial<AnimationOptions>
@@ -443,7 +488,7 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
    * @param animationOptions - Animation options
    */
   resetListOptions(
-    listOptionKeys?: string[],
+    listOptionKeys?: Array<keyof WarpedMapListOptions<W>>,
     animationOptions?: Partial<AnimationOptions>
   ) {
     this.warpedMapList.resetListOptions(listOptionKeys, animationOptions)
@@ -460,7 +505,7 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
    */
   resetMapsOptions(
     mapIds: string[],
-    mapsOptionKeys?: Array<keyof WebGL2WarpedMapOptions>,
+    mapsOptionKeys?: GetWarpedMapOptionKeys<W>,
     animationOptions?: Partial<AnimationOptions>
   ): void
   /**
@@ -475,23 +520,24 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
   resetMapsOptions(
     mapsOptionKeysCallbackFn: (
       mapId: string
-    ) => Array<keyof WebGL2WarpedMapOptions> | undefined,
+    ) => GetWarpedMapOptionKeys<W> | undefined,
     animationOptions?: Partial<AnimationOptions>
   ): void
+  /**
+   * Combined signature of the overloads above.
+   * It exists because the forwarding code passes a union that matches neither documented overload
+   * @hidden
+   */
   resetMapsOptions(
     firstArgument?:
-      | string[]
-      | ((mapId: string) => Array<keyof WebGL2WarpedMapOptions> | undefined),
-    secondArgument?:
-      Array<keyof WebGL2WarpedMapOptions> | Partial<AnimationOptions>,
+      string[] | ((mapId: string) => GetWarpedMapOptionKeys<W> | undefined),
+    secondArgument?: GetWarpedMapOptionKeys<W> | Partial<AnimationOptions>,
     thirdArgument?: Partial<AnimationOptions>
   ): void
   resetMapsOptions(
     firstArgument?:
-      | string[]
-      | ((mapId: string) => Array<keyof WebGL2WarpedMapOptions> | undefined),
-    secondArgument?:
-      Array<keyof WebGL2WarpedMapOptions> | Partial<AnimationOptions>,
+      string[] | ((mapId: string) => GetWarpedMapOptionKeys<W> | undefined),
+    secondArgument?: GetWarpedMapOptionKeys<W> | Partial<AnimationOptions>,
     thirdArgument?: Partial<AnimationOptions>
   ): void {
     this.warpedMapList.resetMapsOptions(
@@ -514,8 +560,8 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
    */
   resetMapsAndListOptions(
     mapIds: string[],
-    mapsOptionKeys?: Array<keyof WebGL2WarpedMapOptions>,
-    listOptionKeys?: Array<keyof WebGL2WarpedMapOptions>,
+    mapsOptionKeys?: GetWarpedMapOptionKeys<W>,
+    listOptionKeys?: Array<keyof WarpedMapListOptions<W>>,
     animationOptions?: Partial<AnimationOptions>
   ): void
   /**
@@ -532,26 +578,31 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
   resetMapsAndListOptions(
     mapsOptionKeysCallbackFn: (
       mapId: string
-    ) => Array<keyof WebGL2WarpedMapOptions> | undefined,
-    listOptionKeys?: Array<keyof WebGL2WarpedMapOptions>,
+    ) => GetWarpedMapOptionKeys<W> | undefined,
+    listOptionKeys?: Array<keyof WarpedMapListOptions<W>>,
     animationOptions?: Partial<AnimationOptions>
   ): void
+  /**
+   * Combined signature of the overloads above.
+   * It exists because the forwarding code passes a union that matches neither documented overload
+   * @hidden
+   */
   resetMapsAndListOptions(
     firstArgument?:
-      | string[]
-      | ((mapId: string) => Array<keyof WebGL2WarpedMapOptions> | undefined),
-    secondArgument?: Array<keyof WebGL2WarpedMapOptions>,
+      string[] | ((mapId: string) => GetWarpedMapOptionKeys<W> | undefined),
+    secondArgument?:
+      GetWarpedMapOptionKeys<W> | Array<keyof WarpedMapListOptions<W>>,
     thirdArgument?:
-      Array<keyof WebGL2WarpedMapOptions> | Partial<AnimationOptions>,
+      Array<keyof WarpedMapListOptions<W>> | Partial<AnimationOptions>,
     fourthArgument?: Partial<AnimationOptions>
   ): void
   resetMapsAndListOptions(
     firstArgument?:
-      | string[]
-      | ((mapId: string) => Array<keyof WebGL2WarpedMapOptions> | undefined),
-    secondArgument?: Array<keyof WebGL2WarpedMapOptions>,
+      string[] | ((mapId: string) => GetWarpedMapOptionKeys<W> | undefined),
+    secondArgument?:
+      GetWarpedMapOptionKeys<W> | Array<keyof WarpedMapListOptions<W>>,
     thirdArgument?:
-      Array<keyof WebGL2WarpedMapOptions> | Partial<AnimationOptions>,
+      Array<keyof WarpedMapListOptions<W>> | Partial<AnimationOptions>,
     fourthArgument?: Partial<AnimationOptions>
   ): void {
     this.warpedMapList.resetMapsAndListOptions(
@@ -566,16 +617,21 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
     if (!this.viewport) {
       return []
     }
+    const viewport = this.viewport
 
     // Same comment on viewport and warpedMapList being in same projection as below
     const projectedGeoBufferedViewportRectangleBbox = computeBbox(
-      this.viewport.getProjectedGeoBufferedRectangle()
+      viewport.getProjectedGeoBufferedRectangle(
+        this.options.overviewRequestViewportBufferRatio
+      )
     )
 
     return this.warpedMapList
       .getWarpedMaps({
         projectedGeoBbox: projectedGeoBufferedViewportRectangleBbox,
-        applyMask: false
+        applyMask: false,
+        applyAffineTransform: true,
+        sorted: false
       })
       .filter(
         (warpedMap) =>
@@ -599,10 +655,7 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
           ? this.options.overviewPruneViewportBufferRatio
           : 1
       )
-    )
-      .map((mapId) => this.warpedMapList.getWarpedMap(mapId) as WarpedMap)
-      .map((warpedMap) => warpedMap.hasImage())
-      .some(Boolean)
+    ).some((mapId) => this.warpedMapList.getWarpedMap(mapId)?.hasImage())
   }
 
   protected shouldRequestFetchableTiles() {
@@ -613,15 +666,16 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
     if (!this.viewport) {
       return
     }
+    const viewport = this.viewport
 
     if (
       !isEqualProjection(
         this.warpedMapList.options.projection,
-        this.viewport.projection
+        viewport.projection
       )
     ) {
       this.warpedMapList.setListOptions({
-        projection: this.viewport.projection
+        projection: viewport.projection
       })
     }
   }
@@ -631,43 +685,89 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
       return
     }
 
+    if (!this.viewport) {
+      return
+    }
+    const viewport = this.viewport
+
     const fetchableTilesForViewport: FetchableTile[] = []
     const overviewFetchableTilesForViewport: FetchableTile[] = []
 
-    const mapsInViewportForRequest = this.findMapsInViewport(
-      this.options.anticipateInteraction
-        ? this.options.requestViewportBufferRatio
-        : 1
+    const anticipateInteraction = this.options.anticipateInteraction
+
+    const requestViewportBufferRatio = anticipateInteraction
+      ? this.options.requestViewportBufferRatio
+      : 1
+    const overviewRequestViewportBufferRatio = anticipateInteraction
+      ? this.options.overviewRequestViewportBufferRatio
+      : 1
+    const pruneViewportBufferRatio = anticipateInteraction
+      ? this.options.pruneViewportBufferRatio
+      : 1
+    const overviewPruneViewportBufferRatio = anticipateInteraction
+      ? this.options.overviewPruneViewportBufferRatio
+      : 1
+
+    // The buffer ratios must be in growing (or equal) order, so that each
+    // maps-in-viewport set is a superset of the smaller-ratio ones. This lets us
+    // derive each smaller set from a larger one by bbox filtering, instead of
+    // running a separate RTree query + distance sort per ratio.
+    const ratiosInGrowingOrder =
+      requestViewportBufferRatio <= overviewRequestViewportBufferRatio &&
+      overviewRequestViewportBufferRatio <= pruneViewportBufferRatio &&
+      pruneViewportBufferRatio <= overviewPruneViewportBufferRatio
+    if (!ratiosInGrowingOrder) {
+      throw new Error(
+        'Viewport buffer ratios must be in growing (or equal) order: requestViewportBufferRatio <= overviewRequestViewportBufferRatio <= pruneViewportBufferRatio <= overviewPruneViewportBufferRatio'
+      )
+    }
+
+    // Compute the largest (overview-prune) set once with an RTree query, then
+    // derive each smaller set from the next-larger superset by bbox filtering.
+    // (request derives from the pure prune set rather than overview-request,
+    // which has the anticipated maps unioned in.)
+    const mapsInViewportForOverviewPrune = this.findMapsInViewport(
+      overviewPruneViewportBufferRatio
+    )
+    const mapsInViewportForPrune = this.findMapsInViewport(
+      pruneViewportBufferRatio,
+      mapsInViewportForOverviewPrune
     )
     const mapsInViewportForOverviewRequest = new Set([
       ...this.findMapsInViewport(
-        this.options.anticipateInteraction
-          ? this.options.overviewRequestViewportBufferRatio
-          : 1
+        overviewRequestViewportBufferRatio,
+        mapsInViewportForPrune
       ),
       ...this.findMapsToAnticipate()
     ])
-    const mapsInViewportForPrune = this.findMapsInViewport(
-      this.options.anticipateInteraction
-        ? this.options.pruneViewportBufferRatio
-        : 1
-    )
-    const mapsInViewportForOverviewPrune = this.findMapsInViewport(
-      this.options.anticipateInteraction
-        ? this.options.overviewPruneViewportBufferRatio
-        : 1
+    const mapsInViewportForRequest = this.findMapsInViewport(
+      requestViewportBufferRatio,
+      mapsInViewportForOverviewRequest
     )
 
     // For all maps, reset properties for the current viewport: the (overview) zoomlevels, resource viewport ring and fetchable tiles
-    for (const warpedMap of this.warpedMapList.getWarpedMaps()) {
+    // Order is irrelevant here, so skip the z-index sort.
+    for (const warpedMap of this.warpedMapList.getWarpedMaps({
+      sorted: false
+    })) {
       warpedMap.resetForViewport()
     }
 
     // Get fetchable tiles for all maps in viewport with request buffer
     // (and set properties for the current viewport for all maps in viewport with prune buffer)
+    const projectedGeoBufferedViewportRectangle =
+      viewport.getProjectedGeoBufferedRectangle(
+        this.options.anticipateInteraction
+          ? this.options.requestViewportBufferRatio
+          : 1
+      )
     for (const mapId of mapsInViewportForPrune) {
       fetchableTilesForViewport.push(
-        ...this.getMapFetchableTilesForViewport(mapId, mapsInViewportForRequest)
+        ...this.getMapFetchableTilesForViewport(
+          mapId,
+          mapsInViewportForRequest,
+          projectedGeoBufferedViewportRectangle
+        )
       )
     }
 
@@ -732,7 +832,19 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
     this.updateMapsForViewport(allFetchableTilesForViewport)
   }
 
-  protected findMapsInViewport(viewportBufferRatio?: number): Set<string> {
+  /**
+   * Find the maps whose full mask overlaps the viewport buffered by the given
+   * ratio, ordered by distance of their (applied mask) center to the viewport
+   * center.
+   *
+   * When a superset (a set computed at a larger buffer ratio) is passed, this
+   * ratio's set is derived from it by keeping only the maps whose full mask
+   * bbox still intersects the smaller buffered viewport.
+   */
+  protected findMapsInViewport(
+    viewportBufferRatio?: number,
+    superset?: Set<string>
+  ): Set<string> {
     if (!this.viewport) {
       return new Set()
     }
@@ -744,14 +856,37 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
     // This is what assureProjection() takes care of, but is worth noting here.
     // (It's also why we don't need to pass a projection in the lookup function)
     const projectedGeoBufferedViewportRectangleBbox = computeBbox(
-      this.viewport.getProjectedGeoBufferedRectangle(viewportBufferRatio)
+      viewport.getProjectedGeoBufferedRectangle(viewportBufferRatio)
     )
 
-    const mapsInViewport = new Set(
+    if (superset) {
+      const mapIds = new Set<string>()
+      for (const mapId of superset) {
+        const warpedMap = this.warpedMapList.getWarpedMap(mapId)
+        if (
+          warpedMap &&
+          doBboxesIntersect(
+            computeBbox(
+              warpedMap.getProjectedGeoMask({ applyAffineTransform: true })
+            ),
+            projectedGeoBufferedViewportRectangleBbox
+          )
+        ) {
+          mapIds.add(mapId)
+        }
+      }
+      return mapIds
+    }
+
+    // sorted: false skips the z-index sort in getWarpedMaps, since we sort by
+    // distance to the viewport center right after.
+    return new Set(
       this.warpedMapList
         .getWarpedMaps({
           projectedGeoBbox: projectedGeoBufferedViewportRectangleBbox,
-          applyMask: false
+          sorted: false,
+          applyMask: false,
+          applyAffineTransform: true
         })
         .map((warpedMap) => {
           return {
@@ -762,34 +897,29 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
             )
           }
         })
-        .sort((warpedMapAndDistanceA, warpedMapAndDistanceB) => {
-          if (warpedMapAndDistanceA && warpedMapAndDistanceB) {
-            return (
-              warpedMapAndDistanceA.projectedGeoSquaredDistanceToViewportCenter -
-              warpedMapAndDistanceB.projectedGeoSquaredDistanceToViewportCenter
-            )
-          } else {
-            return 0
-          }
-        })
+        .sort(
+          (warpedMapAndDistanceA, warpedMapAndDistanceB) =>
+            warpedMapAndDistanceA.projectedGeoSquaredDistanceToViewportCenter -
+            warpedMapAndDistanceB.projectedGeoSquaredDistanceToViewportCenter
+        )
         .map((warpedMapAndDistance) => warpedMapAndDistance.warpedMap.mapId)
     )
-
-    return mapsInViewport
   }
 
   protected findMapsToAnticipate(): Set<string> {
+    // The result is a Set, so order is irrelevant — skip the z-index sort.
     return new Set(
       this.warpedMapList
-        .getWarpedMaps()
+        .getWarpedMaps({ sorted: false })
         .filter((warpedMap) => warpedMap.options.anticipateVisibility)
-        .map((warpedmap) => warpedmap.mapId)
+        .map((warpedMap) => warpedMap.mapId)
     )
   }
 
   protected getMapFetchableTilesForViewport(
     mapId: string,
-    mapsInViewportForRequest: Set<string>
+    mapsInViewportForRequest: Set<string>,
+    projectedGeoBufferedViewportRectangle: Rectangle
   ): FetchableTile[] {
     if (!this.viewport) {
       return []
@@ -815,29 +945,22 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
 
     // Find TileZoomLevel for the current viewport
     // Note the equivalence of the following two:
-    // - warpedMap.getApproxResourceToViewportScale(this.viewport)
-    // - warpedMap.resourceToProjectedGeoScale * this.viewport.projectedGeoPerViewportScale
+    // - warpedMap.getApproxResourceToViewportScale(viewport)
+    // - warpedMap.resourceToProjectedGeoScale * viewport.projectedGeoPerViewportScale
     const tileZoomLevel = getTileZoomLevelForScale(
       warpedMap.image.tileZoomLevels,
-      warpedMap.getResourceToViewportScale(viewport),
+      warpedMap.getResourceToViewportScale(viewport) /
+        getAffineTransformScale(warpedMap.projectedGeoAffineTransform),
       this.options.scaleFactorCorrection,
       this.options.log2ScaleFactorCorrection
     )
     warpedMap.setTileZoomLevelForViewport(tileZoomLevel)
 
-    // Transforming the viewport back to resource
-    const transformerOptions = {
-      maxDepth: 2,
-      minOffsetRatio: 0.00001
-    }
-    // This can be expensive at high maxDepth and seems to work fine with maxDepth = 0
-    // If an internal projection is present, some refinement is needed.
-    const projectedGeoBufferedViewportRectangle =
-      viewport.getProjectedGeoBufferedRectangle(
-        this.options.anticipateInteraction
-          ? this.options.requestViewportBufferRatio
-          : 1
-      )
+    // Adapt projectedGeoBufferedViewportRectangle using warpedMap's affine transform
+    projectedGeoBufferedViewportRectangle = affineTransformPoints(
+      invertAffineTransform(warpedMap.projectedGeoAffineTransform),
+      projectedGeoBufferedViewportRectangle
+    )
     // Compute viewport in resource
     // Note: since the backward transformation is not the exact inverse of the forward
     // there is an inherent imperfection in this computation
@@ -846,6 +969,13 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
     // Note: this is the first time the backwards transformation is computed
     // which can cause unexpected errors (this isn't computed and hence check when adding maps)
     // so we catch such error and pass them to the user as events.
+    // Transforming the viewport back to resource
+    const transformerOptions = {
+      maxDepth: 2,
+      minOffsetRatio: 0.00001
+    }
+    // This can be expensive at high maxDepth and seems to work fine with maxDepth = 0
+    // If an internal projection is present, some refinement is needed.
     let resourceBufferedViewportRing
     try {
       resourceBufferedViewportRing =
@@ -855,8 +985,12 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
         )[0]
     } catch (error) {
       if (error instanceof Error) {
-        error.message = 'Error while transforming to resource: ' + error.message
-        const errorEvent = new WarpedMapErrorEvent(error, { mapIds: [mapId] })
+        const errorEvent = new WarpedMapErrorEvent(
+          new Error('Error while transforming to resource', {
+            cause: error
+          }),
+          { mapIds: [mapId] }
+        )
         this.dispatchEvent(errorEvent)
       }
       // Return no tiles, which will exclude this map from mapsInViewport etc.
@@ -871,9 +1005,7 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
     )
     // Assure variables exist on warpedMap, that should be computed by the setters above
     if (!warpedMap.resourceBufferedViewportRingBboxForViewport) {
-      throw new Error(
-        'No resourceBufferedViewportRingBboxForViewport or resourceBufferedViewportRingBboxForViewport'
-      )
+      throw new Error('No resourceBufferedViewportRingBboxForViewport')
     }
 
     // Compute intersection of bboxes of to-resource-back-transformed viewport and resource applied mask
@@ -887,8 +1019,8 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
     )
 
     // If this map it outside of the viewport with request buffer, stop here:
-    // in thise case we only ran this function to set the properties for the current viewport
-    // so we can use them relyably while pruning
+    // in this case we only ran this function to set the properties for the current viewport
+    // so we can use them reliable while pruning
     if (!mapsInViewportForRequest.has(mapId)) {
       return []
     }
@@ -960,7 +1092,7 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
     if (!warpedMap.hasImage()) {
       // Note: don't load image information here
       // this would imply waiting for the first throttling cycle to complete
-      // before acting on a sucessful load
+      // before acting on a successful load
       return []
     }
 
@@ -988,11 +1120,6 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
           )
         : warpedMap.options.overviewTilesMaxResolution
     const overviewTileZoomLevel = warpedMap.image.tileZoomLevels
-      .sort(
-        (tileZoomLevel0, tileZoomLevel1) =>
-          tileZoomLevel1.scaleFactor - tileZoomLevel0.scaleFactor
-        // Enforcing default decending order, e.g. from 16 to 1
-      )
       .filter(
         (tileZoomLevel, index) =>
           getTileZoomLevelResolution(tileZoomLevel) <=
@@ -1003,13 +1130,18 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
         // Only consider zoomlevels that don't contain too many pixels
         // and if overviewTilesMaxResolution is undefined also consider the highest one.
       )
+      .sort(
+        (tileZoomLevel0, tileZoomLevel1) =>
+          tileZoomLevel1.scaleFactor - tileZoomLevel0.scaleFactor
+        // Enforcing default decending order, e.g. from 16 to 1
+      )
       .at(
         warpedMap.options.overviewTilesSelection == 'highest' ? 0 : -1
         // Select the highest or lowest remaining zoomlevel
       )
     warpedMap.setOverviewTileZoomLevelForViewport(overviewTileZoomLevel)
 
-    // If this map it outside of the viewport with overview buffer, or if the map is invisible, stop here:
+    // If this map is outside of the viewport with overview buffer, or if the map is invisible, stop here:
     // in thise case we only ran this function to set the properties for the current viewport
     // so we can use them relyably while pruning
     if (
@@ -1020,7 +1152,7 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
       return []
     }
 
-    // If the overview tile zoomlevel scalefactor is the same or lower then tile zoom level scalefactor for the current viewport
+    // If the overview tile zoomlevel scalefactor is the same or lower than tile zoom level scalefactor for the current viewport
     // then this is not really an 'overview' tilezoomlevel, so don't proceed
     if (
       !overviewTileZoomLevel ||
@@ -1043,7 +1175,7 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
       warpedMap
     )
 
-    // Make fechable tiles
+    // Make fetchable tiles
     const overviewFetchableTiles = overviewTiles.map((tile) =>
       FetchableTile.fromWarpedMap(tile, warpedMap)
     )
@@ -1053,7 +1185,7 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
   }
 
   protected updateMapsForViewport(
-    allFechableTilesForViewport: FetchableTile[]
+    allFetchableTilesForViewport: FetchableTile[]
   ): {
     mapsInListEntering: string[]
     mapsInListLeaving: string[]
@@ -1067,44 +1199,42 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
       this.warpedMapList.getMapIds({ onlyVisible: true })
     )
 
-    const {
-      mapsForViewportEntering: mapsInListEntering,
-      mapsForViewportLeaving: mapsInListLeaving
-    } = this.mapsInViewportsToEnteringAndLeaving(
-      Array.from(this.previousVisibleMapsInList),
-      Array.from(this.visibleMapsInList)
-    )
+    const { mapsEntering: mapsInListEntering, mapsLeaving: mapsInListLeaving } =
+      this.mapsAndPreviousToEnteringAndLeaving(
+        Array.from(this.previousVisibleMapsInList),
+        Array.from(this.visibleMapsInList)
+      )
 
     this.mapsWithFetchableTilesForPreviousViewport =
       this.mapsWithFetchableTilesForViewport
     this.mapsWithFetchableTilesForViewport = new Set(
-      allFechableTilesForViewport
-        .map((tile) => tile.mapId)
-        .sort((mapId0, mapId1) =>
-          this.warpedMapList.orderMapIdsByZIndex(mapId0, mapId1)
-        )
+      Array.from(
+        new Set(allFetchableTilesForViewport.map((t) => t.mapId))
+      ).sort((mapId0, mapId1) =>
+        this.warpedMapList.orderMapIdsByZIndex(mapId0, mapId1)
+      )
     )
 
     this.mapsInPreviousViewport = this.mapsInViewport
     this.mapsInViewport = this.findMapsInViewport()
 
     const {
-      mapsForViewportEntering: mapsWithFetchableTilesForViewportEntering,
-      mapsForViewportLeaving: mapsWithFetchableTilesForViewportLeaving
-    } = this.mapsInViewportsToEnteringAndLeaving(
+      mapsEntering: mapsWithFetchableTilesForViewportEntering,
+      mapsLeaving: mapsWithFetchableTilesForViewportLeaving
+    } = this.mapsAndPreviousToEnteringAndLeaving(
       Array.from(this.mapsWithFetchableTilesForPreviousViewport),
       Array.from(this.mapsWithFetchableTilesForViewport)
     )
 
     const {
-      mapsForViewportEntering: mapsInViewportEntering,
-      mapsForViewportLeaving: mapsInViewportLeaving
-    } = this.mapsInViewportsToEnteringAndLeaving(
+      mapsEntering: mapsInViewportEntering,
+      mapsLeaving: mapsInViewportLeaving
+    } = this.mapsAndPreviousToEnteringAndLeaving(
       Array.from(this.mapsInPreviousViewport),
       Array.from(this.mapsInViewport)
     )
 
-    for (const mapId of mapsInListLeaving) {
+    for (const mapId of mapsWithFetchableTilesForViewportLeaving) {
       this.clearMap(mapId)
     }
 
@@ -1133,25 +1263,21 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
     }
   }
 
-  protected mapsInViewportsToEnteringAndLeaving(
-    mapsForPreviousViewport: string[],
-    mapsForViewport: string[]
+  protected mapsAndPreviousToEnteringAndLeaving(
+    previousMaps: string[],
+    maps: string[]
   ): {
-    mapsForViewportEntering: string[]
-    mapsForViewportLeaving: string[]
+    mapsEntering: string[]
+    mapsLeaving: string[]
   } {
     // TODO: handle everything as Set() once JS supports filter on sets.
     // And speed up with anonymous functions with the Set.prototype.difference() once broadly supported
-    const mapsForViewportEntering = mapsForViewport.filter(
-      (mapId) => !mapsForPreviousViewport.includes(mapId)
-    )
-    const mapsForViewportLeaving = mapsForPreviousViewport.filter(
-      (mapId) => !mapsForViewport.includes(mapId)
-    )
+    const mapsEntering = maps.filter((mapId) => !previousMaps.includes(mapId))
+    const mapsLeaving = previousMaps.filter((mapId) => !maps.includes(mapId))
 
     return {
-      mapsForViewportEntering,
-      mapsForViewportLeaving
+      mapsEntering: mapsEntering,
+      mapsLeaving: mapsLeaving
     }
   }
 
@@ -1159,7 +1285,8 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
     // Create pruneInfo for all maps in viewport with prune overview buffer
     const pruneInfoByMapId: Map<string, MapPruneInfo> = new Map()
     for (const warpedMap of this.warpedMapList.getWarpedMaps({
-      mapIds: mapsInViewportForOverviewPrune
+      mapIds: mapsInViewportForOverviewPrune,
+      sorted: false
     })) {
       pruneInfoByMapId.set(warpedMap.mapId, {
         tileZoomLevelForViewport: warpedMap.tileZoomLevelForViewport,
@@ -1176,6 +1303,8 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
     tiles: Tile[],
     warpedMap: WarpedMap
   ) {
+    // TODO: review efficiency
+
     const spriteCachedTiles = this.tileCache
       .getMapCachedTiles(warpedMap.mapId)
       .filter((cachedTile) => cachedTile.isTileFromSprites())
@@ -1204,9 +1333,42 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
     })
   }
 
+  clear() {
+    for (const mapId of this.mapsInViewport) {
+      this.dispatchEvent(
+        new WarpedMapEvent(WarpedMapEventType.WARPEDMAPLEFT, {
+          mapIds: [mapId]
+        })
+      )
+    }
+
+    this.previousVisibleMapsInList = new Set()
+    this.visibleMapsInList = new Set()
+    this.mapsInPreviousViewport = new Set()
+    this.mapsInViewport = new Set()
+    this.mapsWithFetchableTilesForPreviousViewport = new Set()
+    this.mapsWithFetchableTilesForViewport = new Set()
+    this.mapsWithRequestedTilesForViewport = new Set()
+
+    this.warpedMapList.clear()
+    this.tileCache.clear()
+    this.spritesTileCache.clear()
+  }
+
+  /**
+   * Destroys this renderer, its warped map list (also one passed in via
+   * options: ownership transfers) and its tile caches.
+   */
   destroy() {
-    this.tileCache.destroy()
+    if (this.destroyed) {
+      return
+    }
+    this.destroyed = true
+
+    this.removeEventListeners() // first, so nothing reacts to the teardown
     this.warpedMapList.destroy()
+    this.spritesTileCache.destroy() // before tileCache: it feeds it
+    this.tileCache.destroy()
   }
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -1250,6 +1412,10 @@ export abstract class BaseRenderer<W extends WarpedMap, D> extends EventTarget {
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   protected animatedChange(event: Event): void {}
+
+  protected changed() {
+    this.dispatchEvent(new WarpedMapEvent(WarpedMapEventType.CHANGED))
+  }
 
   protected addEventListeners() {
     this.tileCache.addEventListener(

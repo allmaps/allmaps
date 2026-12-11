@@ -1,3 +1,5 @@
+export type { LoginMethod } from './auth.js'
+
 export type {
   Color,
   ColorWithTransparancy,
@@ -48,7 +50,7 @@ export type {
   Bbox,
   Size,
   Fit,
-  HomogeneousTransform,
+  AffineTransform,
   Matrix4
 } from './geometry.js'
 

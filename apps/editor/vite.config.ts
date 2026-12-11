@@ -1,11 +1,13 @@
 import devtoolsJson from 'vite-plugin-devtools-json'
 import tailwindcss from '@tailwindcss/vite'
 import { sveltekit } from '@sveltejs/kit/vite'
+import { sveltePhosphorOptimize } from 'phosphor-svelte/vite'
 import { paraglideVitePlugin } from '@inlang/paraglide-js'
 
 import { defineConfig, searchForWorkspaceRoot, type UserConfig } from 'vite'
 
 import ports from '../../ports.json' with { type: 'json' }
+import { paraglideOptions } from './paraglide.config.js'
 
 export default defineConfig({
   server: {
@@ -21,16 +23,8 @@ export default defineConfig({
   plugins: [
     tailwindcss(),
     sveltekit(),
-    paraglideVitePlugin({
-      project: './project.inlang',
-      outdir: './src/lib/paraglide',
-      strategy: [
-        'custom-queryParam',
-        'cookie',
-        'preferredLanguage',
-        'baseLocale'
-      ]
-    }),
+    sveltePhosphorOptimize(),
+    paraglideVitePlugin(paraglideOptions),
     devtoolsJson()
   ],
   ssr: {

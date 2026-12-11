@@ -49,6 +49,7 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@allmaps/id": "workspace:^",
     "zod": "catalog:"
   }
 }

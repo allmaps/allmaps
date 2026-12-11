@@ -1,16 +1,32 @@
+export { canonicalImageId, lockImageIds } from './queries/image-aliases.js'
 export {
   queryImage,
   queryImages,
   queryRandomImagesByOrganizationIds,
   queryCanvases,
   queryManifests,
-  createImage,
   createImageFromUrl,
+  createParsedManifest,
+  fetchIiifResource,
+  fetchIiifDocument,
+  describeIiifResponse,
+  looksLikeHtml,
+  resolveImageServices,
+  querySavedImageInfo,
+  getSavedImageResource,
   createManifest,
   createManifestFromUrl
 } from './queries/iiif.js'
 
+export { migrateImage } from './queries/migrate-image.js'
+
+export {
+  queryImageGeoreferencing,
+  queryManifestCoverage
+} from './queries/georeferencing.js'
+
 export { queryMaps } from './queries/maps.js'
+export { archiveMap, archiveImage } from './queries/archive.js'
 
 export { queryChecksums, queryImageChecksums } from './queries/versions.js'
 
@@ -49,7 +65,6 @@ export {
 export {
   normalizeOrganizationSlug,
   normalizeHomepageUrl,
-  normalizeDomain,
   normalizeDomains,
   normalizeOrganizationLocation,
   organizationLocationGeographySql,
@@ -67,3 +82,19 @@ export {
   updateOrganization,
   deleteOrganization
 } from './queries/organizations.js'
+export { normalizeDomain } from './shared/urls.js'
+export { changeOrganizationMember } from './queries/members.js'
+
+export {
+  uploadedMapManifestTasks,
+  manifestProcessingTasks,
+  recentlyFetchedManifest
+} from './queries/upload-manifests.js'
+export { findMatchingSource } from './queries/freshness.js'
+export { manifestNeedsYears } from './queries/missing-years.js'
+export { missingThumbnails, thumbnailEligible } from './queries/thumbnails.js'
+
+export {
+  backfillDailyStatistics,
+  refreshDailyStatistics
+} from './queries/daily-domain-statistics.js'

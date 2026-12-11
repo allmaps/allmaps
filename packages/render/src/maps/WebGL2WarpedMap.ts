@@ -1,10 +1,12 @@
-import { throttle } from 'lodash-es'
-
 import {
   lineStringToLines,
   mergeOptions,
   pointsAndPointsToLines,
-  subSetArray
+  subSetArray,
+  affineTransformPoints,
+  createAffineTransform,
+  invertAffineTransform,
+  multiplyAffineTransform
 } from '@allmaps/stdlib'
 import { GeoreferencedMap } from '@allmaps/annotation'
 import {
@@ -19,26 +21,12 @@ import {
 } from '@allmaps/tailwind'
 
 import { TriangulatedWarpedMap } from './TriangulatedWarpedMap.js'
-import { WarpedMapEvent, WarpedMapEventType } from '../shared/events.js'
-import {
-  applyHomogeneousTransform,
-  createHomogeneousTransform,
-  invertHomogeneousTransform
-} from '../shared/homogeneous-transform.js'
 import { createBuffer } from '../shared/webgl2.js'
 import { getTilesAtOtherScaleFactors, tileKey } from '../shared/tiles.js'
 import { getCachedFractionalOpaqueRgba } from '../shared/colors-cache.js'
 
-import type { DebouncedFunc } from 'lodash-es'
-
 import type { Image } from '@allmaps/iiif-parser'
-import type {
-  Line,
-  Point,
-  Tile,
-  HomogeneousTransform,
-  Size
-} from '@allmaps/types'
+import type { Tile, AffineTransform, Size } from '@allmaps/types'
 
 import type {
   LineGroup,
@@ -52,12 +40,6 @@ import type {
   WebGL2WarpedMapWithoutGeoreferencedMapOptions
 } from '../shared/types.js'
 import type { CachedTile } from '../tilecache/CacheableTile.js'
-
-const THROTTLE_UPDATE_TEXTURES_WAIT_MS = 200
-const THROTTLE_UPDATE_TEXTURES_OPTIONS = {
-  leading: true,
-  trailing: true
-}
 
 const DEFAULT_RENDER_LINE_GROUP_OPTIONS = {
   viewportSize: 6,
@@ -157,7 +139,10 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
   declare image: Image
   declare tileSize: Size
 
-  gl: WebGL2RenderingContext
+  #buffers = new Map<string, WebGLBuffer>()
+  #destroyed = false
+
+  gl!: WebGL2RenderingContext
   mapProgram!: WebGLProgram
   linesProgram!: WebGLProgram
   pointsProgram!: WebGLProgram
@@ -170,26 +155,35 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
   pointGroups: PointGroup[] = []
 
   // Consider to store cachedTilesByTileKey as a quadtree for faster lookups
-  cachedTilesByTileKey: Map<string, CachedTile<ImageData>>
-  cachedTilesByTileUrl: Map<string, CachedTile<ImageData>>
-  cachedTilesForTexture: CachedTile<ImageData>[] = []
-  previousCachedTilesForTexture: CachedTile<ImageData>[] = []
+  cachedTilesByTileKey!: Map<string, CachedTile<ImageBitmap>>
+  cachedTilesByTileUrl!: Map<string, CachedTile<ImageBitmap>>
+  cachedTilesForTextureByTileUrl: Map<string, CachedTile<ImageBitmap>>
+  previousCachedTilesForTextureByTileUrl: Map<string, CachedTile<ImageBitmap>>
 
   cachedTilesTextureArray: WebGLTexture | null = null
   cachedTilesResourceOriginPointsAndSizesTexture: WebGLTexture | null = null
   cachedTilesScaleFactorsTexture: WebGLTexture | null = null
   private cachedTilesTextureArrayAllocatedDepth = 0
 
-  // About renderHomogeneousTransform and InvertedRenderHomogeneousTransform:
-  // renderHomogeneousTransform is the product of:
-  // - the viewport's projectedGeoToClipTransform (projected geo coordinates -> clip coordinates)
-  // - the saved invertedRenderHomogeneousTransform (projected clip coordinates -> geo coordinates)
-  // since updateVertexBuffers ('where to draw triangles') run with possibly a different Viewport then renderInternal ('drawing the triangles'), a difference caused by throttling, there needs to be an adjustment.
-  // this adjustment is minimal: indeed, since invertedRenderHomogeneousTransform is set as the inverse of the viewport's projectedGeoToClipTransform in updateVertexBuffers()
-  // this renderHomogeneousTransform is almost the identity transform [1, 0, 0, 1, 0, 0].
-  invertedRenderHomogeneousTransform: HomogeneousTransform
+  // Slot bookkeeping for incremental texture updates: each resident tile keeps
+  // a fixed, packed layer (slot) in the texture array and lookup textures, so
+  // an arriving tile is uploaded into a single slot rather than re-uploading
+  // the whole map. cachedTilesByTextureSlot keeps slots packed (keys
+  // 0..size-1); its size is textureSlotCount, used by the fragment shader to
+  // bound its per-fragment loop (the allocated depth can be larger, see growth
+  // above).
+  private textureSlotsByTileUrl: Map<string, number>
+  private cachedTilesByTextureSlot: Map<number, CachedTile<ImageBitmap>>
+  textureSlotCount = 0
 
-  private throttledUpdateTextures: DebouncedFunc<() => Promise<void>>
+  // About renderAffineTransform and InvertedRenderAffineTransform:
+  // renderAffineTransform is the product of:
+  // - the viewport's projectedGeoToClipTransform (projected geo coordinates -> clip coordinates)
+  // - the saved invertedRenderAffineTransform (projected clip coordinates -> projected geo coordinates)
+  // since updateVertexBuffers ('where to draw triangles') run with possibly a different Viewport then renderInternal ('drawing the triangles'), a difference caused by throttling, there needs to be an adjustment.
+  // this adjustment is minimal: indeed, since invertedRenderAffineTransform is set as the inverse of the viewport's projectedGeoToClipTransform in updateVertexBuffers()
+  // this renderAffineTransform is almost the identity transform [1, 0, 0, 1, 0, 0].
+  invertedRenderAffineTransform!: AffineTransform
 
   /**
    * Creates an instance of WebGL2WarpedMap.
@@ -218,39 +212,51 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
       mapOptions
     )
 
-    this.cachedTilesByTileKey = new Map()
-    this.cachedTilesByTileUrl = new Map()
+    // TODO: Move these initializers back to the field declarations once the
+    // API documentation generator no longer uses module-exports.
+    this.cachedTilesForTextureByTileUrl = new Map()
+    this.previousCachedTilesForTextureByTileUrl = new Map()
+    this.textureSlotsByTileUrl = new Map()
+    this.cachedTilesByTextureSlot = new Map()
 
-    this.gl = gl
-    this.initializeWebGL(mapProgram, linesProgram, pointsProgram)
-
-    this.invertedRenderHomogeneousTransform = createHomogeneousTransform()
-
-    this.throttledUpdateTextures = throttle(
-      this.updateTextures.bind(this),
-      THROTTLE_UPDATE_TEXTURES_WAIT_MS,
-      THROTTLE_UPDATE_TEXTURES_OPTIONS
-    )
+    this.initializeWebGL(gl, mapProgram, linesProgram, pointsProgram)
   }
 
   initializeWebGL(
+    gl: WebGL2RenderingContext,
     mapProgram: WebGLProgram,
     linesProgram: WebGLProgram,
     pointsProgram: WebGLProgram
   ) {
+    this.gl = gl
+
     this.mapProgram = mapProgram
     this.linesProgram = linesProgram
     this.pointsProgram = pointsProgram
+
+    // Those handles died with the old context (or never existed): don't delete them
+    this.#buffers.clear()
 
     this.mapVao = this.gl.createVertexArray()
     this.linesVao = this.gl.createVertexArray()
     this.pointsVao = this.gl.createVertexArray()
 
+    this.cachedTilesByTileKey = new Map()
+    this.cachedTilesByTileUrl = new Map()
+    this.cachedTilesForTextureByTileUrl = new Map()
+    this.previousCachedTilesForTextureByTileUrl = new Map()
+
     this.cachedTilesTextureArray = this.gl.createTexture()
-    this.cachedTilesScaleFactorsTexture = this.gl.createTexture()
     this.cachedTilesResourceOriginPointsAndSizesTexture =
       this.gl.createTexture()
+    this.cachedTilesScaleFactorsTexture = this.gl.createTexture()
     this.cachedTilesTextureArrayAllocatedDepth = 0
+
+    this.textureSlotsByTileUrl.clear()
+    this.cachedTilesByTextureSlot.clear()
+    this.textureSlotCount = 0
+
+    this.invertedRenderAffineTransform = createAffineTransform()
   }
 
   /**
@@ -362,26 +368,23 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     )
   }
 
-  /**
-   * Update the vertex buffers of this warped map
-   *
-   * @param projectedGeoToClipHomogeneousTransform - Transform from projected geo coordinates to webgl2 coordinates in the [-1, 1] range. Equivalent to OpenLayers' projectionTransform.
-   */
-  updateVertexBuffers(
-    projectedGeoToClipHomogeneousTransform: HomogeneousTransform
-  ) {
-    this.invertedRenderHomogeneousTransform = invertHomogeneousTransform(
-      projectedGeoToClipHomogeneousTransform
+  updateVertexBuffers(projectedGeoToClipAffineTransform: AffineTransform) {
+    if (this.#destroyed) {
+      return
+    }
+
+    this.invertedRenderAffineTransform = invertAffineTransform(
+      projectedGeoToClipAffineTransform
     )
 
     if (this.shouldRenderMap()) {
-      this.updateVertexBuffersMap(projectedGeoToClipHomogeneousTransform)
+      this.updateVertexBuffersMap(projectedGeoToClipAffineTransform)
     }
     if (this.shouldRenderLines()) {
-      this.updateVertexBuffersLines(projectedGeoToClipHomogeneousTransform)
+      this.updateVertexBuffersLines(projectedGeoToClipAffineTransform)
     }
     if (this.shouldRenderPoints()) {
-      this.updateVertexBuffersPoints(projectedGeoToClipHomogeneousTransform)
+      this.updateVertexBuffersPoints(projectedGeoToClipAffineTransform)
     }
   }
 
@@ -389,6 +392,10 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
    * Clear textures for this map
    */
   clearTextures() {
+    if (this.#destroyed) {
+      return
+    }
+
     const gl = this.gl
 
     gl.deleteTexture(this.cachedTilesTextureArray)
@@ -401,51 +408,97 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     gl.deleteTexture(this.cachedTilesScaleFactorsTexture)
     this.cachedTilesScaleFactorsTexture = gl.createTexture()
 
-    this.cachedTilesForTexture = []
-    this.previousCachedTilesForTexture = []
+    this.cachedTilesTextureArrayAllocatedDepth = 0
+
+    this.cachedTilesForTextureByTileUrl.clear()
+    this.previousCachedTilesForTextureByTileUrl.clear()
+
+    this.textureSlotsByTileUrl.clear()
+    this.cachedTilesByTextureSlot.clear()
+    this.textureSlotCount = 0
   }
 
   /**
-   * Add cached tile to the textures of this map and update textures
+   * Add a cached tile to this map's tile set.
+   *
+   * This only records the tile; the actual texture upload happens later, in the
+   * renderer's per-frame flush (which calls {@link updateTextures}), so uploads
+   * stay bounded and frame-aligned instead of running on a per-map throttle.
    *
    * @param cachedTile
    */
-  addCachedTileAndUpdateTextures(cachedTile: CachedTile<ImageData>) {
+  addCachedTile(cachedTile: CachedTile<ImageBitmap>) {
     this.cachedTilesByTileKey.set(cachedTile.fetchableTile.tileKey, cachedTile)
     this.cachedTilesByTileUrl.set(cachedTile.fetchableTile.tileUrl, cachedTile)
-    this.throttledUpdateTextures()
   }
 
   /**
-   * Remove cached tile from the textures of this map and update textures
+   * Remove a cached tile from this map's tile set.
+   *
+   * As with {@link addCachedTile}, the texture is reconciled later in the
+   * renderer's per-frame flush.
    *
    * @param tileUrl
+   * @returns whether the tile was present (and hence textures need updating)
    */
-  removeCachedTileAndUpdateTextures(tileUrl: string) {
+  removeCachedTile(tileUrl: string): boolean {
     const cachedTile = this.cachedTilesByTileUrl.get(tileUrl)
     if (!cachedTile) {
-      return
+      return false
     }
     this.cachedTilesByTileKey.delete(cachedTile.fetchableTile.tileKey)
     this.cachedTilesByTileUrl.delete(tileUrl)
-    this.throttledUpdateTextures()
-  }
-
-  cancelThrottledFunctions() {
-    this.throttledUpdateTextures.cancel()
+    return true
   }
 
   destroy() {
-    this.gl.deleteVertexArray(this.mapVao)
-    this.gl.deleteVertexArray(this.linesVao)
-    this.gl.deleteVertexArray(this.pointsVao)
-    this.gl.deleteTexture(this.cachedTilesTextureArray)
-    this.gl.deleteTexture(this.cachedTilesScaleFactorsTexture)
-    this.gl.deleteTexture(this.cachedTilesResourceOriginPointsAndSizesTexture)
+    if (this.#destroyed) {
+      return
+    }
+    this.#destroyed = true
+    const gl = this.gl
 
-    this.cancelThrottledFunctions()
+    for (const buffer of this.#buffers.values()) {
+      gl.deleteBuffer(buffer)
+    }
+    this.#buffers.clear()
+    gl.deleteVertexArray(this.mapVao)
+    gl.deleteVertexArray(this.linesVao)
+    gl.deleteVertexArray(this.pointsVao)
+    gl.deleteTexture(this.cachedTilesTextureArray)
+    gl.deleteTexture(this.cachedTilesScaleFactorsTexture)
+    gl.deleteTexture(this.cachedTilesResourceOriginPointsAndSizesTexture)
+
+    this.mapVao = this.linesVao = this.pointsVao = null
+    this.cachedTilesTextureArray = null
+    this.cachedTilesScaleFactorsTexture = null
+    this.cachedTilesResourceOriginPointsAndSizesTexture = null
+
+    this.cachedTilesByTileKey.clear()
+    this.cachedTilesByTileUrl.clear()
+    this.cachedTilesForTextureByTileUrl.clear()
+    this.previousCachedTilesForTextureByTileUrl.clear()
+    this.textureSlotsByTileUrl.clear()
+    this.cachedTilesByTextureSlot.clear()
+    this.textureSlotCount = 0
+    this.lineGroups = []
+    this.pointGroups = []
 
     super.destroy()
+  }
+
+  private uploadBuffer(
+    vao: 'map' | 'lines' | 'points',
+    program: WebGLProgram,
+    data: Float32Array,
+    size: number,
+    name: string
+  ) {
+    const key = `${vao}:${name}`
+    this.#buffers.set(
+      key,
+      createBuffer(this.gl, program, data, size, name, this.#buffers.get(key))
+    )
   }
 
   private setLineGroups() {
@@ -454,10 +507,16 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     if (this.options.renderFullMask) {
       this.lineGroups.push({
         projectedGeoLines: lineStringToLines(
-          this.projectedGeoTriangulationFullMask
+          affineTransformPoints(
+            this.projectedGeoAffineTransform,
+            this.projectedGeoTriangulationFullMask
+          )
         ),
         projectedGeoPreviousLines: lineStringToLines(
-          this.projectedGeoPreviousTriangulationFullMask
+          affineTransformPoints(
+            this.projectedGeoPreviousAffineTransform,
+            this.projectedGeoPreviousTriangulationFullMask
+          )
         ),
         viewportSize: this.options.renderFullMaskSize,
         color: this.options.renderFullMaskColor,
@@ -469,10 +528,16 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     if (this.options.renderAppliedMask) {
       this.lineGroups.push({
         projectedGeoLines: lineStringToLines(
-          this.projectedGeoTriangulationAppliedMask
+          affineTransformPoints(
+            this.projectedGeoAffineTransform,
+            this.projectedGeoTriangulationAppliedMask
+          )
         ),
         projectedGeoPreviousLines: lineStringToLines(
-          this.projectedGeoPreviousTriangulationAppliedMask
+          affineTransformPoints(
+            this.projectedGeoPreviousAffineTransform,
+            this.projectedGeoPreviousTriangulationAppliedMask
+          )
         ),
         viewportSize: this.options.renderAppliedMaskSize,
         color: this.options.renderAppliedMaskColor,
@@ -484,10 +549,16 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     if (this.options.renderMask) {
       this.lineGroups.push({
         projectedGeoLines: lineStringToLines(
-          this.projectedGeoTriangulationMask
+          affineTransformPoints(
+            this.projectedGeoAffineTransform,
+            this.projectedGeoTriangulationMask
+          )
         ),
         projectedGeoPreviousLines: lineStringToLines(
-          this.projectedGeoPreviousTriangulationMask
+          affineTransformPoints(
+            this.projectedGeoPreviousAffineTransform,
+            this.projectedGeoPreviousTriangulationMask
+          )
         ),
         viewportSize: this.options.renderMaskSize,
         color: this.options.renderMaskColor,
@@ -500,11 +571,17 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
       this.lineGroups.push({
         projectedGeoLines: pointsAndPointsToLines(
           this.projectedGeoPoints,
-          this.projectedGeoTransformedResourcePoints
+          affineTransformPoints(
+            this.projectedGeoAffineTransform,
+            this.projectedGeoTransformedResourcePoints
+          )
         ),
         projectedGeoPreviousLines: pointsAndPointsToLines(
           this.projectedGeoPoints,
-          this.projectedGeoPreviousTransformedResourcePoints
+          affineTransformPoints(
+            this.projectedGeoPreviousAffineTransform,
+            this.projectedGeoPreviousTransformedResourcePoints
+          )
         ),
         viewportSize: this.options.renderVectorsSize,
         color: this.options.renderVectorsColor,
@@ -529,9 +606,14 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
 
     if (this.options.renderTransformedGcps) {
       this.pointGroups.push({
-        projectedGeoPoints: this.projectedGeoTransformedResourcePoints,
-        projectedGeoPreviousPoints:
-          this.projectedGeoPreviousTransformedResourcePoints,
+        projectedGeoPoints: affineTransformPoints(
+          this.projectedGeoAffineTransform,
+          this.projectedGeoTransformedResourcePoints
+        ),
+        projectedGeoPreviousPoints: affineTransformPoints(
+          this.projectedGeoPreviousAffineTransform,
+          this.projectedGeoPreviousTransformedResourcePoints
+        ),
         viewportSize: this.options.renderTransformedGcpsSize,
         color: this.options.renderTransformedGcpsColor,
         viewportBorderSize: this.options.renderTransformedGcpsBorderSize,
@@ -541,7 +623,7 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
   }
 
   private updateVertexBuffersMap(
-    projectedGeoToClipHomogeneousTransform: HomogeneousTransform
+    projectedGeoToClipAffineTransform: AffineTransform
   ) {
     if (!this.mapVao) {
       return
@@ -552,67 +634,64 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     gl.bindVertexArray(this.mapVao)
 
     const resourceTrianglePointsFlat = new Float32Array(
-      this.resourceTrianglePoints.length * 2
+      this.resourceTrianglePoints.flat()
     )
-    for (let i = 0; i < this.resourceTrianglePoints.length; i++) {
-      const p = this.resourceTrianglePoints[i]
-      resourceTrianglePointsFlat[i * 2] = p[0]
-      resourceTrianglePointsFlat[i * 2 + 1] = p[1]
-    }
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'map',
       program,
       resourceTrianglePointsFlat,
       2,
       'a_resourceTrianglePoint'
     )
 
-    const clipPreviousTrianglePointsFlat = new Float32Array(
-      this.projectedGeoPreviousTrianglePoints.length * 2
+    const clipTrianglePointsFlat = new Float32Array(
+      affineTransformPoints(
+        multiplyAffineTransform(
+          projectedGeoToClipAffineTransform,
+          this.projectedGeoAffineTransform
+        ),
+        this.projectedGeoTrianglePoints
+      ).flat()
     )
-    for (let i = 0; i < this.projectedGeoPreviousTrianglePoints.length; i++) {
-      const transformed = applyHomogeneousTransform(
-        projectedGeoToClipHomogeneousTransform,
-        this.projectedGeoPreviousTrianglePoints[i]
-      )
-      clipPreviousTrianglePointsFlat[i * 2] = transformed[0]
-      clipPreviousTrianglePointsFlat[i * 2 + 1] = transformed[1]
-    }
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'map',
+      program,
+      clipTrianglePointsFlat,
+      2,
+      'a_clipTrianglePoint'
+    )
+
+    const clipPreviousTrianglePointsFlat = new Float32Array(
+      affineTransformPoints(
+        multiplyAffineTransform(
+          projectedGeoToClipAffineTransform,
+          this.projectedGeoPreviousAffineTransform
+        ),
+        this.projectedGeoPreviousTrianglePoints
+      ).flat()
+    )
+    this.uploadBuffer(
+      'map',
       program,
       clipPreviousTrianglePointsFlat,
       2,
       'a_clipPreviousTrianglePoint'
     )
 
-    const clipTrianglePointsFlat = new Float32Array(
-      this.projectedGeoTrianglePoints.length * 2
-    )
-    for (let i = 0; i < this.projectedGeoTrianglePoints.length; i++) {
-      const transformed = applyHomogeneousTransform(
-        projectedGeoToClipHomogeneousTransform,
-        this.projectedGeoTrianglePoints[i]
-      )
-      clipTrianglePointsFlat[i * 2] = transformed[0]
-      clipTrianglePointsFlat[i * 2 + 1] = transformed[1]
-    }
-    createBuffer(gl, program, clipTrianglePointsFlat, 2, 'a_clipTrianglePoint')
-
-    createBuffer(
-      gl,
-      program,
-      new Float32Array(this.previousTrianglePointsDistortion),
-      1,
-      'a_previousTrianglePointDistortion'
-    )
-
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'map',
       program,
       new Float32Array(this.trianglePointsDistortion),
       1,
       'a_trianglePointDistortion'
+    )
+
+    this.uploadBuffer(
+      'map',
+      program,
+      new Float32Array(this.previousTrianglePointsDistortion),
+      1,
+      'a_previousTrianglePointDistortion'
     )
 
     const trianglePointsTriangleIndex = new Float32Array(
@@ -621,8 +700,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     for (let i = 0; i < this.resourceTrianglePoints.length; i++) {
       trianglePointsTriangleIndex[i] = i
     }
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'map',
       program,
       trianglePointsTriangleIndex,
       1,
@@ -635,8 +714,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     for (let i = 0; i < this.trianglePointsInside.length; i++) {
       trianglePointsInsideFlat[i] = this.trianglePointsInside[i] ? 1 : 0
     }
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'map',
       program,
       trianglePointsInsideFlat,
       1,
@@ -645,7 +724,7 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
   }
 
   private updateVertexBuffersLines(
-    projectedGeoToClipHomogeneousTransform: HomogeneousTransform
+    projectedGeoToClipAffineTransform: AffineTransform
   ) {
     if (!this.linesVao) {
       return
@@ -657,108 +736,84 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
 
     this.setLineGroups()
 
-    const clipSixPoints = this.lineGroups
-      .reduce(
-        (accumulator: Line[], lineGroup) =>
-          accumulator.concat(lineGroup.projectedGeoLines),
-        []
-      )
-      .map((projectedGeoLine) => [
-        projectedGeoLine[0],
-        projectedGeoLine[0],
-        projectedGeoLine[0],
-        projectedGeoLine[1],
-        projectedGeoLine[1],
-        projectedGeoLine[1]
+    const projectedGeoLines = this.lineGroups.flatMap(
+      (lineGroup) => lineGroup.projectedGeoLines
+    )
+    const projectedGeoPreviousLines = this.lineGroups.flatMap(
+      (lineGroup) =>
+        lineGroup.projectedGeoPreviousLines || lineGroup.projectedGeoLines
+    )
+
+    const clipSixPoints = affineTransformPoints(
+      projectedGeoToClipAffineTransform,
+      projectedGeoLines.flatMap(([start, end]) => [
+        start,
+        start,
+        start,
+        end,
+        end,
+        end
       ])
-      .flat()
-      .map((point) =>
-        applyHomogeneousTransform(projectedGeoToClipHomogeneousTransform, point)
-      )
-    createBuffer(
-      gl,
+    )
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(clipSixPoints.flat()),
       2,
       'a_clipPoint'
     )
 
-    const clipSixOtherPoints = this.lineGroups
-      .reduce(
-        (accumulator: Line[], lineGroup) =>
-          accumulator.concat(lineGroup.projectedGeoLines),
-        []
-      )
-      .map((projectedGeoLine) => [
-        projectedGeoLine[1],
-        projectedGeoLine[1],
-        projectedGeoLine[1],
-        projectedGeoLine[0],
-        projectedGeoLine[0],
-        projectedGeoLine[0]
+    const clipSixOtherPoints = affineTransformPoints(
+      projectedGeoToClipAffineTransform,
+      projectedGeoLines.flatMap(([start, end]) => [
+        end,
+        end,
+        end,
+        start,
+        start,
+        start
       ])
-      .flat()
-      .map((point) =>
-        applyHomogeneousTransform(projectedGeoToClipHomogeneousTransform, point)
-      )
-    createBuffer(
-      gl,
+    )
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(clipSixOtherPoints.flat()),
       2,
       'a_clipOtherPoint'
     )
 
-    const clipSixPreviousPoints = this.lineGroups
-      .reduce(
-        (accumulator: Line[], lineGroup) =>
-          accumulator.concat(
-            lineGroup.projectedGeoPreviousLines || lineGroup.projectedGeoLines
-          ),
-        []
-      )
-      .map((projectedGeoLine) => [
-        projectedGeoLine[0],
-        projectedGeoLine[0],
-        projectedGeoLine[0],
-        projectedGeoLine[1],
-        projectedGeoLine[1],
-        projectedGeoLine[1]
+    const clipSixPreviousPoints = affineTransformPoints(
+      projectedGeoToClipAffineTransform,
+      projectedGeoPreviousLines.flatMap(([start, end]) => [
+        start,
+        start,
+        start,
+        end,
+        end,
+        end
       ])
-      .flat()
-      .map((point) =>
-        applyHomogeneousTransform(projectedGeoToClipHomogeneousTransform, point)
-      )
-    createBuffer(
-      gl,
+    )
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(clipSixPreviousPoints.flat()),
       2,
       'a_clipPreviousPoint'
     )
 
-    const clipSixPreviousOtherPoints = this.lineGroups
-      .reduce(
-        (accumulator: Line[], lineGroup) =>
-          accumulator.concat(
-            lineGroup.projectedGeoPreviousLines || lineGroup.projectedGeoLines
-          ),
-        []
-      )
-      .map((projectedGeoLine) => [
-        projectedGeoLine[1],
-        projectedGeoLine[1],
-        projectedGeoLine[1],
-        projectedGeoLine[0],
-        projectedGeoLine[0],
-        projectedGeoLine[0]
+    const clipSixPreviousOtherPoints = affineTransformPoints(
+      projectedGeoToClipAffineTransform,
+      projectedGeoPreviousLines.flatMap(([start, end]) => [
+        end,
+        end,
+        end,
+        start,
+        start,
+        start
       ])
-      .flat()
-      .map((point) =>
-        applyHomogeneousTransform(projectedGeoToClipHomogeneousTransform, point)
-      )
-    createBuffer(
-      gl,
+    )
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(clipSixPreviousOtherPoints.flat()),
       2,
@@ -774,8 +829,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
         ),
       []
     )
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(sixIsOtherPoints),
       1,
@@ -791,8 +846,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
         ),
       []
     )
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(sixNormalSigns),
       1,
@@ -811,8 +866,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
         ),
       []
     )
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(viewportSizes),
       1,
@@ -846,8 +901,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
         ),
       []
     )
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(viewportBorderSizes),
       1,
@@ -867,8 +922,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
       },
       []
     )
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'lines',
       program,
       new Float32Array(borderColors.flat()),
       4,
@@ -877,7 +932,7 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
   }
 
   private updateVertexBuffersPoints(
-    projectedGeoToClipHomogeneousTransform: HomogeneousTransform
+    projectedGeoToClipAffineTransform: AffineTransform
   ) {
     if (!this.pointsVao) {
       return
@@ -889,37 +944,32 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
 
     this.setPointGroups()
 
-    const clipPoints = this.pointGroups
-      .reduce(
-        (accumulator: Point[], pointGroup) =>
-          accumulator.concat(pointGroup.projectedGeoPoints),
-        []
-      )
-      .map((point) =>
-        applyHomogeneousTransform(projectedGeoToClipHomogeneousTransform, point)
-      )
-    createBuffer(
-      gl,
+    const projectedGeoPoints = this.pointGroups.flatMap(
+      (pointGroup) => pointGroup.projectedGeoPoints
+    )
+    const projectedGeoPreviousPoints = this.pointGroups.flatMap(
+      (pointGroup) =>
+        pointGroup.projectedGeoPreviousPoints || pointGroup.projectedGeoPoints
+    )
+
+    const clipPoints = affineTransformPoints(
+      projectedGeoToClipAffineTransform,
+      projectedGeoPoints
+    )
+    this.uploadBuffer(
+      'points',
       program,
       new Float32Array(clipPoints.flat()),
       2,
       'a_clipPoint'
     )
 
-    const clipPreviousPoints = this.pointGroups
-      .reduce(
-        (accumulator: Point[], pointGroup) =>
-          accumulator.concat(
-            pointGroup.projectedGeoPreviousPoints ||
-              pointGroup.projectedGeoPoints
-          ),
-        []
-      )
-      .map((point) =>
-        applyHomogeneousTransform(projectedGeoToClipHomogeneousTransform, point)
-      )
-    createBuffer(
-      gl,
+    const clipPreviousPoints = affineTransformPoints(
+      projectedGeoToClipAffineTransform,
+      projectedGeoPreviousPoints
+    )
+    this.uploadBuffer(
+      'points',
       program,
       new Float32Array(clipPreviousPoints.flat()),
       2,
@@ -937,8 +987,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
         ),
       []
     )
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'points',
       program,
       new Float32Array(viewportSizes),
       1,
@@ -969,8 +1019,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
         ),
       []
     )
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'points',
       program,
       new Float32Array(viewportBorderSizes),
       1,
@@ -989,8 +1039,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
       },
       []
     )
-    createBuffer(
-      gl,
+    this.uploadBuffer(
+      'points',
       program,
       new Float32Array(borderColors.flat()),
       4,
@@ -998,183 +1048,341 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     )
   }
 
-  private async updateTextures() {
-    const gl = this.gl
+  /**
+   * Reconcile this map's resident texture slots with the tiles it currently
+   * wants to show, uploading only what changed.
+   *
+   * Uploads are bounded by two limits, whichever is hit first: a hard count cap
+   * (`maxUploads`, a safety net) and a wall-clock `deadline` (a
+   * `performance.now()` timestamp shared across all maps in the frame). Since
+   * texSubImage3D blocks the main thread, the deadline is what actually keeps a
+   * burst of arriving tiles from spiking the frame — it uploads as many as fit
+   * in the frame's spare time and defers the rest. Any leftover is reported as
+   * `backlog` so the renderer drains it over subsequent frames. Called from the
+   * renderer's per-frame flush, not on a per-map throttle.
+   *
+   * @param maxUploads - Hard ceiling on uploads this call (safety net)
+   * @param deadline - performance.now() timestamp to stop uploading at
+   * @returns the number of uploads performed and the number of tiles still
+   *   waiting (removes + adds not yet processed); a non-zero backlog means this
+   *   map should be flushed again on a later frame
+   */
+  updateTextures(
+    maxUploads: number,
+    deadline: number
+  ): {
+    uploadsPerformed: number
+    backlog: number
+  } {
+    if (!this.image || this.#destroyed) {
+      return { uploadsPerformed: 0, backlog: 0 }
+    }
 
     // Find out which tiles to include in texture
     this.updateCachedTilesForTextures()
 
-    // Don't update if no tiles, or if current set is a non-null subset of the
-    // previous set (reduces expensive updates when just dropping tiles, but keeps
-    // them when all tiles are gone to free the texture). Blocking equal requests
-    // prevents an infinite loop via the TEXTURESUPDATED event below.
+    // Reconcile the resident texture slots with the desired set of tiles,
+    // uploading only what changed instead of re-uploading every tile.
+
+    // TODO: Refresh existing texture slots when a URL is fetched into a new
+    // tile object. Released tiles can otherwise suppress uploads after context
+    // restoration. Verify in a browser and add regression coverage; replacement
+    // uploads should respect the per-frame budget.
+    // Desired tiles not yet resident (to add).
+    const cachedTilesToAdd = [
+      ...this.cachedTilesForTextureByTileUrl.values()
+    ].filter(
+      (cachedTile) =>
+        !this.textureSlotsByTileUrl.has(cachedTile.fetchableTile.tileUrl)
+    )
+    // Resident tiles no longer desired (to remove).
+    const tileUrlsToRemove: string[] = []
+    for (const tileUrl of this.textureSlotsByTileUrl.keys()) {
+      if (!this.cachedTilesForTextureByTileUrl.has(tileUrl)) {
+        tileUrlsToRemove.push(tileUrl)
+      }
+    }
+
+    // When nothing new needs adding and the desired set is only a (non-empty)
+    // subset of the previous set — i.e. tiles were merely dropped — leave the
+    // now-stale residents in place rather than doing expensive removals, until
+    // the next tile is added. Also nothing to do when there are no tiles at all.
+    // The cachedTilesToAdd.length === 0 term is essential once uploads are
+    // capped: a tile deferred to a later frame (desired but not yet uploaded,
+    // hence not resident) still shows up in cachedTilesToAdd, keeping it
+    // non-empty. That stops this guard from firing on a frame where no new tile
+    // arrived but deferred adds remain, which would otherwise strand them
+    // un-uploaded; instead we fall through and drain them below.
     if (
-      this.cachedTilesForTexture.length == 0 ||
-      (this.cachedTilesForTexture.length !== 0 &&
+      cachedTilesToAdd.length === 0 &&
+      (this.cachedTilesForTextureByTileUrl.size === 0 ||
         subSetArray(
-          this.previousCachedTilesForTexture.map(
-            (textureTile) => textureTile.fetchableTile.tileUrl
-          ),
-          this.cachedTilesForTexture.map(
-            (textureTile) => textureTile.fetchableTile.tileUrl
-          )
+          [...this.previousCachedTilesForTextureByTileUrl.keys()],
+          [...this.cachedTilesForTextureByTileUrl.keys()]
         ))
     ) {
-      return
+      return { uploadsPerformed: 0, backlog: 0 }
     }
-    if (!this.image) {
-      return
+
+    let budget = maxUploads
+    let uploadsPerformed = 0
+
+    // Add newly-desired tiles first, appending them into free slots, until the
+    // count cap or the deadline is hit. Leftover additions are retried later.
+    //
+    // Adds run before removes on purpose. The budget can split a map's work
+    // across frames; if removes ran first they could evict the tiles covering a
+    // region before the new tiles covering it were uploaded, leaving that region
+    // uncovered for a frame — which flashes the background through (a white
+    // flicker), most visibly on zoom where the same area is re-tiled at a new
+    // scale factor. Adding first, and only removing once nothing is left to add
+    // (below), guarantees the region stays covered throughout the transition.
+    const cachedTilesToAddNow =
+      budget > 0 ? cachedTilesToAdd.slice(0, budget) : []
+    let addsUploaded = 0
+    if (cachedTilesToAddNow.length > 0) {
+      const requiredDepth =
+        this.cachedTilesByTextureSlot.size + cachedTilesToAddNow.length
+      if (requiredDepth > this.cachedTilesTextureArrayAllocatedDepth) {
+        // Grow in steps so single arrivals append into headroom instead of
+        // reallocating every time. reallocateTextures re-uploads the tiles
+        // currently in cachedTilesByTextureSlot (the existing residents) into the
+        // fresh texture; the tiles in cachedTilesToAddNow are appended (and
+        // uploaded) only in the loop below, so they are not yet in
+        // cachedTilesByTextureSlot here and are not uploaded twice. Keep the
+        // cachedTilesByTextureSlot.set() below this call to preserve that.
+        // (Growing for the whole batch even though the deadline may upload only
+        // part of it just leaves the rest as headroom, filled on later frames.)
+        const depth = 2 ** Math.ceil(Math.log2(requiredDepth))
+        this.reallocateTextures(depth)
+      }
+      for (const cachedTile of cachedTilesToAddNow) {
+        if (performance.now() >= deadline) {
+          break
+        }
+        const slot = this.cachedTilesByTextureSlot.size
+        this.cachedTilesByTextureSlot.set(slot, cachedTile)
+        this.textureSlotsByTileUrl.set(cachedTile.fetchableTile.tileUrl, slot)
+        this.uploadTileToSlot(cachedTile, slot)
+        budget -= 1
+        uploadsPerformed += 1
+        addsUploaded += 1
+      }
     }
+    const remainingAdds = cachedTilesToAdd.length - addsUploaded
+
+    // Remove no-longer-desired tiles, but only once every desired tile is
+    // resident (no adds still pending). Until then the stale residents are kept
+    // in place: they still cover their region, and the shader prefers the newer
+    // ideal-scale tiles as soon as those are uploaded — so the transition never
+    // shows a gap. Removals keep cachedTilesByTextureSlot packed by moving the
+    // last resident tile into each freed slot (swap-remove); each move is one
+    // upload and counts against the remaining budget. Leftover removals are
+    // retried on a later frame.
+    let remainingRemoves = tileUrlsToRemove.length
+    if (remainingAdds === 0) {
+      let removeIndex = 0
+      for (; removeIndex < tileUrlsToRemove.length; removeIndex++) {
+        if (budget <= 0 || performance.now() >= deadline) {
+          break
+        }
+        const tileUrl = tileUrlsToRemove[removeIndex]
+        const slot = this.textureSlotsByTileUrl.get(tileUrl)
+        if (slot === undefined) {
+          continue
+        }
+        this.textureSlotsByTileUrl.delete(tileUrl)
+        const lastSlot = this.cachedTilesByTextureSlot.size - 1
+        if (slot !== lastSlot) {
+          const movedTile = this.cachedTilesByTextureSlot.get(lastSlot)!
+          this.cachedTilesByTextureSlot.set(slot, movedTile)
+          this.textureSlotsByTileUrl.set(movedTile.fetchableTile.tileUrl, slot)
+          this.uploadTileToSlot(movedTile, slot)
+          budget -= 1
+          uploadsPerformed += 1
+        }
+        this.cachedTilesByTextureSlot.delete(lastSlot)
+      }
+      remainingRemoves = tileUrlsToRemove.length - removeIndex
+    }
+
+    this.textureSlotCount = this.cachedTilesByTextureSlot.size
+
+    return {
+      uploadsPerformed,
+      backlog: remainingAdds + remainingRemoves
+    }
+  }
+
+  /**
+   * (Re)allocate the tiles texture array and the two lookup textures at the
+   * given depth, then re-upload all currently resident tiles into their slots.
+   *
+   * texStorage3D is immutable, so growing the depth requires a fresh texture
+   * object. This only runs when the number of resident tiles crosses a
+   * TEXTURE_ARRAY_DEPTH_GROWTH boundary, not on every tile arrival.
+   */
+  private reallocateTextures(depth: number) {
+    const gl = this.gl
+    const width = this.tileSize[0]
+    const height = this.tileSize[1]
 
     // Cached tiles texture array
-
-    const requiredTextureWidth = this.tileSize[0]
-    const requiredTextureHeight = this.tileSize[1]
-    const requiredTextureDepth = this.cachedTilesForTexture.length
-
+    gl.deleteTexture(this.cachedTilesTextureArray)
+    this.cachedTilesTextureArray = gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.cachedTilesTextureArray)
-
-    // Use texStorage3D to allocate once at a fixed depth, avoiding a full
-    // GPU reallocation on every tile arrival. texStorage3D is immutable after
-    // the first call, so we only call it when depth grows beyond the current
-    // allocation. In practice depth stays stable once tiles are loaded.
-    if (requiredTextureDepth > this.cachedTilesTextureArrayAllocatedDepth) {
-      // Delete the existing texture object and create a fresh one, because
-      // texStorage3D cannot be called twice on the same texture object.
-      gl.deleteTexture(this.cachedTilesTextureArray)
-      this.cachedTilesTextureArray = gl.createTexture()
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.cachedTilesTextureArray)
-
-      gl.texStorage3D(
-        gl.TEXTURE_2D_ARRAY,
-        1,
-        gl.RGBA8,
-        requiredTextureWidth,
-        requiredTextureHeight,
-        requiredTextureDepth
-      )
-      this.cachedTilesTextureArrayAllocatedDepth = requiredTextureDepth
-    }
-
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
-
-    // Upload each tile's ImageData via a PBO, then immediately delete the PBO.
-    const pbo = gl.createBuffer()
-    for (let i = 0; i < this.cachedTilesForTexture.length; i++) {
-      const imageData = this.cachedTilesForTexture[i].data
-
-      // The texture size is the largest available size in the image's tileZoomLevels
-      // (since the image could be served in multiple sizes).
-      // The size of the imageData is determined when fetching tiles
-      // and getting the optimal tileZoomLevel based on the scale derived from the viewport.
-      // Hence, the image data could be smaller then the texture.
-      // This is not a problem in se, but sub-optimal if the difference is large.
-      // (Also note that if the resource is only on part of the image,
-      // the image data is still its the full size).
-      if (
-        imageData.width > requiredTextureWidth ||
-        imageData.height > requiredTextureHeight
-      ) {
-        throw new Error("Cached tile doesn't fit in texture")
-      }
-
-      gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, pbo)
-      gl.bufferData(gl.PIXEL_UNPACK_BUFFER, imageData.data, gl.STATIC_DRAW)
-
-      gl.texSubImage3D(
-        gl.TEXTURE_2D_ARRAY,
-        0,
-        0,
-        0,
-        i,
-        imageData.width,
-        imageData.height,
-        1,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        0
-      )
-
-      gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null)
-    }
-    gl.deleteBuffer(pbo)
-
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, width, height, depth)
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
 
-    // Cached tiles resource origin points and sizes texture
-
-    const cachedTilesResourceOriginPointsAndSizes =
-      this.cachedTilesForTexture.map((textureTile) => {
-        if (
-          textureTile &&
-          textureTile.fetchableTile &&
-          textureTile.fetchableTile.options &&
-          textureTile.fetchableTile.options.imageRequest &&
-          textureTile.fetchableTile.options.imageRequest.region
-        ) {
-          return [
-            textureTile.fetchableTile.options.imageRequest.region.x,
-            textureTile.fetchableTile.options.imageRequest.region.y,
-            textureTile.fetchableTile.options.imageRequest.region.width,
-            textureTile.fetchableTile.options.imageRequest.region.height
-          ]
-        } else {
-          throw new Error('Missing resource origin points and sizes')
-        }
-      }) as number[][]
-
+    // Cached tiles resource origin points and sizes texture: one RGBA32F texel
+    // per slot holding (x, y, width, height), read with a single texelFetch in
+    // the fragment shader.
+    //
+    // These are integer resource coordinates, but they are stored as float
+    // (exact below 2^24, far above any image dimension) and the shader uses them
+    // as floats anyway. A previous version packed them into a single RGBA32I
+    // (RGBA_INTEGER) texel, but that crashed Chrome on some GPUs (Intel, via a
+    // webgl_image_conversion bug during texImage2D) — see issue #142. It was
+    // worked around by using RED_INTEGER with 4 rows per slot (4 texelFetches).
+    // RGBA32F packs it back into one fetch while using a different, universally
+    // supported upload path, so it avoids the crash. NEAREST filtering only, so
+    // no float-linear extension is needed.
+    gl.deleteTexture(this.cachedTilesResourceOriginPointsAndSizesTexture)
+    this.cachedTilesResourceOriginPointsAndSizesTexture = gl.createTexture()
     gl.bindTexture(
       gl.TEXTURE_2D,
       this.cachedTilesResourceOriginPointsAndSizesTexture
     )
-
-    // A previous verions used gl.RGBA_INTEGER as this texture's format
-    // However, this seemed to cause Chrome to crash on some systems while
-    // zooming in and out. Using gl.RED_INTEGER and multiplying the width by 4
-    // to account for the 4 values per tile seems to fix the issue.
     gl.texImage2D(
       gl.TEXTURE_2D,
       0,
-      gl.R32I,
+      gl.RGBA32F,
       1,
-      this.cachedTilesForTexture.length * 4,
+      depth,
       0,
-      gl.RED_INTEGER,
-      gl.INT,
-      new Int32Array(cachedTilesResourceOriginPointsAndSizes.flat())
+      gl.RGBA,
+      gl.FLOAT,
+      new Float32Array(depth * 4)
     )
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
 
-    // Cached tiles scale factors texture
-
-    const cachedTilesScaleFactors = this.cachedTilesForTexture.map(
-      (textureTile) => textureTile.fetchableTile.tile.tileZoomLevel.scaleFactor
-    )
-
+    // Cached tiles scale factors texture (1 row per slot)
+    gl.deleteTexture(this.cachedTilesScaleFactorsTexture)
+    this.cachedTilesScaleFactorsTexture = gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D, this.cachedTilesScaleFactorsTexture)
     gl.texImage2D(
       gl.TEXTURE_2D,
       0,
       gl.R32I,
       1,
-      this.cachedTilesForTexture.length,
+      depth,
       0,
       gl.RED_INTEGER,
       gl.INT,
-      new Int32Array(cachedTilesScaleFactors)
+      new Int32Array(depth)
     )
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
 
-    this.dispatchEvent(new WarpedMapEvent(WarpedMapEventType.TEXTURESUPDATED))
+    this.cachedTilesTextureArrayAllocatedDepth = depth
+
+    // Re-upload the resident tiles into the freshly allocated textures.
+    for (const [slot, cachedTile] of this.cachedTilesByTextureSlot) {
+      this.uploadTileToSlot(cachedTile, slot)
+    }
+  }
+
+  /**
+   * Upload a single tile into its slot: its ImageBitmap into the texture array
+   * layer, and its resource origin/size and scale factor into the lookup
+   * textures.
+   */
+  private uploadTileToSlot(cachedTile: CachedTile<ImageBitmap>, slot: number) {
+    const gl = this.gl
+    // The tile may have been released (its ImageBitmap closed) while briefly
+    // still referenced by a slot, just before the next reconcile removes it.
+    // In that case there is nothing to upload; the slot is cleaned up then.
+    const source = cachedTile.data as ImageBitmap | undefined
+    if (!source) {
+      return
+    }
+
+    const region = cachedTile.fetchableTile.options?.imageRequest?.region
+    if (!region) {
+      throw new Error('Missing resource origin points and sizes')
+    }
+
+    // The texture size is the largest available size in the image's
+    // tileZoomLevels (since the image could be served in multiple sizes).
+    // The size of the source is determined when fetching tiles and getting the
+    // optimal tileZoomLevel based on the scale derived from the viewport.
+    // Hence, the source could be smaller then the texture. This is not a
+    // problem in se, but sub-optimal if the difference is large. (Also note
+    // that if the resource is only on part of the image, the source is still
+    // its the full size.)
+    if (source.width > this.tileSize[0] || source.height > this.tileSize[1]) {
+      throw new Error("Cached tile doesn't fit in texture")
+    }
+
+    // Cached tiles texture array
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    // Ensure no PIXEL_UNPACK_BUFFER is bound so the DOM-source texSubImage3D
+    // overload is used (uploading directly from the ImageBitmap).
+    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null)
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.cachedTilesTextureArray)
+    gl.texSubImage3D(
+      gl.TEXTURE_2D_ARRAY,
+      0,
+      0,
+      0,
+      slot,
+      source.width,
+      source.height,
+      1,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      source
+    )
+
+    // Cached tiles resource origin points and sizes texture (one RGBA32F texel
+    // per slot: x, y, width, height)
+    gl.bindTexture(
+      gl.TEXTURE_2D,
+      this.cachedTilesResourceOriginPointsAndSizesTexture
+    )
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      slot,
+      1,
+      1,
+      gl.RGBA,
+      gl.FLOAT,
+      new Float32Array([region.x, region.y, region.width, region.height])
+    )
+
+    // Cached tiles scale factors texture (1 row per slot)
+    gl.bindTexture(gl.TEXTURE_2D, this.cachedTilesScaleFactorsTexture)
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      slot,
+      1,
+      1,
+      gl.RED_INTEGER,
+      gl.INT,
+      new Int32Array([cachedTile.fetchableTile.tile.tileZoomLevel.scaleFactor])
+    )
   }
 
   private updateCachedTilesForTextures() {
@@ -1227,7 +1435,7 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
       }
     }
 
-    let cachedTilesForTextures = [
+    const cachedTilesForTextures = [
       ...cachedTiles,
       ...cachedTilesAtOtherScaleFactors,
       ...spriteCachedTiles,
@@ -1235,27 +1443,25 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
     ]
 
     // Making tiles unique by tileUrl
-    const cachedTilesForTexturesByTileUrl: Map<
+    const cachedTilesForTextureByTileUrl: Map<
       string,
-      CachedTile<ImageData>
+      CachedTile<ImageBitmap>
     > = new Map()
     cachedTilesForTextures.forEach((cachedTile) =>
-      cachedTilesForTexturesByTileUrl.set(
+      cachedTilesForTextureByTileUrl.set(
         cachedTile.fetchableTile.tileUrl,
         cachedTile
       )
     )
-    cachedTilesForTextures = [...cachedTilesForTexturesByTileUrl.values()]
 
-    this.previousCachedTilesForTexture = this.cachedTilesForTexture
-    this.cachedTilesForTexture = cachedTilesForTextures
-
-    return
+    this.previousCachedTilesForTextureByTileUrl =
+      this.cachedTilesForTextureByTileUrl
+    this.cachedTilesForTextureByTileUrl = cachedTilesForTextureByTileUrl
   }
 
   private getCachedTilesAtOtherScaleFactors(
     tile: Tile
-  ): CachedTile<ImageData>[] {
+  ): CachedTile<ImageBitmap>[] {
     if (this.cachedTilesByTileUrl.size === 0) {
       return []
     }
@@ -1285,7 +1491,7 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
 
   // Lookup by tileKey (zoomlevel, row, column) instead of tileUrl
   // Because computing the tileUrl for every tile is expensive
-  private tileToCachedTile(tile: Tile): CachedTile<ImageData> | undefined {
+  private tileToCachedTile(tile: Tile): CachedTile<ImageBitmap> | undefined {
     return this.cachedTilesByTileKey.get(tileKey(tile))
   }
 

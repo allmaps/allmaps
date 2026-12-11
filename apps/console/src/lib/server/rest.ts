@@ -21,6 +21,14 @@ export async function restFetch<T>(
     headers.set('cookie', cookie)
   }
 
+  if (
+    options.method &&
+    !['GET', 'HEAD', 'OPTIONS'].includes(options.method.toUpperCase())
+  ) {
+    // SvelteKit can attach the page origin to server-side fetches.
+    headers.set('origin', new URL(consoleEnv.PUBLIC_REST_BASE_URL).origin)
+  }
+
   if (options.json !== undefined) {
     headers.set('content-type', 'application/json')
   }

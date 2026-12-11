@@ -19,15 +19,14 @@ import {
   scalePoints,
   rotatePoint,
   mergeOptions,
-  mergePartialOptions
+  mergePartialOptions,
+  composeAffineTransform,
+  invertAffineTransform,
+  affineTransformPoints,
+  identityAffineTransform
 } from '@allmaps/stdlib'
 import { lonLatProjection, webMercatorProjection } from '@allmaps/project'
 
-import {
-  composeHomogeneousTransform,
-  applyHomogeneousTransform,
-  invertHomogeneousTransform
-} from '../shared/homogeneous-transform.js'
 import { WarpedMapList } from '../maps/WarpedMapList.js'
 
 import type {
@@ -35,7 +34,7 @@ import type {
   Rectangle,
   Size,
   Bbox,
-  HomogeneousTransform,
+  AffineTransform,
   Fit,
   Polygon
 } from '@allmaps/types'
@@ -98,10 +97,10 @@ const defaultFitOptions = {
  * @property canvasResolution - Resolution of the canvas in canvas pixels (viewportSize*devicePixelRatio), as width * height.
  * @property canvasBbox - Bounding box of the canvas, in canvas pixels.
  * @property projectedGeoPerCanvasScale - Scale of the viewport, in projected geospatial coordinates per canvas pixel (projectedGeoPerViewportScale/devicePixelRatio).
- * @property projectedGeoToViewportHomogeneousTransform - Homogeneous Transform from projected geo coordinates to viewport pixels. Equivalent to OpenLayers coordinateToPixelTransform.
- * @property projectedGeoToCanvasHomogeneousTransform - Homogeneous Transform from projected geo coordinates to canvas pixels.
- * @property projectedGeoToClipHomogeneousTransform - Homogeneous Transform from projected geo coordinates to WebGL coordinates in the [-1, 1] range. Equivalent to OpenLayers projectionTransform.
- * @property viewportToClipHomogeneousTransform - Homogeneous Transform from viewport coordinates to WebGL coordinates in the [-1, 1] range.
+ * @property projectedGeoToViewportAffineTransform - Affine Transform from projected geo coordinates to viewport pixels. Equivalent to OpenLayers coordinateToPixelTransform.
+ * @property projectedGeoToCanvasAffineTransform - Affine Transform from projected geo coordinates to canvas pixels.
+ * @property projectedGeoToClipAffineTransform - Affine Transform from projected geo coordinates to WebGL coordinates in the [-1, 1] range. Equivalent to OpenLayers projectionTransform.
+ * @property viewportToClipAffineTransform - Affine Transform from viewport coordinates to WebGL coordinates in the [-1, 1] range.
  */
 export class Viewport {
   geoCenter: Point
@@ -135,16 +134,11 @@ export class Viewport {
   canvasBbox: Bbox
 
   projectedGeoPerCanvasScale: number
-  projectedGeoToViewportHomogeneousTransform: HomogeneousTransform = [
-    1, 0, 0, 1, 0, 0
-  ]
-  projectedGeoToCanvasHomogeneousTransform: HomogeneousTransform = [
-    1, 0, 0, 1, 0, 0
-  ]
-  projectedGeoToClipHomogeneousTransform: HomogeneousTransform = [
-    1, 0, 0, 1, 0, 0
-  ]
-  viewportToClipHomogeneousTransform: HomogeneousTransform = [1, 0, 0, 1, 0, 0]
+  projectedGeoToViewportAffineTransform: AffineTransform =
+    identityAffineTransform
+  projectedGeoToCanvasAffineTransform: AffineTransform = identityAffineTransform
+  projectedGeoToClipAffineTransform: AffineTransform = identityAffineTransform
+  viewportToClipAffineTransform: AffineTransform = identityAffineTransform
 
   /**
    * Creates a new Viewport
@@ -219,14 +213,14 @@ export class Viewport {
     this.projectedGeoPerCanvasScale =
       this.projectedGeoPerViewportScale / this.devicePixelRatio
 
-    this.projectedGeoToViewportHomogeneousTransform =
-      this.#composeProjectedGeoToViewportHomogeneousTransform()
-    this.projectedGeoToCanvasHomogeneousTransform =
-      this.#composeProjectedGeoToCanvasHomogeneousTransform()
-    this.projectedGeoToClipHomogeneousTransform =
-      this.#composeProjectedGeoToClipHomogeneousTransform()
-    this.viewportToClipHomogeneousTransform =
-      this.#composeViewportToClipHomogeneousTransform()
+    this.projectedGeoToViewportAffineTransform =
+      this.#composeProjectedGeoToViewportAffineTransform()
+    this.projectedGeoToCanvasAffineTransform =
+      this.#composeProjectedGeoToCanvasAffineTransform()
+    this.projectedGeoToClipAffineTransform =
+      this.#composeProjectedGeoToClipAffineTransform()
+    this.viewportToClipAffineTransform =
+      this.#composeViewportToClipAffineTransform()
   }
 
   /**
@@ -247,9 +241,10 @@ export class Viewport {
     >
   ): Viewport {
     const projectedGeoConvexHull = warpedMapList.getMapsConvexHull(
-      mergePartialOptions(partialExtendedViewportOptions, {
-        projection: webMercatorProjection
-      })
+      mergePartialOptions(
+        defaultViewportOptions,
+        partialExtendedViewportOptions
+      )
     )
 
     if (!projectedGeoConvexHull) {
@@ -373,9 +368,10 @@ export class Viewport {
     >
   ): Viewport {
     const projectedGeoConvexHull = warpedMapList.getMapsConvexHull(
-      mergePartialOptions(partialExtendedViewportOptions, {
-        projection: webMercatorProjection
-      })
+      mergePartialOptions(
+        defaultViewportOptions,
+        partialExtendedViewportOptions
+      )
     )
 
     if (!projectedGeoConvexHull) {
@@ -476,14 +472,10 @@ export class Viewport {
       bufferFraction
     )
     const viewportBufferedRectangle = bboxToRectangle(viewportBufferedBbox)
-    return viewportBufferedRectangle.map((point) =>
-      applyHomogeneousTransform(
-        invertHomogeneousTransform(
-          this.projectedGeoToViewportHomogeneousTransform
-        ),
-        point
-      )
-    ) as Rectangle
+    return affineTransformPoints(
+      invertAffineTransform(this.projectedGeoToViewportAffineTransform),
+      viewportBufferedRectangle
+    )
   }
 
   getGeoBufferedRectangle(bufferFraction?: number): Rectangle {
@@ -492,8 +484,8 @@ export class Viewport {
     ) as Rectangle
   }
 
-  #composeProjectedGeoToViewportHomogeneousTransform(): HomogeneousTransform {
-    return composeHomogeneousTransform(
+  #composeProjectedGeoToViewportAffineTransform(): AffineTransform {
+    return composeAffineTransform(
       this.viewportCenter[0],
       this.viewportCenter[1],
       1 / this.projectedGeoPerViewportScale,
@@ -504,8 +496,8 @@ export class Viewport {
     )
   }
 
-  #composeProjectedGeoToCanvasHomogeneousTransform(): HomogeneousTransform {
-    return composeHomogeneousTransform(
+  #composeProjectedGeoToCanvasAffineTransform(): AffineTransform {
+    return composeAffineTransform(
       this.canvasCenter[0],
       this.canvasCenter[1],
       1 / this.projectedGeoPerCanvasScale,
@@ -516,8 +508,8 @@ export class Viewport {
     )
   }
 
-  #composeProjectedGeoToClipHomogeneousTransform(): HomogeneousTransform {
-    return composeHomogeneousTransform(
+  #composeProjectedGeoToClipAffineTransform(): AffineTransform {
+    return composeAffineTransform(
       0,
       0,
       2 / (this.projectedGeoPerViewportScale * this.viewportSize[0]),
@@ -528,8 +520,8 @@ export class Viewport {
     )
   }
 
-  #composeViewportToClipHomogeneousTransform(): HomogeneousTransform {
-    return composeHomogeneousTransform(
+  #composeViewportToClipAffineTransform(): AffineTransform {
+    return composeAffineTransform(
       0,
       0,
       2 / this.viewportSize[0],
@@ -564,7 +556,7 @@ export class Viewport {
     const centered = translatePoints(
       rectangle,
       midPoint(...rectangle),
-      'substract'
+      'subtract'
     ) as Rectangle
     const rotated = rotatePoints(centered, rotation) as Rectangle
     const translated = translatePoints(rotated, projectedGeoCenter) as Rectangle

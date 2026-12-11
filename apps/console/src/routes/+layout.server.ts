@@ -7,8 +7,6 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
   // state can change outside this app (for example during OAuth sign-in).
   void url.pathname
 
-  return {
-    env: consoleEnv,
-    session: await locals.getConsoleSession()
-  }
+  const session = await locals.getConsoleSession()
+  return { env: consoleEnv, session }
 }

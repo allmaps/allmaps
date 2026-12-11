@@ -1,3 +1,8 @@
+import {
+  ResponseError,
+  paginationHeaders,
+  setCacheControl
+} from '@allmaps/api-shared'
 import { t } from 'elysia'
 
 import { cors } from '@elysiajs/cors'
@@ -6,15 +11,20 @@ import { openapi } from '@elysiajs/openapi'
 import { IIIF } from '@allmaps/iiif-parser'
 import { fetchJson } from '@allmaps/stdlib'
 import { generateId } from '@allmaps/id'
-import { setCacheControl } from '@allmaps/api-shared'
+import {
+  apiExamples,
+  createCachePolicy,
+  documentMapQueryParameters,
+  getLoginProviders,
+  mapsQuerySchema
+} from '@allmaps/api-shared/elysia'
 
 import {
   createElysia,
   error,
   redirect,
   handleApiError,
-  createBetterAuthRoutes,
-  createTagsSorter
+  createBetterAuthRoutes
 } from './elysia.js'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
@@ -29,6 +39,10 @@ import { createListsRoutes } from './routes/lists.js'
 
 import packageJson from '../package.json' with { type: 'json' }
 
+const mapParameterNames = new Set(
+  Object.keys(mapsQuerySchema.properties).map((name) => name.toLowerCase())
+)
+
 const openApiTags = [
   { name: 'API' },
   { name: 'Maps' },
@@ -39,23 +53,46 @@ const openApiTags = [
   { name: 'Lists' },
   { name: 'Authentication' }
 ]
-const tagsSorter = createTagsSorter(openApiTags)
+
+const browseRoutes = new Set(['/maps', '/organizations/:organizationSlug'])
 
 export function createApp(env: AnnotationsEnv, betterAuth: BetterAuthContext) {
+  const apiDocsUrl = new URL('/apis', env.PUBLIC_DOCS_BASE_URL).href
+  const termsUrl = new URL(
+    '/terms#hosted-allmaps-services',
+    env.PUBLIC_HOMEPAGE_BASE_URL
+  ).href
+
   return createElysia({ name: 'app' })
-    .use(createBetterAuthRoutes(betterAuth))
     .decorate('error', error)
     .decorate('redirect', redirect)
     .onError(handleApiError)
-    .use(cors())
+    .use(cors({ origin: () => true, exposeHeaders: paginationHeaders }))
+    .onTransform(({ query, request, route }) => {
+      if (
+        request.method === 'GET' &&
+        query.cursor !== undefined &&
+        !browseRoutes.has(route)
+      ) {
+        throw new ResponseError(
+          'Cursor pagination is unavailable for this endpoint',
+          400
+        )
+      }
+    })
+    .use(createCachePolicy())
+    .use(createBetterAuthRoutes(betterAuth))
+    .onAfterHandle(documentMapQueryParameters)
     .use(
       openapi({
-        path: 'docs',
+        provider: null,
         specPath: 'openapi.json',
         documentation: {
+          servers: [{ url: env.PUBLIC_ANNOTATIONS_BASE_URL }],
           info: {
             title: 'Allmaps Annotations API Documentation',
-            description: 'API documentation for the Allmaps Annotations API',
+            description: `API documentation for the Allmaps Annotations API. Use of this hosted service is subject to the [Allmaps Terms & Usage](${termsUrl}).`,
+            termsOfService: termsUrl,
             version: packageJson.version
           },
           components: {
@@ -72,13 +109,8 @@ export function createApp(env: AnnotationsEnv, betterAuth: BetterAuthContext) {
           tags: openApiTags
         },
         exclude: {
-          staticFile: false
-        },
-        scalar: {
-          tagsSorter,
-          agent: {
-            disabled: true
-          }
+          staticFile: false,
+          tags: ['Lists']
         }
       })
     )
@@ -90,10 +122,15 @@ export function createApp(env: AnnotationsEnv, betterAuth: BetterAuthContext) {
     .use(createListsRoutes(env, betterAuth))
     .get(
       '/',
-      async ({ env, query, set }) => {
+      async ({ env, query, request, set }) => {
         if (query.url) {
           setCacheControl(set, 'public-medium')
-          const iiifData = await fetchJson(query.url)
+          const iiifData = await fetchJson(query.url, {
+            headers: {
+              'User-Agent':
+                'Allmaps Annotations API (+https://annotations.allmaps.org/)'
+            }
+          })
           const parsedIiif = IIIF.parse(iiifData)
           const id = await generateId(parsedIiif.uri)
 
@@ -108,7 +145,13 @@ export function createApp(env: AnnotationsEnv, betterAuth: BetterAuthContext) {
           }
 
           set.status = 301
-          set.headers['Location'] = location
+          const target = new URL(location)
+          for (const [key, value] of new URL(request.url).searchParams) {
+            if (mapParameterNames.has(key.toLowerCase())) {
+              target.searchParams.append(key, value)
+            }
+          }
+          set.headers['Location'] = target.href
           return
         }
 
@@ -116,14 +159,35 @@ export function createApp(env: AnnotationsEnv, betterAuth: BetterAuthContext) {
         return {
           name: 'Allmaps Annotations API',
           version: packageJson.version,
-          docs: `${env.PUBLIC_ANNOTATIONS_BASE_URL}/docs`,
-          login: `${env.PUBLIC_ANNOTATIONS_BASE_URL}/login/github`,
+          docs: apiDocsUrl,
+          terms: termsUrl,
+          login: betterAuth.auth.options.socialProviders.github
+            ? `${env.PUBLIC_ANNOTATIONS_BASE_URL}/login/github`
+            : undefined,
+          loginProviders: getLoginProviders(
+            betterAuth,
+            env.PUBLIC_ANNOTATIONS_BASE_URL
+          ),
           logout: `${env.PUBLIC_ANNOTATIONS_BASE_URL}/logout`
         }
       },
       {
-        query: t.Object({ url: t.Optional(t.String()) }),
-        detail: { summary: 'Allmaps Annotations API', tags: ['API'] }
+        query: t.Object({
+          ...mapsQuerySchema.properties,
+          url: t.Optional(
+            t.String({
+              description:
+                'Public IIIF Manifest URL or IIIF Image Service info.json URL.',
+              examples: [apiExamples.lynnManifestUrl]
+            })
+          )
+        }),
+        detail: {
+          summary: 'Allmaps Annotations API',
+          description:
+            'Use `GET /` for the API version and documentation links. With a `url` parameter, Allmaps reads the public IIIF document and returns a `301` redirect to its annotations endpoint, preserving the map filters. For example, `GET /?url=https%3A%2F%2Fark.digitalcommonwealth.org%2Fark%3A%2F50959%2Fdj530101x%2Fmanifest&limit=3`.',
+          tags: ['API']
+        }
       }
     )
 }

@@ -14,11 +14,16 @@
   "exports": {
     ".": "./dist/index.js",
     "./db": "./dist/db.js",
+    "./service-auth": "./dist/service-auth.js",
+    "./map-processes": "./dist/queries/map-processes.js",
+    "./processing": "./dist/processing.js",
     "./elysia": "./dist/elysia.js",
     "./shared": "./dist/shared.js",
     "./tiers": "./dist/shared/tiers.js",
     "./types": "./dist/types.js",
-    "./projections": "./dist/projections.js"
+    "./projections": "./dist/projections.js",
+    "./response-cache": "./dist/response-cache.js",
+    "./thumbnails": "./dist/thumbnails.js"
   },
   "files": [
     "dist"
@@ -50,6 +55,7 @@
     "@allmaps/annotation": "workspace:^",
     "@allmaps/db": "workspace:^",
     "@allmaps/id": "workspace:^",
+    "@allmaps/iiif-inspector": "workspace:^",
     "@allmaps/iiif-parser": "workspace:^",
     "@allmaps/stdlib": "workspace:^",
     "@sinclair/typebox": "catalog:",
@@ -59,7 +65,8 @@
     "lodash-es": "catalog:",
     "point-in-polygon-hao": "catalog:",
     "rbush": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "image-size": "^2.0.2"
   },
   "devDependencies": {
     "@allmaps/types": "workspace:^",

@@ -1,7 +1,10 @@
+import { mapDerivedMetadata } from './schema/map-derived-metadata.js'
+import { derivedMetadata } from './schema/derived-metadata.js'
 import { ops, snapshots } from './schema/sharedb.js'
 import {
   users,
   sessions,
+  deviceCodes,
   accounts,
   verifications,
   organizations,
@@ -17,6 +20,7 @@ import {
 import { listItems, lists, listsRelationsPart } from './schema/lists.js'
 import {
   images,
+  imageAliases,
   canvases,
   manifests,
   canvasesToImages,
@@ -24,11 +28,17 @@ import {
   iiifRelationsPart
 } from './schema/iiif.js'
 
+import { statisticsDaily } from './schema/statistics.js'
+
 export const schema = {
+  statisticsDaily,
+  mapDerivedMetadata,
+  derivedMetadata,
   ops,
   snapshots,
   users,
   sessions,
+  deviceCodes,
   accounts,
   verifications,
   organizations,
@@ -39,6 +49,7 @@ export const schema = {
   listItems,
   lists,
   images,
+  imageAliases,
   canvases,
   manifests,
   canvasesToImages,

@@ -1,0 +1,24 @@
+<mj-section background-color="#ffffff" padding="28px 28px 16px">
+  <mj-column>
+    <mj-text padding="0">
+      <table role="presentation" border="0" cellpadding="0" cellspacing="0">
+        <tr>
+          <td style="vertical-align: middle; padding-right: 12px;">
+            <img
+              src="https://files.allmaps.org/images/allmaps-logo.png"
+              alt=""
+              width="36"
+              height="36"
+              style="display: block; border: 0;"
+            />
+          </td>
+          <td style="vertical-align: middle;">
+            <h1 style="font-family: Geograph, Arial, Helvetica, sans-serif; font-size: 22px; line-height: 1.3; font-weight: bold; margin: 0;">
+              Sign in to Allmaps
+            </h1>
+          </td>
+        </tr>
+      </table>
+    </mj-text>
+  </mj-column>
+</mj-section>

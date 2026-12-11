@@ -1,11 +1,35 @@
-export { fetchAnnotationsFromApi } from './api.js'
+export {
+  identityAffineTransform,
+  affineTransformPoint,
+  affineTransformPoints,
+  affineTransformBbox,
+  createAffineTransform,
+  multiplyAffineTransform,
+  rotationAffineTransform,
+  rotateAffineTransform,
+  scalingAffineTransform,
+  scaleAffineTransform,
+  translationAffineTransform,
+  translateAffineTransform,
+  rebaseAffineTransform,
+  rebaseOriginAffineTransform,
+  composeAffineTransform,
+  invertAffineTransform,
+  getAffineTransformDeterminant,
+  getAffineTransformScaleX,
+  getAffineTransformScaleY,
+  getAffineTransformScales,
+  getAffineTransformScale,
+  affineTransformToMatrix4
+} from './affine-transform.js'
 
-// export {
-//   getImageData,
-//   getColorsArray,
-//   getColorHistogram,
-//   getMaxOccurringColor
-// } from './background-color.js'
+export {
+  fetchAnnotationsFromApi,
+  getMapQueryCredentials,
+  PUBLIC_API_MAX_LIMIT
+} from './api.js'
+
+export { getGeoreferenceAnnotationItems } from './georeference-annotations.js'
 
 export {
   computeMinMax,
@@ -149,6 +173,7 @@ export {
   mixNumbers,
   mixPoints,
   mixLineStrings,
+  mixAffineTransform,
   midPoint,
   lineAngle,
   stepDistanceAngle,

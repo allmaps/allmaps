@@ -24,6 +24,46 @@ export function createShader(
   }
 }
 
+export function createBuffer(
+  gl: WebGL2RenderingContext,
+  program: WebGLProgram,
+  data: Float32Array,
+  size: number,
+  name: string,
+  existing?: WebGLBuffer
+): WebGLBuffer {
+  const buffer = existing ?? gl.createBuffer()
+
+  if (!buffer) {
+    throw new Error('Failed to create buffer')
+  }
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW) // rewritten on every update
+
+  const type = gl.FLOAT
+  const normalize = false
+  const stride = 0
+  const offset = 0
+
+  const positionAttributeLocation = gl.getAttribLocation(program, name)
+  if (positionAttributeLocation === -1) {
+    // Otherwise a silent INVALID_VALUE
+    throw new Error(`Attribute ${name} not found`)
+  }
+  gl.vertexAttribPointer(
+    positionAttributeLocation,
+    size,
+    type,
+    normalize,
+    stride,
+    offset
+  )
+  gl.enableVertexAttribArray(positionAttributeLocation)
+
+  return buffer
+}
+
 export function createProgram(
   gl: WebGL2RenderingContext,
   vertexShader: WebGLShader,
@@ -49,37 +89,21 @@ export function createProgram(
   }
 }
 
-export function createBuffer(
+export function createProgramFromSources(
   gl: WebGL2RenderingContext,
-  program: WebGLProgram,
-  data: Float32Array,
-  size: number,
-  name: string
-) {
-  const buffer = gl.createBuffer()
-
-  if (!buffer) {
-    throw new Error('Failed to create buffer')
+  vertexSource: string,
+  fragmentSource: string
+): WebGLProgram {
+  const vertexShader = createShader(gl, gl.VERTEX_SHADER, vertexSource)
+  let fragmentShader: WebGLShader | undefined
+  try {
+    fragmentShader = createShader(gl, gl.FRAGMENT_SHADER, fragmentSource)
+    return createProgram(gl, vertexShader, fragmentShader)
+  } finally {
+    // Safe once linked: the program keeps what it needs
+    gl.deleteShader(vertexShader)
+    if (fragmentShader) {
+      gl.deleteShader(fragmentShader)
+    }
   }
-
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
-
-  const type = gl.FLOAT
-  const normalize = false
-  const stride = 0
-  const offset = 0
-
-  const positionAttributeLocation = gl.getAttribLocation(program, name)
-  gl.vertexAttribPointer(
-    positionAttributeLocation,
-    size,
-    type,
-    normalize,
-    stride,
-    offset
-  )
-  gl.enableVertexAttribArray(positionAttributeLocation)
-
-  return buffer
 }

@@ -9,7 +9,9 @@
     "./schema": "./dist/schema.js",
     "./schema/*": "./dist/schema/*.js",
     "./maps": "./dist/maps.js",
-    "./auth": "./dist/auth.js"
+    "./auth": "./dist/auth.js",
+    "./migrations": "./dist/migrations.js",
+    "./request": "./dist/request.js"
   },
   "files": [
     "dist"
@@ -20,19 +22,22 @@
     "types": "tsc --noEmit",
     "lint": "prettier --ignore-path ../../.gitignore --check src && eslint src --ext .js,.ts",
     "db:up": "drizzle-kit up",
-    "db:generate": "drizzle-kit generate",
+    "db:generate": "drizzle-kit generate --config drizzle.generate.config.ts",
     "auth:generate": "pnpx auth generate --config ./src/auth-for-cli.ts --output ./src/schema/auth.ts",
     "auth:info": " pnpx auth info --config ./src/auth-for-cli.ts",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:migrate:ci": "node src/migrate-ci.ts",
+    "db:studio": "drizzle-kit studio",
+    "test": "vitest run"
   },
   "license": "AGPL-3.0-only",
   "dependencies": {
     "@allmaps/env": "workspace:^",
     "@allmaps/id": "workspace:^",
     "@allmaps/iiif-parser": "workspace:^",
-    "@neondatabase/serverless": "catalog:",
     "better-auth": "catalog:",
+    "better-call": "1.4.0",
+    "pg": "catalog:",
     "postgres": "catalog:",
     "zod": "catalog:"
   },
@@ -40,13 +45,16 @@
     "drizzle-orm": "catalog:"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "catalog:",
     "@types/node": "catalog:",
+    "@types/pg": "catalog:",
     "@types/sharedb": "catalog:",
     "@typescript/native": "catalog:",
     "drizzle-kit": "catalog:",
     "drizzle-orm": "catalog:",
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

@@ -9,6 +9,8 @@ packages:
 engineStrict: true
 
 allowBuilds:
+  # The homepage tunnel plugin downloads cloudflared on first use.
+  cloudflared: false
   esbuild: true
   sharp: true
   workerd: true
@@ -64,16 +66,20 @@ catalog:
 
   # Cloudflare and deployment
   '@cloudflare/kv-asset-handler': ^0.3.1
-  wrangler: ^4.97.0
+  # Keep deployment and Worker type generation on the same release.
+  wrangler: 4.171.0
 
   # APIs, authentication, databases and collaboration
+  '@elysia/node': 1.4.6
   '@elysiajs/cors': ^1.4
   '@elysiajs/openapi': ^1.4
-  '@neondatabase/serverless': ^1.0
   '@sinclair/typebox': ^0.34.52
   '@types/diff-match-patch': ^1.0.36
   '@types/sharedb': ^3.3.12
-  better-auth: ^1.5.0
+  better-auth: 1.7.7
+  '@electric-sql/pglite': 0.5.8
+  '@electric-sql/pglite-postgis': 0.2.8
+  '@electric-sql/pglite-socket': 0.2.11
   drizzle-kit: ^1.0.0-beta.17
   drizzle-orm: ^1.0.0-beta.17
   elysia: ^1.4
@@ -81,8 +87,10 @@ catalog:
   itty-router: ^5.0.16
   ot-json1: ^1.0.2
   postgres: ^3.4
+  pg: 8.23.1
+  '@types/pg': 8.23.1
   sharedb: ^5.2.2
-  zod: ^4.3.6
+  zod: 4.6.7
 
   # Mapping and geospatial
   '@turf/length': ^7.2.0
@@ -110,6 +118,8 @@ catalog:
   upng-js: ^2.1.0
 
   # General utilities
+  commander: ^13.0.0
+  '@commander-js/extra-typings': ^13.0.0
   '@types/lodash-es': ^4.17
   lodash-es: ^4.17
 

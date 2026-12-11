@@ -1,0 +1,1 @@
+ALTER TABLE "iiif"."derived_metadata" ADD COLUMN "canvas_processor_version" integer;

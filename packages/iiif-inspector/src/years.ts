@@ -66,13 +66,33 @@ const WEAK_DATE_METADATA_LABEL_PATTERNS = [
   /\borigin\b/i
 ]
 
+// A digitization date describes the digital copy. Exclude it even when
+// the catalogue supplies no other date.
+const digitizationEvent =
+  /\b(?:digiti[sz](?:ed|ation)|date digital|digital date)\b/i
+
+function isDigitizationYear(value: string, index: number) {
+  // Allow date notation between the event and the year, including ranges.
+  // Other words can introduce a different event in the same catalogue field.
+  const before = value.slice(0, index).split(digitizationEvent)
+  const datePrefix = before.at(-1) ?? ''
+  const dateWords =
+    /\b(?:in|on|to|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/gi
+  const followsDigitization =
+    before.length > 1 &&
+    /^[\s\d.:,()[\]/–—-]*$/.test(datePrefix.replace(dateWords, ''))
+  return (
+    followsDigitization ||
+    /^\s*\(\s*digiti[sz](?:ed|ation)\s*\)/i.test(value.slice(index + 4))
+  )
+}
+
 const NEGATIVE_METADATA_LABEL_PATTERNS = [
   /\bidentifier\b/i,
   /\bcall\s*number\b/i,
   /\bshelf\s*mark\b/i,
   /\bshelfmark\b/i,
   /\baccession\b/i,
-  /\bdigitized?\b/i,
   /\bmodified\b/i,
   /\bright(s)?\b/i,
   /\burl\b/i,
@@ -82,7 +102,6 @@ const NEGATIVE_METADATA_LABEL_PATTERNS = [
 ]
 
 const NEGATIVE_VALUE_PATTERNS = [
-  /\bdigitized?\b/i,
   /\bmodified\b/i,
   /\baccessed\b/i,
   /\bdownloaded\b/i,
@@ -250,6 +269,10 @@ export function findYearsInValue(
 ): YearCandidate[] {
   const regex = /\b(?<year>\d{4})\b/g
 
+  const label = options.metadataLabel ?? ''
+  if (digitizationEvent.test(label) || /^file\s*name$/i.test(label.trim()))
+    return []
+
   const stringValue = String(value)
   const candidates: YearCandidate[] = []
 
@@ -257,7 +280,11 @@ export function findYearsInValue(
     const yearStr = match.groups?.year
     if (yearStr) {
       const year = parseInt(yearStr, 10)
-      if (isValidYear(year) && !isYearInUrl(stringValue, match.index)) {
+      if (
+        isValidYear(year) &&
+        !isYearInUrl(stringValue, match.index) &&
+        !isDigitizationYear(stringValue, match.index)
+      ) {
         const endYear = getFollowingRangeYear(stringValue, match.index)
         const approximate = isApproximateYear(stringValue, match.index)
 
@@ -308,7 +335,7 @@ export function findYearCandidatesInIIIFResource(
     ? [
         {
           value: iiifResource.navDate.toISOString(),
-          year: iiifResource.navDate.getFullYear(),
+          year: iiifResource.navDate.getUTCFullYear(),
           source: 'navDate' as const
         }
       ]

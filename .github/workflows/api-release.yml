@@ -1,0 +1,180 @@
+name: APIs
+
+on:
+  pull_request:
+    paths: &api-paths
+      - '.github/workflows/api-release.yml'
+      - 'apis/**'
+      # API tests run SvelteKit sync for the Editor and import its API client.
+      - 'apps/editor/**'
+      - 'workers/iiif-processing/**'
+      # Include shared packages conservatively as API dependencies evolve.
+      - 'packages/**'
+      - 'tools/apis/**'
+      - 'tools/iiif-server/**'
+      - 'tools/seed/**'
+      - 'tools/setup/**'
+      - 'test/apis/**'
+      - 'scripts/api-release*'
+      - 'scripts/hyperdrive-*'
+      - 'scripts/wrangler-deploy.ts'
+      - 'scripts/tsconfig.release.json'
+      # Installation covers the whole workspace, including app manifests.
+      - '**/package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.npmrc'
+      - '.pnpmfile.cjs'
+      - 'patches/**'
+      - 'tsconfig*.json'
+      - 'turbo.json'
+      - 'ports.json'
+      - 'port.js'
+  push:
+    branches: [develop, main]
+    paths: *api-paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  HUSKY: '0'
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  validation:
+    name: API validation (${{ matrix.lane }})
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(github.event_name == 'pull_request' && '["static","bundles","integration 1","integration 2","integration 3","integration 4","integration 5","integration 6","integration 7","integration 8","migrations","release migrations","node"]' || '["full"]') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+      - name: Select checks for this runner
+        id: scope
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          if [[ "$LANE" == full ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+            echo 'config={"name":"full","api":true,"release":true,"fullWorkspace":true}' >> "$GITHUB_OUTPUT"
+          else
+            if [[ "$LANE" == static ]]; then node --test test/apis/pr-checks.test.mjs; fi
+            node test/apis/pr-checks.mjs HEAD^1 HEAD "$LANE" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v5
+        id: node
+        if: steps.scope.outputs.enabled == 'true'
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
+        if: steps.scope.outputs.enabled == 'true'
+        with:
+          install: false
+          cache: ${{ !fromJSON(steps.scope.outputs.config).fullWorkspace }}
+      - name: Restore installed API workspace
+        id: workspace
+        if: steps.scope.outputs.enabled == 'true' && fromJSON(steps.scope.outputs.config).fullWorkspace
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: api-workspace-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', '**/package.json', '.npmrc', '.pnpmfile.cjs', 'patches/**', 'tsconfig*.json', 'turbo.json', 'test/apis/run-checks.mjs', 'test/apis/test/helpers/database-template.ts', 'packages/db/drizzle/**', 'packages/db/src/migrations.ts', 'tools/apis/src/migrations.ts') }}
+          path: &api-workspace |
+            node_modules
+            packages/*/node_modules
+            apis/*/node_modules
+            apps/*/node_modules
+            tools/*/node_modules
+            workers/*/node_modules
+            test/*/node_modules
+            .turbo/cache
+            ${{ runner.temp }}/api-test-schema.tar
+      - name: Validate selected API workspaces
+        if: steps.scope.outputs.enabled == 'true'
+        env:
+          CHECKS: ${{ steps.scope.outputs.config }}
+          API_WORKSPACE_RESTORED: ${{ steps.workspace.outputs.cache-hit }}
+          # Temporary PGlite directories must survive a child process restart.
+          ALLMAPS_API_TEST_TMPDIR: /dev/shm
+          ALLMAPS_API_SCHEMA_CACHE: ${{ fromJSON(steps.scope.outputs.config).fullWorkspace && format('{0}/api-test-schema.tar', runner.temp) || '' }}
+        run: node test/apis/run-checks.mjs
+      - name: Save installed API workspace
+        if: steps.workspace.outcome == 'success' && steps.workspace.outputs.cache-hit != 'true' && (matrix.lane == 'integration 1' || matrix.lane == 'full')
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.workspace.outputs.cache-primary-key }}
+          path: *api-workspace
+
+  checks:
+    name: API checks
+    needs: validation
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every validation job to pass
+        env:
+          VALIDATION_RESULT: ${{ needs.validation.result }}
+        run: test "$VALIDATION_RESULT" = success
+
+  release:
+    name: Migrate and deploy APIs
+    needs: checks
+    # Keep releases off until each environment's hosting cutover is complete.
+    if: >-
+      github.event_name != 'pull_request' &&
+      ((github.ref == 'refs/heads/develop' && vars.API_RELEASE_DEVELOP_ENABLED == 'true') ||
+       (github.ref == 'refs/heads/main' && vars.API_RELEASE_MAIN_ENABLED == 'true'))
+    environment:
+      name: ${{ github.ref == 'refs/heads/develop' && 'development' || 'production' }}
+    concurrency:
+      group: api-release-${{ github.ref }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
+        with:
+          install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:apis
+      - name: Prepare pinned Railway CLI
+        run: pnpm dlx @railway/cli@5.71.0 --version
+      - name: Verify targets and reject stale releases
+        run: node scripts/api-release.ts preflight
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
+          RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_ENVIRONMENT_ID }}
+          RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      - name: Apply and verify migrations
+        run: pnpm --filter @allmaps/db run db:migrate:ci
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - name: Deploy and check API health
+        run: node scripts/api-release.ts deploy
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
+          RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_ENVIRONMENT_ID }}
+          RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}

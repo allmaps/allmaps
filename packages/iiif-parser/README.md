@@ -690,7 +690,7 @@ unknown
 
 ### `Collection.parse(iiifCollection, options)`
 
-Parses a IIIF Collection and returns a [Collection](#collection) containing the parsed version
+Parses a IIIF Collection and returns a [Collection](#new-collectionparsedcollection-options) containing the parsed version
 
 ###### Parameters
 
@@ -800,7 +800,7 @@ string
 
 ### `EmbeddedCollection.parse(iiifCollection, options)`
 
-Parses a IIIF Collection and returns a [Collection](#collection) containing the parsed version
+Parses a IIIF Collection and returns a [Collection](#new-collectionparsedcollection-options) containing the parsed version
 
 ###### Parameters
 
@@ -903,6 +903,16 @@ number | undefined
 
 ```ts
 Array<string>
+```
+
+### `EmbeddedImage#serviceUris`
+
+Image service URIs for the same painting body, with the preferred service first.
+
+###### Type
+
+```ts
+ReadonlyArray<string>
 ```
 
 ### `EmbeddedImage#supportedFormats`
@@ -1156,7 +1166,7 @@ Array<TileZoomLevel>
 
 ### `Image.parse(iiifImage, parseOptions)`
 
-Parses a IIIF image and returns a [Image](#image) containing the parsed version
+Parses a IIIF image and returns an [Image](#new-imageparsedimage-options) containing the parsed version
 
 ###### Parameters
 
@@ -1347,7 +1357,7 @@ unknown
 
 ### `Manifest.parse(iiifManifest, options)`
 
-Parses a IIIF resource and returns a [Manifest](#manifest) containing the parsed version
+Parses a IIIF resource and returns a [Manifest](#new-manifestparsedmanifest-options) containing the parsed version
 
 ###### Parameters
 
@@ -1414,3 +1424,29 @@ Alternatively, two numbers indicating the dimensions of a matrix: rows, cols (wh
   height?: number | undefined
 }
 ```
+
+### `generateIiifChecksum(type, source)`
+
+Compute a checksum of the IIIF fields Allmaps parses, including normalized dates.
+
+###### Parameters
+
+* `type` (`'image' | 'manifest'`)
+* `source` (`unknown`)
+
+###### Returns
+
+`Promise<string>`.
+
+### `generateIiifChecksumSync(type, source)`
+
+Compute the parsed checksum synchronously when attaching a source to an edit.
+
+###### Parameters
+
+* `type` (`'image' | 'manifest'`)
+* `source` (`unknown`)
+
+###### Returns
+
+`string`.
