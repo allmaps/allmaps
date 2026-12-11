@@ -18,3 +18,12 @@
 
 /map/2/schema.json
   Content-Type: application/schema+json
+
+/annotation-metadata/1/vocabulary.json
+  Content-Type: application/ld+json
+
+/terms/*
+  Content-Type: application/ld+json
+
+/map/_allmaps
+  Content-Type: application/ld+json

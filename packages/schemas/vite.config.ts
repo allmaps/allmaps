@@ -3,6 +3,8 @@ import { relative, resolve } from 'node:path'
 import { defineConfig, runnerImport } from 'vite'
 import dts from 'vite-plugin-dts'
 
+import { annotationMetadataDocuments } from './src/annotation-metadata-documents.ts'
+
 const entry = resolve('src/index.ts')
 const staticDirectory = resolve('src/static')
 
@@ -48,6 +50,10 @@ export default defineConfig({
           source: JSON.stringify(module.map2Context, null, 2) + '\n'
         })
 
+        for (const [path, source] of annotationMetadataDocuments()) {
+          this.emitFile({ type: 'asset', fileName: 'site' + path, source })
+        }
+
         for await (const file of glob('**/*', {
           cwd: staticDirectory,
           withFileTypes: true
@@ -68,9 +74,10 @@ export default defineConfig({
           Record<string, Record<string, string>>
         > = {}
         for (const path of Object.keys(bundle).sort()) {
-          const match = /^site\/([\w-]+)\/(\d+)\/(schema|context)\.json$/.exec(
-            path
-          )
+          const match =
+            /^site\/([\w-]+)\/(\d+)\/(schema|context|vocabulary)\.json$/.exec(
+              path
+            )
           if (!match) continue
           const [, collection, version, kind] = match
           const versions = (collections[
