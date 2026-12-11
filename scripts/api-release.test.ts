@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
+import { readWorkerConfiguration } from './hyperdrive-config.ts'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import {
@@ -285,19 +286,22 @@ test('preflight permits unrelated changes after the tested commit and rejects st
   )
 })
 
-const versionId = 'c41b92af-7c88-4ff7-acb5-b0546ad57e56'
-
-function recordUpload(outputFile: string | undefined) {
-  assert.ok(outputFile)
-  writeFileSync(
-    outputFile,
-    [
-      JSON.stringify({ type: 'wrangler-session' }),
-      JSON.stringify({ type: 'version-upload', version_id: versionId }),
-      ''
-    ].join('\n')
+test('both IIIF deployments configure a concurrency limit on their own Workflow', () => {
+  const config = readWorkerConfiguration(
+    new URL('../workers/iiif-processing/wrangler.jsonc', import.meta.url)
   )
-}
+  for (const [target, name] of [
+    [config, 'iiif-processing'],
+    [config.env?.dev, 'iiif-processing-dev']
+  ] as const) {
+    const workflow = target?.workflows?.find(
+      ({ binding }) => binding === 'PROCESS'
+    )
+    assert.equal(workflow?.name, name)
+    const limit = workflow?.concurrency?.limit
+    assert.ok(limit && Number.isSafeInteger(limit) && limit > 0)
+  }
+})
 
 for (const branch of ['develop', 'main']) {
   test(`${branch} deploy uses the checkout, selects the right Workers and waits for the submitted Railway deployment`, async () => {
@@ -309,9 +313,8 @@ for (const branch of ['develop', 'main']) {
         ...environment,
         GITHUB_REF: `refs/heads/${branch}`
       },
-      async (args, env) => {
+      async (args) => {
         commands.push(args)
-        if (args.includes('upload')) recordUpload(env.WRANGLER_OUTPUT_FILE_PATH)
         return args.includes('up')
           ? JSON.stringify({ deploymentId: 'submitted-deployment' })
           : ''
@@ -326,21 +329,17 @@ for (const branch of ['develop', 'main']) {
       noSleep
     )
     const envArgs = ['--env', branch === 'develop' ? 'dev' : '']
-    const iiif = [
-      '--filter',
-      '@allmaps/iiif-processing',
-      'exec',
-      'wrangler',
-      'versions'
-    ]
     const profile = branch === 'develop' ? '.env.dev' : '.env.production'
     const { THUMBNAILS_ENABLED } = parseEnv(
       readFileSync(new URL('../' + profile, import.meta.url), 'utf8')
     )
     assert.deepEqual(commands.slice(0, -2), [
       [
-        ...iiif,
-        'upload',
+        '--filter',
+        '@allmaps/iiif-processing',
+        'exec',
+        'wrangler',
+        'deploy',
         '--keep-vars',
         '--tag',
         'ci-12345-2',
@@ -348,7 +347,6 @@ for (const branch of ['develop', 'main']) {
         'THUMBNAILS_ENABLED:' + THUMBNAILS_ENABLED,
         ...envArgs
       ],
-      [...iiif, 'deploy', `${versionId}@100%`, '--yes', ...envArgs],
       ...['@allmaps/api-rest', '@allmaps/api-annotations'].map((workspace) => [
         '--filter',
         workspace,
@@ -359,7 +357,7 @@ for (const branch of ['develop', 'main']) {
         ...envArgs
       ])
     ])
-    const [setFlag, upload] = commands.slice(4)
+    const [setFlag, upload] = commands.slice(-2)
     assert.deepEqual(setFlag.slice(3), [
       'variable',
       'set',
@@ -387,60 +385,28 @@ for (const branch of ['develop', 'main']) {
   })
 }
 
-for (const stage of ['upload', 'deploy']) {
-  test(`failed IIIF version ${stage} stops subsequent deployments`, async () => {
-    const commands: string[][] = []
-    await assert.rejects(
-      deploy(
-        environment,
-        async (args, env) => {
-          commands.push(args)
-          if (args.includes(stage)) throw new Error('Worker release failed')
-          if (args.includes('upload'))
-            recordUpload(env.WRANGLER_OUTPUT_FILE_PATH)
-          return ''
-        },
-        success,
-        noSleep
-      ),
-      /Worker release failed/
-    )
-    assert.equal(commands.length, stage === 'upload' ? 1 : 2)
-    assert.ok(
-      commands.every((args) => args.includes('@allmaps/iiif-processing'))
-    )
-  })
-}
-
-test('unusable upload output stops the release before deploying', async () => {
-  const upload = { type: 'version-upload', version_id: versionId }
-  for (const records of [
-    [{ type: 'wrangler-session' }],
-    [{ ...upload, version_id: null }],
-    [{ ...upload, version_id: 'invalid' }],
-    [upload, upload]
-  ]) {
-    const commands: string[][] = []
-    await assert.rejects(
-      deploy(
-        environment,
-        async (args, env) => {
-          commands.push(args)
-          assert.ok(env.WRANGLER_OUTPUT_FILE_PATH)
-          writeFileSync(
-            env.WRANGLER_OUTPUT_FILE_PATH,
-            records.map((record) => JSON.stringify(record)).join('\n')
-          )
-          return ''
-        },
-        success,
-        noSleep
-      ),
-      /Expected one uploaded Worker version ID/
-    )
-    assert.equal(commands.length, 1)
-    assert.ok(commands[0].includes('upload'))
-  }
+test('a failed IIIF deployment stops the release before the other services', async () => {
+  const commands: string[][] = []
+  await assert.rejects(
+    deploy(
+      environment,
+      async (args) => {
+        commands.push(args)
+        throw new Error('Workflow update failed')
+      },
+      success,
+      noSleep
+    ),
+    /Workflow update failed/
+  )
+  assert.equal(commands.length, 1)
+  assert.deepEqual(commands[0].slice(0, 5), [
+    '--filter',
+    '@allmaps/iiif-processing',
+    'exec',
+    'wrangler',
+    'deploy'
+  ])
 })
 
 test('missing release configuration fails before any deploy command', async () => {
@@ -581,8 +547,6 @@ test('release configuration normalizes values for HTTP requests and deployment c
   await deploy(
     { ...padded, GITHUB_TOKEN: undefined },
     async (args, commandEnvironment) => {
-      if (args.includes('upload'))
-        recordUpload(commandEnvironment.WRANGLER_OUTPUT_FILE_PATH)
       assert.equal(commandEnvironment.DATABASE_URL, undefined)
       if (args.includes('up') || args.includes('variable')) {
         assert.equal(

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { selectChecks } from './pr-checks.js'
 
@@ -43,6 +44,16 @@ test('release-only changes keep release validation and documentation needs no su
     { name: 'static', api: false, release: true, testTypes: false, targets: [] }
   ])
   assert.deepEqual(selectChecks(['test/apis/README.md'], suites), [])
+})
+
+test('skipped lanes still provide valid JSON for GitHub Actions', () => {
+  const script = import.meta.filename.replace(/\.test(\.m?js)$/, '$1')
+  const output = execFileSync(
+    process.execPath,
+    [script, 'HEAD', 'HEAD', 'integration 1'],
+    { cwd: new URL('../../', import.meta.url), encoding: 'utf8' }
+  )
+  assert.equal(output.trim(), 'enabled=false\nconfig={}')
 })
 
 test('keeps template and database-backed mailbox checks independent and combines mixed changes', () => {
