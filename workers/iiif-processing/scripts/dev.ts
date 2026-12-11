@@ -20,6 +20,8 @@ const result = spawnSync(
     'dev',
     '--var',
     'PUBLIC_LIVE_BASE_URL:' + env.PUBLIC_LIVE_BASE_URL,
+    '--var',
+    'THUMBNAILS_ENABLED:' + (env.THUMBNAILS_ENABLED ?? 'false'),
     '--compatibility-date',
     '2026-10-12',
     ...process.argv.slice(2)
