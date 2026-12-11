@@ -58,10 +58,12 @@ test('the root JSON index links to every published document', async () => {
   const rewrite = await readFile(new URL('_redirects', site), 'utf8')
   assert.match(rewrite, /^\/\s+\/index\.json\s+200$/m)
   const index = await readJson<{
+    name: string
     'annotation-metadata': Record<string, Record<string, string>>
     maps: Record<string, Record<string, string>>
     lists: Record<string, Record<string, string>>
   }>('../dist/site/index.json')
+  assert.equal(index.name, 'Allmaps Schemas')
   assert.deepEqual(index.maps, {
     '1': { schema: '/map/1/schema.json' },
     '2': { schema: '/map/2/schema.json', context: '/map/2/context.json' }

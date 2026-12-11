@@ -46,6 +46,7 @@ export function createMembershipDb(
 }
 
 export const env = {
+  PUBLIC_SCHEMAS_BASE_URL: 'https://schemas.example',
   PUBLIC_DOCS_BASE_URL: 'https://docs.example',
   PUBLIC_HOMEPAGE_BASE_URL: 'https://allmaps.example',
   BETTER_AUTH_SECRET:
