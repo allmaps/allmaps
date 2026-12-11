@@ -1208,6 +1208,7 @@ it('follows image moves in a saved list and keeps a map version pinned', async (
   const readImageUris = async () => {
     const page = await queryListGeoreferenceAnnotations(
       env.PUBLIC_ANNOTATIONS_BASE_URL,
+      env.PUBLIC_THUMBNAILS_BASE_URL,
       db,
       owner.slug,
       list.id

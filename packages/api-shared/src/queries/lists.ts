@@ -1,3 +1,4 @@
+import { currentThumbnailMetadata } from './thumbnails.js'
 import { currentMapColors } from './map-processes.js'
 import {
   and,
@@ -206,6 +207,7 @@ async function queryListMapRows(
           uri: true,
           embedded: true
         },
+        extras: { thumbnails: (image) => currentThumbnailMetadata(db, image) },
         with: {
           canvases: {
             columns: {
@@ -441,6 +443,7 @@ export async function queryList(
 
 export async function queryListGeoreferenceAnnotations(
   annotationsBaseUrl: string,
+  thumbnailsBaseUrl: string,
   db: Db,
   username: string,
   listId: string,
@@ -452,7 +455,7 @@ export async function queryListGeoreferenceAnnotations(
   if (!rows.length && !search) return
 
   const maps = rows.map((row) => ({
-    ...fromDbRow(row, annotationsBaseUrl),
+    ...fromDbRow(row, annotationsBaseUrl, thumbnailsBaseUrl),
     id: makeMapUrl(annotationsBaseUrl, row.id, row.checksum)
   }))
   return {

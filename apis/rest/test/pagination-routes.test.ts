@@ -27,7 +27,7 @@ vi.mock('@allmaps/api-shared/db', async (importOriginal) => ({
   queryManifests: vi.fn(async (_base, _db, params) =>
     collection(params.pagination)
   ),
-  queryMaps: vi.fn(async (_base, _db, params, options) => {
+  queryMaps: vi.fn(async (_base, _thumbnailsBaseUrl, _db, params, options) => {
     const rows = await collection(params.pagination)
     return options.format === 'geojson'
       ? { type: 'FeatureCollection', features: rows }
@@ -194,7 +194,7 @@ test('random and complete routes keep their existing behavior', async () => {
   )
   expect(complete.status).toBe(200)
   expect(complete.headers.get('Link')).toBeNull()
-  expect(vi.mocked(queryMaps).mock.calls.at(-1)?.[3]?.resultScope).toBe(
+  expect(vi.mocked(queryMaps).mock.calls.at(-1)?.[4]?.resultScope).toBe(
     'complete'
   )
 })
