@@ -1,3 +1,4 @@
+import { GeoreferencedMapSchema } from '@allmaps/annotation'
 import { z } from 'zod'
 import { ResponseError } from './shared/errors.js'
 
@@ -30,6 +31,7 @@ export const thumbnailTaskSchema = z.object({
 })
 export type ThumbnailTask = z.infer<typeof thumbnailTaskSchema>
 export const mapProcessors = {
+  analysis: { version: 2, quietSeconds: 60 },
   prominentColors: { version: 1, quietSeconds: 120 }
 } as const
 
@@ -48,10 +50,29 @@ export const mapColorsTaskSchema = z.object({
 })
 export type MapColorsTask = z.infer<typeof mapColorsTaskSchema>
 
+const mapAnalysisTaskSchema = z.object({
+  type: z.literal('map-analysis'),
+  imageId: z.string().regex(/^[0-9a-f]{16}$/),
+  mapId: z.string().min(1),
+  checksum: z.string().regex(/^[0-9a-f]{16}$/)
+})
+export type MapAnalysisTask = z.infer<typeof mapAnalysisTaskSchema>
+
+const uploadMapsSchema = z.array(GeoreferencedMapSchema).min(1)
+
 export const processingTaskSchema = z.discriminatedUnion('type', [
   importTaskSchema,
+  z.object({
+    type: z.literal('replace-maps'),
+    maps: uploadMapsSchema
+  }),
+  z.object({
+    type: z.literal('save-maps-if-empty'),
+    maps: uploadMapsSchema
+  }),
   thumbnailTaskSchema,
   mapColorsTaskSchema,
+  mapAnalysisTaskSchema,
   z.object({
     type: z.literal('scan-manifest'),
     manifestId: z.string().regex(/^[0-9a-f]{16}$/),

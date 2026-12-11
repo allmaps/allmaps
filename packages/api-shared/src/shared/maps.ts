@@ -173,6 +173,7 @@ function getAllmaps(
           }))
         }
       : undefined,
+    analysis: dbRow.analysis ?? undefined,
     prominentColors: dbRow.prominentColors?.map(({ rgb, share }) => ({
       rgb,
       share: toFixed(share, 3)
@@ -281,7 +282,7 @@ function toDbProjection(
   }
 }
 
-function toGeoreferencedMapTransformation(transformation?: DbTransformation) {
+export function toGeoreferencedMapTransformation(transformation?: DbTransformation) {
   if (transformation === 'polynomial2') {
     return {
       type: 'polynomial' as const,

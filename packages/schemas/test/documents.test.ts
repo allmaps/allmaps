@@ -58,10 +58,12 @@ test('the root JSON index links to every published document', async () => {
   const rewrite = await readFile(new URL('_redirects', site), 'utf8')
   assert.match(rewrite, /^\/\s+\/index\.json\s+200$/m)
   const index = await readJson<{
+    name: string
     'annotation-metadata': Record<string, Record<string, string>>
     maps: Record<string, Record<string, string>>
     lists: Record<string, Record<string, string>>
   }>('../dist/site/index.json')
+  assert.equal(index.name, 'Allmaps Schemas')
   assert.deepEqual(index.maps, {
     '1': { schema: '/map/1/schema.json' },
     '2': { schema: '/map/2/schema.json', context: '/map/2/context.json' }
@@ -185,6 +187,10 @@ test('annotation metadata has its own node and identifies nested pages by IRI', 
             ],
             thumbnail: [{ id: thumbnail, type: 'Image' }]
           },
+          analysis: {
+            warnings: ['polynomial1sheartoohigh'],
+            errors: ['gcpgeorepeatedpoint']
+          },
           prominentColors: [{ rgb: [228, 210, 178], share: 0.821 }],
           year: 1905,
           scale: 4.87,
@@ -217,6 +223,14 @@ test('annotation metadata has its own node and identifies nested pages by IRI', 
                     }))
                   }
                 ]
+              }
+            ],
+            [terms + 'analysis']: [
+              {
+                [terms + 'warningCode']: [
+                  { '@value': 'polynomial1sheartoohigh' }
+                ],
+                [terms + 'errorCode']: [{ '@value': 'gcpgeorepeatedpoint' }]
               }
             ],
             [terms + 'prominentColors']: [

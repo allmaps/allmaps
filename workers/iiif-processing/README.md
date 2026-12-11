@@ -4,6 +4,15 @@ Each queue message starts a Cloudflare Workflow that fetches an image informatio
 
 The queue uses the message ID as the Workflow instance ID so redeliveries can acknowledge an existing instance. The dead-letter queue receives messages that exhaust their retries while starting a Workflow. Once the instance starts, its step retries and final import result are visible in Cloudflare Workflows.
 
+Map uploads accepted by REST run in the same workflow. At most two instances
+run concurrently per environment, including map, manifest and thumbnail jobs.
+The map workflow resolves image services before saving to Live. It checkpoints
+the save before scheduling parent manifests, so retrying the scheduling step
+does not repeat the map replacement. Set the processing Worker's
+`LIVE_IMPORT_SECRET` to the same value configured on Live for that environment
+before deploying the async REST endpoint. Apply the Workflow concurrency setting
+with the full Worker deploy described under First deployment.
+
 Saving maps through REST also schedules their parent manifests. REST follows
 nested `resource.partOf` references and looks up previously indexed canvas
 and image links. Multiple sheets from one manifest share the same import.
@@ -32,7 +41,9 @@ completed canvas processor version. An unchanged manifest can then skip all
 its canvases. Older manifest rows have no completion marker and are scanned
 once on their next import. When a pending atlas spans multiple pages,
 concurrent workflows join one scan for the same source revision and processor
-versions. The import waits for that scan to finish.
+versions. Once the scan is accepted, the import continues to schedule thumbnails.
+The scan processes metadata independently and records its own success or failure.
+A later import can start a successor if the shared scan failed.
 
 To add a processor, add a file beside
 [`year.ts`](../../packages/iiif-inspector/src/processors/year.ts), declare its
@@ -208,3 +219,29 @@ Older inputs can run immediately. Recent inputs wait for the remaining quiet
 period. Rerunning the backfill also recovers pending work after a failed queue
 submission. Thumbnail backfills now need the same queue credentials as other
 producers in addition to the existing R2 credentials.
+
+## Map analysis
+
+Live asks REST to queue analysis after saving an image. Each message identifies
+one active map and its revision checksum. A map needs at least three GCPs with
+both resource and geographic coordinates. Cloudflare delays delivery until the
+saved revision has been quiet for 60 seconds. Superseded, archived, and already
+processed revisions are skipped before calling the analyzer. Analysis can run
+as soon as a map is eligible, independently of thumbnail availability.
+
+Map and annotation responses expose `_allmaps.analysis` once the current
+revision has a result. The `warnings` and `errors` arrays contain distinct codes
+and are both empty when the analyzer finds no issues. The database retains all
+findings, including informational ones, messages, available point locations,
+signed affine shear in degrees, mean area and angular distortion, and local
+values for distortion warnings. Area distortion uses the analyzer's log2sigma
+scale and angular distortion is in degrees.
+
+Use **Backfill map analysis** or the CLI to populate missing results. The
+backfill counts maps, honors the same quiet period, and sends work through the
+queue. An existing, current result is skipped on subsequent runs.
+
+```sh
+pnpm iiif:backfill map-analysis --env production --dry-run
+pnpm iiif:backfill map-analysis --env production --limit 100
+```

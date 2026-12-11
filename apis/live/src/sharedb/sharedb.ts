@@ -60,12 +60,14 @@ function isEditedImage(snapshot: ShareDB.Snapshot) {
 
 export default class AllmapsShareDB {
   db: Db
+  private readonly queueAnalysis?: (imageId: string) => Promise<void>
   private readonly queueThumbnail?: (imageId: string) => Promise<void>
   shareDb: ShareDB
   connection: ReturnType<ShareDB['connect']>
   latestSnapshotByImageId = new Map<string, ShareDB.Snapshot>()
   persistEntries = new Map<string, PersistEntry>()
   private readonly pendingImports = new Set<Promise<void>>()
+  private readonly pendingPublications = new Set<Promise<void>>()
   commitsReceived = 0
   persistExecutions = 0
   persistErrors = 0
@@ -88,9 +90,11 @@ export default class AllmapsShareDB {
   constructor(
     postgresContext: { db: Db },
     queueThumbnail?: (imageId: string) => Promise<void>,
-    publishEdit?: PublishEdit
+    publishEdit?: PublishEdit,
+    queueAnalysis?: (imageId: string) => Promise<void>
   ) {
     this.db = postgresContext.db
+    this.queueAnalysis = queueAnalysis
     this.queueThumbnail = queueThumbnail
 
     const shareDbPostgresDb = new ShareDbPostgresDb(postgresContext)
@@ -99,6 +103,8 @@ export default class AllmapsShareDB {
     this.connection = this.shareDb.connect()
 
     this.shareDb.use('submit', (context, callback) => {
+      if (context.agent.custom.onlyIfEmpty)
+        context.options = { ...context.options, onlyIfEmpty: true }
       this.pendingSubmissions.add(context)
       callback()
     })
@@ -291,6 +297,7 @@ export default class AllmapsShareDB {
     await Promise.all(
       imageIds.map((imageId) => this.cleanupPersistEntry(imageId))
     )
+    await Promise.all(this.pendingPublications)
 
     this.logSnapshotMetrics(true)
   }
@@ -459,16 +466,30 @@ export default class AllmapsShareDB {
       }
       return { colorsChanged: await refreshMapColorInputs(tx, imageId) }
     })
-    if (saved && this.queueThumbnail) {
-      try {
-        const missing = await missingThumbnails(this.db, 'image', imageId)
-        if (missing.length || saved.colorsChanged)
-          await this.queueThumbnail(imageId)
-      } catch (error) {
-        // The snapshot is committed. A later edit or import can queue the image again.
-        console.error('Failed to queue thumbnails for image', imageId, error)
-      }
+    if (!saved) return
+
+    // Keep network waits out of the per-image SQL chain. Explicit flushes and
+    // shutdown still wait for all publications started by the saved snapshots.
+    const { queueAnalysis, queueThumbnail } = this
+    if (queueAnalysis) {
+      this.publish(imageId, 'map analysis', () => queueAnalysis(imageId))
     }
+    if (queueThumbnail) {
+      this.publish(imageId, 'thumbnails', async () => {
+        const missing = await missingThumbnails(this.db, 'image', imageId)
+        if (missing.length || saved.colorsChanged) await queueThumbnail(imageId)
+      })
+    }
+  }
+
+  private publish(imageId: string, task: string, send: () => Promise<void>) {
+    const job = Promise.resolve()
+      .then(send)
+      .catch((error) => {
+        console.error(`Failed to queue ${task} for image`, imageId, error)
+      })
+    this.pendingPublications.add(job)
+    void job.finally(() => this.pendingPublications.delete(job))
   }
 
   onWebSocketConnection(ws: WebSocket) {
@@ -499,30 +520,85 @@ export default class AllmapsShareDB {
     })
   }
 
-  async saveMaps(maps: GeoreferencedMap[]) {
-    // For now, always overwrite all maps for image,
-    // generate random ID for each map.
+  private async saveDocIfEmpty(
+    imageId: string,
+    dbMaps: DbMaps3
+  ): Promise<boolean> {
+    // Each import needs its own acknowledged snapshot, independent of concurrent
+    // imports' optimistic edits to a cached ShareDB client document.
+    const connection = this.shareDb.connect()
+    connection.agent!.custom.onlyIfEmpty = true
+    const doc = connection.get('images', imageId)
+    try {
+      await new Promise<void>((resolve, reject) =>
+        doc.fetch((error) => (error ? reject(error) : resolve()))
+      )
+      if (
+        doc.type &&
+        Object.keys(getImageDocumentMaps(DbImageDocumentSchema.parse(doc.data)))
+          .length
+      ) {
+        // A retry after a lost response may find this exact upload already saved.
+        return !jsondiff(doc.data, dbMaps, diffMatchPatch, json1)?.length
+      }
+      await new Promise<void>((resolve, reject) => {
+        // A failed rollback fetch emits an error before the submission callback.
+        doc.on('error', reject)
+        const done = (error?: unknown) => (error ? reject(error) : resolve())
+        if (!doc.type) return doc.create(dbMaps, json1.type.name, done)
+        const ops = jsondiff(doc.data, dbMaps, diffMatchPatch, json1)
+        if (ops.length) doc.submitOp(ops, {}, done)
+        else resolve()
+      })
+      return true
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error) {
+        if (error.code === 'IMAGE_ALREADY_HAS_MAPS') return false
+        // Another writer may have created an empty document. Use a fresh
+        // snapshot and let the database decide whether this import still fits.
+        if (error.code === 'ERR_DOC_ALREADY_CREATED')
+          return this.saveDocIfEmpty(imageId, dbMaps)
+      }
+      throw error
+    } finally {
+      connection.close()
+    }
+  }
+
+  async saveMaps(maps: GeoreferencedMap[], onlyIfEmpty = false) {
     const result = []
 
-    maps = await Promise.all(maps.map((map) => this.resolveMap(map)))
-    const mapsByImageUri = groupBy((map) => map.resource.id, maps)
+    const resolved = await Promise.all(
+      maps.map(async (map) => ({
+        map: await this.resolveMap(map),
+        submittedUri: map.resource.id
+      }))
+    )
+    const mapsByImageUri = groupBy(({ map }) => map.resource.id, resolved)
 
     for (const [imageUri, mapsForImageUri] of Object.entries(mapsByImageUri)) {
       if (mapsForImageUri) {
         const imageId = await generateId(imageUri)
         const dbMaps: DbMaps3 = {}
-        for (const map of mapsForImageUri) {
+        for (const { map } of mapsForImageUri) {
           const dbMap = await toDbMap3({ ...map, id: undefined })
           dbMaps[dbMap.id] = dbMap
         }
 
+        if (onlyIfEmpty) {
+          if (!(await this.saveDocIfEmpty(imageId, dbMaps))) continue
+        } else await this.saveDoc(imageId, dbMaps)
         const responseImage = {
+          ...(onlyIfEmpty && {
+            submittedImageUris: [
+              ...new Set(mapsForImageUri.map((entry) => entry.submittedUri))
+            ]
+          }),
           imageUri,
           imageId,
           mapIds: Object.values(dbMaps).map((map) => map.id)
         }
 
-        await this.saveDoc(imageId, dbMaps)
         result.push(responseImage)
       }
     }

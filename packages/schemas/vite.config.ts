@@ -91,7 +91,7 @@ export default defineConfig({
           fileName: 'site/index.json',
           source:
             JSON.stringify(
-              { name: 'Allmaps schemas', ...collections },
+              { name: 'Allmaps Schemas', ...collections },
               null,
               2
             ) + '\n'

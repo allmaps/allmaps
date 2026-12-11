@@ -22,6 +22,9 @@
           "@id": "allmaps:manifestAnnotationPage",
           "@container": "@set"
         },
+        "analysis": "allmaps:analysis",
+        "warnings": { "@id": "allmaps:warningCode", "@container": "@set" },
+        "errors": { "@id": "allmaps:errorCode", "@container": "@set" },
         "prominentColors": {
           "@id": "allmaps:prominentColors",
           "@container": "@list"

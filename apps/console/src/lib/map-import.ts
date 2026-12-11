@@ -31,6 +31,7 @@ export type MapImportResult = { imageId: string } & (
       mapIds: string[]
       manifestProcessingWarning?: string
     }
+  | { status: 'queued' }
   | ({ status: 'conflict' } & ExistingMaps)
   | { status: 'failed' }
 )
@@ -42,6 +43,8 @@ const savedImageSchema = z.object({
 })
 
 export function importedImageResult(imageId: string, response: unknown) {
+  if (response === undefined) return { status: 'queued' as const, imageId }
+  // Also accept the synchronous response during rollout.
   // The Console submits one image per request. Live may canonicalize its ID.
   const [saved] = z.tuple([savedImageSchema]).parse(response)
   return {

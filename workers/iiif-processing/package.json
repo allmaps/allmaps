@@ -6,7 +6,7 @@
   "exports": "./src/worker.ts",
   "license": "AGPL-3.0-only",
   "scripts": {
-    "dev": "wrangler dev src/local.ts --ip 127.0.0.1 --port 8787 --local --env dev --compatibility-date 2026-10-12",
+    "dev": "node scripts/dev.ts",
     "types": "wrangler types --check && tsc --noEmit",
     "cf-typegen": "wrangler types",
     "deploy": "wrangler deploy",
@@ -14,6 +14,7 @@
     "lint": "prettier --check src package.json tsconfig.json && eslint src"
   },
   "dependencies": {
+    "@allmaps/analyze": "workspace:^",
     "@allmaps/api-shared": "workspace:^",
     "@allmaps/db": "workspace:^",
     "@allmaps/id": "workspace:^",
