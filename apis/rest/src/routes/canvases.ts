@@ -141,6 +141,7 @@ export function createCanvasesRoutes(
         setCacheControl(set, 'public-medium')
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
+          env.PUBLIC_THUMBNAILS_BASE_URL,
           db,
           {
             ...queryParams,
@@ -172,6 +173,7 @@ export function createCanvasesRoutes(
         setCacheControl(set, 'public-medium')
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
+          env.PUBLIC_THUMBNAILS_BASE_URL,
           db,
           {
             ...queryParams,

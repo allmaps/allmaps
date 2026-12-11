@@ -44,6 +44,7 @@ export function createImagesRoutes(
         const format = ext === 'geojson' ? 'geojson' : 'annotation'
         return queryMaps(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
+          env.PUBLIC_THUMBNAILS_BASE_URL,
           db,
           {
             ...filters,
