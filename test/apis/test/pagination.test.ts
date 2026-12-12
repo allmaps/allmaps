@@ -24,6 +24,7 @@ import { fixtureMap } from './fixtures/map.ts'
 
 const secret = 'pagination-integration-test-secret'
 const base = 'https://api.example'
+const outsideId = 'fffffffffffffffe'
 let client: PGlite
 let db: Db
 const ids = Array.from({ length: 8 }, (_, i) =>
@@ -143,7 +144,7 @@ beforeAll(async () => {
       ]
     )
   }
-  await seedIiifResources('fffffffffffffffe', 'outside.test')
+  await seedIiifResources(outsideId, 'outside.test')
   await client.query(
     "INSERT INTO organization_urls (organization_id,url,type) VALUES ($1,'outside.test','domain')",
     [ids[1]]
@@ -293,6 +294,46 @@ test.each([false, true])(
     ).toEqual(expected.rows.map((row) => row.checksum))
   }
 )
+
+test('manifest domains match linked images once before limiting a page', async ({
+  onTestFinished
+}) => {
+  // Image 5 matches on two canvases. Image 4 matches only on the outside canvas.
+  await client.query(
+    'INSERT INTO iiif.canvases_images (canvas_id,image_id) VALUES ($1,$2),($1,$3)',
+    [outsideId, ids[4], ids[5]]
+  )
+  onTestFinished(async () => {
+    await client.query(
+      'DELETE FROM iiif.canvases_images WHERE canvas_id=$1 AND image_id IN ($2,$3)',
+      [outsideId, ids[4], ids[5]]
+    )
+    await client.query(
+      'DELETE FROM iiif.manifests_canvases WHERE manifest_id=$1 AND canvas_id=$2',
+      [outsideId, ids[5]]
+    )
+  })
+  await client.query(
+    'INSERT INTO iiif.manifests_canvases (manifest_id,canvas_id) VALUES ($1,$2)',
+    [outsideId, ids[5]]
+  )
+
+  const search = (filters: Parameters<typeof queryMaps>[3]) =>
+    queryMaps(
+      base,
+      'https://thumbnails.example',
+      db,
+      { manifestDomain: 'outside.test', limit: 2, ...filters },
+      { singular: false, excludeArchived: true }
+    ) as Promise<ApiMap[]>
+  const rows = await search({ imageServiceDomain: 'pagination.test' })
+  expect(rows.map((row) => row.id?.split('/').at(-1))).toEqual([ids[5], ids[4]])
+  expect(await search({ imageServiceDomain: 'outside.test' })).toEqual([])
+  expect(await search({ canvasId: ids[4] })).toEqual([])
+  expect(await search({ manifestId: ids[5] })).toEqual([])
+  expect(await search({ intersectsWith: [52.5, 4.5] })).toHaveLength(2)
+  expect(await search({ intersectsWith: [0, 0] })).toEqual([])
+})
 
 test('spatial pages skip archived images before applying the limit', async () => {
   // Maps on the first three images have null scales and sort first by descending ID.
