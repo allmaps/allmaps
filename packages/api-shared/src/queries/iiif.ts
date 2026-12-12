@@ -5,10 +5,13 @@ import {
   exists,
   gt,
   inArray,
+  isNotNull,
+  lt,
   lte,
   ne,
   notExists,
-  sql
+  sql,
+  type SQL
 } from 'drizzle-orm'
 import { alias, unionAll } from 'drizzle-orm/pg-core'
 
@@ -665,8 +668,10 @@ export async function queryRandomImagesByOrganizationIds(
     organizationUrls,
     'manifest_organization_url'
   )
+  // Probe for one matching manifest per candidate. An EXISTS join can make
+  // Postgres start from every manifest in the organization before limiting.
   const organizationManifestFilter = params.requireOrganizationManifest
-    ? exists(
+    ? isNotNull(
         db
           .select({ id: manifests.id })
           .from(canvasesToImages)
@@ -692,20 +697,19 @@ export async function queryRandomImagesByOrganizationIds(
               )
             )
           )
+          .limit(1)
       )
     : undefined
 
-  function selectCandidateImages(wrap: 0 | 1) {
-    return db
-      .select({ id: images.id, wrap: sql<number>`${wrap}::integer`.as('wrap') })
+  function selectCandidateImages(wrap: 0 | 1, condition?: SQL) {
+    // Use the (domain, id) index and stop after enough eligible images on
+    // each domain. Merge the domains in ID order before limiting per organization.
+    const domainImages = db
+      .select({ id: images.id })
       .from(images)
-      .innerJoin(organizationUrls, eq(organizationUrls.url, images.domain))
       .where(
         and(
-          eq(
-            organizationUrls.organizationId,
-            requestedOrganizations.organizationId
-          ),
+          eq(images.domain, organizationUrls.url),
           wrap === 0
             ? gt(images.id, requestedOrganizations.randomId)
             : lte(images.id, requestedOrganizations.randomId),
@@ -726,14 +730,39 @@ export async function queryRandomImagesByOrganizationIds(
       )
       .orderBy(images.id)
       .limit(params.limitPerOrganization)
+      .as('domain_images')
+
+    return db
+      .select({
+        id: domainImages.id,
+        wrap: sql<number>`${wrap}::integer`.as('wrap')
+      })
+      .from(organizationUrls)
+      .crossJoinLateral(domainImages)
+      .where(
+        and(
+          eq(
+            organizationUrls.organizationId,
+            requestedOrganizations.organizationId
+          ),
+          condition
+        )
+      )
+      .orderBy(domainImages.id)
+      .limit(params.limitPerOrganization)
   }
 
-  // Keep both ID ranges ordered and limited before combining them for wraparound.
+  // Only scan the start of the ID range if this organization needs more images.
+  const firstImages = db.$with('first_images').as(selectCandidateImages(0))
   const candidates = unionAll(
-    selectCandidateImages(0),
-    selectCandidateImages(1)
+    db.select().from(firstImages),
+    selectCandidateImages(
+      1,
+      lt(db.$count(firstImages), params.limitPerOrganization)
+    )
   ).as('candidate')
   const randomImages = db
+    .with(firstImages)
     .select({ id: candidates.id, wrap: candidates.wrap })
     .from(candidates)
     .orderBy(candidates.wrap, candidates.id)
