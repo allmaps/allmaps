@@ -946,6 +946,41 @@ it('migrates an unopened manifest image using its service dimensions', async () 
   ])
 })
 
+it('resolves a shared service by manifest ID, then canvas ID', async () => {
+  const { db } = context
+  const shared = base + '/2/shared'
+  responses.set(shared + '/info.json', infoV2(shared))
+  await db.insert(schema.manifests).values([
+    { id: 'manifest-a', uri: base + '/manifest-a' },
+    { id: 'manifest-b', uri: base + '/manifest-b' }
+  ])
+
+  // Insert the winning group last, with the lowest canvas ID in another manifest.
+  for (const [manifestId, canvasId] of [
+    ['manifest-b', 'canvas-1'],
+    ['manifest-a', 'canvas-3'],
+    ['manifest-a', 'canvas-2']
+  ]) {
+    const preferred = base + '/3/' + canvasId
+    responses.set(preferred + '/info.json', info(preferred))
+    await db.insert(schema.canvases).values({
+      id: canvasId,
+      uri: base + '/' + canvasId,
+      width: 1000,
+      height: 1000
+    })
+    await db.insert(schema.manifestsToCanvases).values({
+      manifestId,
+      canvasId,
+      imageServiceUris: [preferred, shared]
+    })
+  }
+
+  expect((await resolveImageServices(db, [shared])).uri).toBe(
+    base + '/3/canvas-2'
+  )
+})
+
 it('keeps both HTTPS image services in the publisher group and skips an FTP alternate', async () => {
   const manifest = base + '/manifest/mixed-schemes'
   const older = base + '/2/mixed-schemes'
