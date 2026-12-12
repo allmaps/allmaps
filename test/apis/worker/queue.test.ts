@@ -51,6 +51,113 @@ it('acknowledges running workflows on redelivery and retries failed starts', asy
   ])
 })
 
+it('shares analysis backfills across deliveries and retries exhausted instances once', async () => {
+  const task = {
+    type: 'map-analysis',
+    imageId: '0123456789abcdef',
+    mapId: 'legacy/map',
+    checksum: '00abcdef01234567'
+  } as const
+  const backfill = { ...task, backfillMapVersion: 7 }
+  const instances = new Map<string, string>()
+  const createBatch = vi.fn(
+    ({ instances: requests }: { instances: { id: string }[] }) => {
+      const seen = new Set<string>()
+      const errors = []
+      for (const [index, { id }] of requests.entries()) {
+        if (instances.has(id))
+          errors.push({ index, code: seen.has(id) ? 10415 : 10405 })
+        else instances.set(id, 'queued')
+        seen.add(id)
+      }
+      return Promise.resolve({ errors })
+    }
+  )
+  const env = {
+    PROCESS: {
+      createBatch,
+      get: async (id: string) => ({
+        status: async () => ({ status: instances.get(id) })
+      })
+    }
+  } as unknown as Env
+  const submit = async (...tasks: ProcessingTask[]) => {
+    const messages = tasks.map((body, index) => ({
+      body,
+      id: `message-${createBatch.mock.calls.length}-${index}`,
+      ack: vi.fn(),
+      retry: vi.fn()
+    }))
+    await worker.queue(
+      { messages } as unknown as MessageBatch<ProcessingTask>,
+      env
+    )
+    for (const message of messages) {
+      expect(message.ack).toHaveBeenCalledOnce()
+      expect(message.retry).not.toHaveBeenCalled()
+    }
+  }
+
+  await submit(backfill, backfill)
+  const [id] = instances.keys()
+  expect(id).toMatch(/^analysis-v[0-9]+-[a-f0-9]{32}$/)
+  for (const status of ['queued', 'running', 'complete']) {
+    instances.set(id, status)
+    await submit(backfill)
+    expect(instances.size).toBe(1)
+  }
+
+  instances.set(id, 'errored')
+  await Promise.all([submit(backfill), submit(backfill)])
+  expect([...instances.keys()]).toEqual([id, id + '-1'])
+  instances.set(id + '-1', 'terminated')
+  await submit(backfill)
+  expect(instances.has(id + '-2')).toBe(true)
+
+  await submit(
+    { ...backfill, backfillMapVersion: 8 },
+    { ...backfill, checksum: 'aaaaaaaaaaaaaaaa' },
+    { ...backfill, mapId: 'other' },
+    { ...backfill, imageId: 'bbbbbbbbbbbbbbbb' },
+    task,
+    task
+  )
+  expect(instances.size).toBe(9)
+  expect([...instances.keys()].slice(-2)).toEqual([
+    expect.stringMatching(/^message-/),
+    expect.stringMatching(/^message-/)
+  ])
+})
+
+it('retries only the backfill whose existing Workflow could not be checked', async () => {
+  const messages = ['map1', 'map2'].map((mapId) => ({
+    id: 'delivery-' + mapId,
+    body: {
+      type: 'map-analysis',
+      imageId: '0123456789abcdef',
+      checksum: '00abcdef01234567',
+      mapId,
+      backfillMapVersion: 0
+    },
+    ack: vi.fn(),
+    retry: vi.fn()
+  }))
+  const env = {
+    PROCESS: {
+      createBatch: async () => ({ errors: [{ index: 0, code: 10405 }] }),
+      get: async () => ({ status: async () => ({ status: 'unknown' }) })
+    }
+  } as unknown as Env
+  await worker.queue(
+    { messages } as unknown as MessageBatch<ProcessingTask>,
+    env
+  )
+  expect(messages[0].retry).toHaveBeenCalledOnce()
+  expect(messages[0].ack).not.toHaveBeenCalled()
+  expect(messages[1].ack).toHaveBeenCalledOnce()
+  expect(messages[1].retry).not.toHaveBeenCalled()
+})
+
 it('validates a local import batch before sending it to the queue', async () => {
   const local = (await import('../../../workers/iiif-processing/src/local.ts'))
     .default

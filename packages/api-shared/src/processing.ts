@@ -54,7 +54,8 @@ const mapAnalysisTaskSchema = z.object({
   type: z.literal('map-analysis'),
   imageId: z.string().regex(/^[0-9a-f]{16}$/),
   mapId: z.string().min(1),
-  checksum: z.string().regex(/^[0-9a-f]{16}$/)
+  checksum: z.string().regex(/^[0-9a-f]{16}$/),
+  backfillMapVersion: z.int().optional()
 })
 export type MapAnalysisTask = z.infer<typeof mapAnalysisTaskSchema>
 
