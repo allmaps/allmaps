@@ -61,6 +61,15 @@ export async function queryMaps(
     onlyLatest && params.imageId
       ? canonicalImageIdSql(params.imageId)
       : params.imageId
+
+  // Most manifest annotation requests miss. Avoid planning the full map
+  // query for an unknown manifest and reuse the check for empty pages.
+  const checkManifestFirst =
+    responseOptions.expectIiifResource && !!params.manifestId
+  if (checkManifestFirst && !(await iiifScopeExists(db, params, imageId))) {
+    throw new ResponseError(`Manifest not found: ${params.manifestId}`, 404)
+  }
+
   // Explicit historical versions remain available even when archived.
   const excludeArchived = onlyLatest && responseOptions.excludeArchived
 
@@ -307,6 +316,7 @@ export async function queryMaps(
     rows.length === 0 &&
     (responseOptions.expectRows ||
       (responseOptions.expectIiifResource &&
+        !checkManifestFirst &&
         !(await iiifScopeExists(db, params, imageId))))
   ) {
     let message = 'Not found'
