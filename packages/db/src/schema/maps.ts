@@ -94,6 +94,9 @@ export const maps = pgTable(
     index().on(table.checksum),
     index('maps_image_id_idx').on(table.imageId),
     index('maps_created_at_image_id_idx').on(table.createdAt, table.imageId),
+    index('maps_latest_id_idx')
+      .on(table.id)
+      .where(sql`${table.latest} = true`),
     index('maps_latest_image_id_idx')
       .on(table.imageId)
       .where(sql`${table.latest} = true`),
