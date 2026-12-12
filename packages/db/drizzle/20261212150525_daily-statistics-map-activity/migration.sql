@@ -1,0 +1,1 @@
+CREATE INDEX "maps_created_at_image_id_idx" ON "maps" ("created_at","image_id");
