@@ -1118,7 +1118,9 @@ export async function resolveImageServices(
       .select({ services: links.imageServiceUris })
       .from(links)
       .where(arrayContains(links.imageServiceUris, [serviceUris[0]]))
-      .orderBy(links.manifestId, links.canvasId)
+      // Sort matches as a pair so Postgres can use the URI GIN index.
+      // Ordering by separate columns can scan the entire ID index on a miss.
+      .orderBy(sql`row(${links.manifestId}, ${links.canvasId})`)
       .limit(1)
     if (group?.services) {
       serviceUris = group.services
