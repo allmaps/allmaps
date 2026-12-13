@@ -1,6 +1,7 @@
 import {
   LiveImportError,
   liveMapTarget,
+  parseMapOverwrite,
   resolveMapImages,
   saveMapsToLive
 } from '@allmaps/api-shared/map-imports'
@@ -307,42 +308,37 @@ export function createMapsRoutes(
     )
     .post(
       '/maps',
-      async ({ body, env, set }) => {
+      ({ request, body, env, set }) => {
         setCacheControl(set, 'private-no-store')
-        return queueMapUpload(body, env, 'replace-maps')
+        const overwrite = parseMapOverwrite(request.url)
+        return queueMapUpload(
+          body,
+          env,
+          overwrite ? 'replace-maps' : 'save-maps-if-empty'
+        )
       },
       {
         admin: true,
         detail: {
           ...adminDetail,
-          summary: 'Replace maps on one or more images',
+          summary: 'Import maps on one or more images',
           description:
-            '**Replace all current maps on each submitted image.** Send one `GeoreferencedMap` object or an array of them. Include every map you want to keep on each image. Returns an empty HTTP 202 after the complete upload is queued. A background worker resolves images, saves maps, and schedules parent manifests. Allmaps admins only.',
+            '**By default, this replaces all current maps on each submitted image.** Set `overwrite=false` to skip images that already have maps at save time. Send one `GeoreferencedMap` object or an array of them. Include every map you want to keep on each image. Returns an empty HTTP 202 after the complete upload is queued. A background worker resolves images, saves maps, and schedules parent manifests. Allmaps admins only.',
+          parameters: [
+            {
+              name: 'overwrite',
+              in: 'query',
+              required: false,
+              schema: { type: 'boolean', default: true },
+              description:
+                'Set to false to skip images that already have maps at save time.'
+            }
+          ],
           responses: {
             202: { description: 'Map upload accepted for processing' },
+            400: { description: 'Invalid map or overwrite parameter' },
             413: { description: 'Map upload exceeds 100 KiB' },
             503: { description: 'Map import queue is unavailable' }
-          },
-          tags: ['Maps'],
-          requestBody: replaceMapsRequestBody
-        }
-      }
-    )
-    .post(
-      '/maps/if-empty',
-      ({ body, env, set }) => {
-        setCacheControl(set, 'private-no-store')
-        return queueMapUpload(body, env, 'save-maps-if-empty')
-      },
-      {
-        admin: true,
-        detail: {
-          ...adminDetail,
-          summary: 'Import maps only on images without maps',
-          description:
-            'Queue an upload. Live skips each image that already has maps when the import is saved.',
-          responses: {
-            202: { description: 'Map upload accepted for processing' }
           },
           tags: ['Maps'],
           requestBody: replaceMapsRequestBody

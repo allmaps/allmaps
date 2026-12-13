@@ -132,7 +132,7 @@ export const importMaps = command(
           }
 
           const response = await restFetch(
-            overwriteExisting ? '/maps' : '/maps/if-empty',
+            overwriteExisting ? '/maps' : '/maps?overwrite=false',
             {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },

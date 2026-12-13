@@ -300,10 +300,13 @@ refresh an existing IIIF resource.
 Georeference imports through `POST /maps` and `PATCH /maps/:mapId` require an
 Allmaps admin. `POST /maps` validates the complete upload (up to 100 KiB) and
 returns an empty HTTP 202 after the IIIF queue accepts it. The processing Worker
-resolves image services, replaces the maps in Live, and schedules parent manifest
-imports. Concurrent replacements for the same image apply in completion order.
-Use `POST /maps/if-empty` with the same body to skip images that already have
-maps at save time. The Console uses this endpoint for “Import only images without maps”.
+resolves image services, saves maps in Live, and schedules parent manifest imports.
+By default (`overwrite=true`), each upload replaces all maps on each submitted
+image. Concurrent replacements for the same image apply in completion order.
+Use `POST /maps?overwrite=false` with the same body to skip images that already
+have maps at save time. Console uses this option for “Import only images without maps”.
+Invalid or repeated `overwrite` values return HTTP 400 before queueing.
+
 `PATCH /maps/:mapId` waits for Live to save the update and returns the saved map.
 REST, the processing Worker and Live use the same `LIVE_IMPORT_SECRET`.
 See the [Live API setup instructions](../live/README.md#configure-http-imports).
