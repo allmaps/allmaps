@@ -16,6 +16,7 @@ const { default: Toggle } =
 const { default: StarToggle } =
   await import('../src/lib/components/ui/star-toggle/star-toggle.svelte')
 const { default: MenuCheckbox } = await import('./fixtures/MenuCheckbox.svelte')
+const { Pagination } = await import('../src/lib/pagination.ts')
 const { default: CatalogCombobox } =
   await import('./fixtures/CatalogCombobox.svelte')
 const { default: CatalogSelect } =
@@ -164,6 +165,21 @@ test('toggle buttons expose their controlled state and accessible name', () => {
   assert.match(toggle.body, /aria-label="Map labels"/)
   assert.match(star.body, /aria-label="Star map"/)
   assert.match(star.body, /<button[^>]*disabled/)
+})
+
+test('pagination renders a named range with the current page before hydration', () => {
+  const { body } = render(Pagination, {
+    props: {
+      count: 322,
+      perPage: 20,
+      page: 6,
+      'aria-label': 'Collection pages'
+    }
+  })
+  assert.match(body, /<nav[^>]*aria-label="Collection pages"/)
+  assert.match(body, /aria-label="Page 7"[^>]*aria-current="page"/)
+  assert.match(body, /aria-label="Page 17"/)
+  assert.match(body, /data-slot="pagination-ellipsis"[^>]*aria-hidden="true"/)
 })
 
 test('a combobox renders its selected label and form value before hydration', () => {
