@@ -59,6 +59,11 @@
     "./geocoder": "./dist/geocoder.js",
     "./projections": "./dist/projections.js",
     "./css/*": "./dist/css/*",
+    "./combobox": {
+      "types": "./dist/combobox.d.ts",
+      "svelte": "./dist/combobox.js",
+      "default": "./dist/combobox.js"
+    },
     "./select": {
       "types": "./dist/select.d.ts",
       "svelte": "./dist/select.js",
