@@ -3,11 +3,8 @@ import postgres from 'postgres'
 import type { DbRow } from '@allmaps/api-shared/types'
 
 export type RawExportRow = {
-  id: string
-  image_id: string
   checksum: string
   image_checksum: string
-  version: number
   created_at: Date
   updated_at: Date
   map: DbRow['map']
@@ -18,12 +15,14 @@ export type RawExportRow = {
 }
 
 export type StreamMapsOptions = {
+  includeImageMetadata: boolean
   batchSize: number
   databaseUrl: string
   onRow: (row: DbRow) => Promise<void>
 }
 
 export async function streamMaps({
+  includeImageMetadata,
   batchSize,
   databaseUrl,
   onRow
@@ -33,19 +32,7 @@ export async function streamMaps({
   })
 
   try {
-    const cursor = sql<RawExportRow[]>`
-      select
-        maps.id,
-        maps.image_id,
-        maps.checksum,
-        maps.image_checksum,
-        maps.version,
-        maps.created_at,
-        maps.updated_at,
-        maps.data as map,
-        ST_AsGeoJSON(maps.geo_mask)::json as geo_mask,
-        maps.scale,
-        maps.area,
+    const image = sql`
         jsonb_build_object(
           'id', images.id,
           'uri', images.uri,
@@ -68,8 +55,9 @@ export async function streamMaps({
             )
           end,
           'canvases', coalesce(canvases_agg.canvases, '[]'::jsonb)
-        ) as image
-      from maps
+        )
+    `
+    const imageJoins = sql`
       left join iiif.images on images.id = maps.image_id
       left join organization_urls
         on organization_urls.url = images.domain
@@ -102,6 +90,20 @@ export async function streamMaps({
         ) manifests_agg on true
         where canvases_to_images.image_id = images.id
       ) canvases_agg on true
+    `
+    const cursor = sql<RawExportRow[]>`
+      select
+        maps.checksum,
+        maps.image_checksum,
+        maps.created_at,
+        maps.updated_at,
+        maps.data as map,
+        ST_AsGeoJSON(maps.geo_mask)::json as geo_mask,
+        maps.scale,
+        maps.area,
+        ${includeImageMetadata ? image : sql`null`} as image
+      from maps
+      ${includeImageMetadata ? imageJoins : sql``}
       where maps.latest = true
         and maps.geo_mask is not null
       order by maps.updated_at desc

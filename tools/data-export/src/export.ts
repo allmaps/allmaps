@@ -12,15 +12,20 @@ import type { DataExportWriters } from './writers.ts'
 const dataExportOrganizationPlans = new Set(['supporter', 'innovator'])
 
 export async function exportData(env: DataExportEnv) {
+  const tilesOnly = env.DATA_EXPORT_MODE === 'pmtiles'
   const writers = await createDataExportWriters({
-    outputDirectory: env.DATA_EXPORT_OUTPUT_DIR
+    outputDirectory: env.DATA_EXPORT_OUTPUT_DIR,
+    tilesOnly
   })
-  const organizationWriters = createOrganizationDataExportWriters({
-    outputDirectory: env.DATA_EXPORT_OUTPUT_DIR
-  })
+  const organizationWriters = tilesOnly
+    ? undefined
+    : createOrganizationDataExportWriters({
+        outputDirectory: env.DATA_EXPORT_OUTPUT_DIR
+      })
 
   try {
     await streamMaps({
+      includeImageMetadata: !tilesOnly,
       batchSize: env.DATA_EXPORT_BATCH_SIZE,
       databaseUrl: env.DATABASE_URL,
       async onRow(row) {
@@ -30,7 +35,7 @@ export async function exportData(env: DataExportEnv) {
           await writers.writeMap(map)
 
           const organizationSlug = getDataExportOrganizationSlug(row)
-          if (organizationSlug) {
+          if (organizationWriters && organizationSlug) {
             await organizationWriters.writeMap(organizationSlug, map)
           }
         } catch (error) {
@@ -41,7 +46,7 @@ export async function exportData(env: DataExportEnv) {
       }
     })
   } finally {
-    await Promise.all([writers.close(), organizationWriters.close()])
+    await Promise.all([writers.close(), organizationWriters?.close()])
   }
 }
 

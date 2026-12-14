@@ -9,6 +9,7 @@ export const dataExportEnvSchema = databaseEnvSchema.merge(
       .string()
       .url()
       .default('https://annotations.allmaps.org'),
+    DATA_EXPORT_MODE: z.enum(['full', 'pmtiles']).default('full'),
     DATA_EXPORT_OUTPUT_DIR: z.string().min(1).default('./data'),
     DATA_EXPORT_BATCH_SIZE: z.coerce.number().int().positive().default(500),
     DATA_EXPORT_R2_DESTINATION: z.string().min(1).default('r2:allmaps-files')
