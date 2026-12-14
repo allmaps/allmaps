@@ -20,6 +20,27 @@ until it has an explicit cache decision. Mutation routes are enumerated too.
 - Elevated limits and organization member/admin representations retain their
   existing private policies, in addition to the credential safeguard.
 
+## Rate limits on uncached reads
+
+The Workers check GET and HEAD requests after the public cache lookup and
+before opening a database connection. Cache hits, authentication endpoints,
+internal routes, writes and preflight requests are excluded.
+
+- Annotations `/?url=…` has a separate limit of 20 requests per minute per IP.
+  Excess requests receive HTTP 429 with `Retry-After: 60` before the external
+  IIIF fetch. Clients that know the Allmaps ID can use the resource URL directly.
+- Other reads share a threshold of 120 requests per minute per IP across REST
+  and Annotations. Exceeding it only logs `Uncached API read threshold exceeded`.
+  To watch live, run `pnpm exec wrangler tail --search "Uncached API read threshold exceeded"`
+  from either API directory. Add `--env dev` for development. Stored Worker logs
+  remain disabled.
+
+[Cloudflare rate limit counters](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+are approximate and local to each Cloudflare location. Both Workers use the
+same read namespace within each environment. Development and production use
+separate namespaces. Requests proceed when `CF-Connecting-IP` is absent or
+the binding fails.
+
 ## Public TTLs
 
 | Preset | Browser max-age | Shared s-maxage | stale-while-revalidate |
