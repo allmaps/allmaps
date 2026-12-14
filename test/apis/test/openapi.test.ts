@@ -129,6 +129,15 @@ describe('API references', () => {
     const { paths } = await response.json()
 
     const replaceMaps = paths['/maps'].post
+    expect(paths['/maps/if-empty']).toBeUndefined()
+    expect(replaceMaps.parameters).toContainEqual(
+      expect.objectContaining({
+        name: 'overwrite',
+        in: 'query',
+        required: false,
+        schema: { type: 'boolean', default: true }
+      })
+    )
     const replaceBody = replaceMaps.requestBody.content['application/json']
     expect(
       validateGeoreferencedMap(replaceBody.examples.single.value)

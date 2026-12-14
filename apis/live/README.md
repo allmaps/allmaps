@@ -2,13 +2,14 @@
 
 The Editor uses WebSockets for collaborative edits. Georeference imports use
 the REST API's admin-only `POST /maps` and `PATCH /maps/:mapId`. After checking
-the admin session, REST queues map replacements and forwards individual map
-updates to Live. The processing Worker sends queued replacements to Live. Live
+the admin session, REST queues map uploads and forwards individual map
+updates to Live. The processing Worker sends queued uploads to Live. Live
 checks the service credential before parsing either request.
 
 ## Configure HTTP imports
 
-The authenticated `POST /maps/if-empty` route performs the empty-image check
+The authenticated `POST /maps` route replaces maps by default (`overwrite=true`).
+With `POST /maps?overwrite=false`, Live checks each image for existing maps
 under the same database lock as the ShareDB write. It returns the submitted
 image URIs whose maps are saved, including identical uploads on retry. The
 Worker uses these URIs to schedule parent manifests.

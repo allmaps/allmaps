@@ -1,5 +1,6 @@
 export { createSavedEditPublisher } from './saved-edit.ts'
 import express, { type ErrorRequestHandler, type RequestHandler } from 'express'
+import { parseMapOverwrite } from '@allmaps/api-shared/map-imports'
 import { matchesServiceAuthorization } from '@allmaps/api-shared/service-auth'
 import type { LiveEnv } from '@allmaps/env/live'
 import http from 'node:http'
@@ -53,24 +54,16 @@ export function createLiveServer(
   })
 
   app.post('/maps', requireImportSecret, parseImportBody, async (req, res) => {
+    const overwrite = parseMapOverwrite(req.originalUrl)
     const mapOrMaps = validateGeoreferencedMap(req.body)
     const maps = Array.isArray(mapOrMaps) ? mapOrMaps : [mapOrMaps]
-    res.send(await shareDb.saveMaps(maps))
+    const saved = await shareDb.saveMaps(maps, !overwrite)
+    res.json(
+      overwrite
+        ? saved
+        : saved.flatMap((image) => image.submittedImageUris ?? [])
+    )
   })
-
-  app.post(
-    '/maps/if-empty',
-    requireImportSecret,
-    parseImportBody,
-    async (req, res) => {
-      const input = validateGeoreferencedMap(req.body)
-      const saved = await shareDb.saveMaps(
-        Array.isArray(input) ? input : [input],
-        true
-      )
-      res.json(saved.flatMap((image) => image.submittedImageUris ?? []))
-    }
-  )
 
   app.patch<{ mapId: string }>(
     '/maps/:mapId',

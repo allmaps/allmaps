@@ -226,17 +226,31 @@ test('queues manifest work only after a map update succeeds', async () => {
   vi.mocked(uploadedMapManifestTasks).mockResolvedValue([])
 })
 
-test('queues the write-time empty-image condition', async () => {
+test.each([
+  ['true', 'replace-maps'],
+  ['false', 'save-maps-if-empty']
+])('queues the correct upload for overwrite=%s', async (overwrite, type) => {
   const { app, sendBatch } = createImportApp('admin')
-  const response = await app.handle(request('/maps/if-empty', fixtureMap))
+  const response = await app.handle(
+    request('/maps?overwrite=' + overwrite, fixtureMap)
+  )
   expect(response.status).toBe(202)
   expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
-    {
-      contentType: 'json',
-      body: { type: 'save-maps-if-empty', maps: [fixtureMap] }
-    }
+    { contentType: 'json', body: { type, maps: [fixtureMap] } }
   ])
 })
+
+test.each(['', '0', 'FALSE', 'yes', 'true&overwrite=false'])(
+  'rejects invalid overwrite=%s before queueing',
+  async (value) => {
+    const { app, sendBatch } = createImportApp('admin')
+    const response = await app.handle(
+      request('/maps?overwrite=' + value, fixtureMap)
+    )
+    expect(response.status).toBe(400)
+    expect(sendBatch).not.toHaveBeenCalled()
+  }
+)
 
 test('accepts a complete map replacement only after the queue accepts it', async () => {
   const { app, sendBatch } = createImportApp('admin')
