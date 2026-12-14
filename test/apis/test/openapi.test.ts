@@ -9,6 +9,7 @@ import { nodeAdapter } from '../../../tools/apis/src/node-adapter.ts'
 import { createTestContext, type TestContext } from './helpers/context.ts'
 
 describe('API references', () => {
+  const schemasBaseUrl = 'https://schemas.example.org'
   const docsBaseUrl = 'https://docs.example.org'
   const homepageBaseUrl = 'https://example.org'
   const termsUrl = new URL('/terms#hosted-allmaps-services', homepageBaseUrl)
@@ -28,6 +29,7 @@ describe('API references', () => {
     const { db, betterAuth } = context
     const env = parseRestEnv({
       ...context.env,
+      PUBLIC_SCHEMAS_BASE_URL: schemasBaseUrl,
       PUBLIC_DOCS_BASE_URL: docsBaseUrl,
       PUBLIC_HOMEPAGE_BASE_URL: homepageBaseUrl
     })
@@ -119,7 +121,7 @@ describe('API references', () => {
     }
   )
 
-  it('publishes valid map examples for REST writes', async () => {
+  it('publishes configured schema references and valid examples for REST writes', async () => {
     const reference = references.find(({ name }) => name === 'REST')!
     const response = await reference.handle(
       new Request(reference.baseUrl + '/openapi.json')
@@ -139,6 +141,14 @@ describe('API references', () => {
 
     const updateBody =
       paths['/maps/{mapId}'].patch.requestBody.content['application/json']
+    const mapSchemas = [2, 1].map((version) => ({
+      $ref: `${schemasBaseUrl}/map/${version}/schema.json`
+    }))
+    expect(replaceBody.schema.anyOf).toEqual([
+      ...mapSchemas,
+      ...mapSchemas.map((items) => ({ type: 'array', items }))
+    ])
+    expect(updateBody.schema.anyOf).toEqual(mapSchemas)
     expect(validateGeoreferencedMap(updateBody.example)).toMatchObject({
       type: 'GeoreferencedMap'
     })

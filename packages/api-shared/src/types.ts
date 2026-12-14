@@ -95,7 +95,27 @@ export type ThumbnailMetadata = {
 
 // Row type returned by Drizzle queries
 
+type AnalysisFindingCode = { type: 'info' | 'warning' | 'error'; code: string }
+type AnalysisDistortion = { log2sigma?: number; angularDegrees?: number }
+export type MapAnalysis = {
+  summary: {
+    warnings: string[]
+    errors: string[]
+  }
+  shearDegrees?: { x: number; y: number }
+  findings: (AnalysisFindingCode & {
+    message: string
+    resourcePoint?: [number, number]
+    geoPoint?: [number, number]
+    gcpIndex?: number
+    maskPointIndex?: number
+    distortion?: AnalysisDistortion
+  })[]
+  meanDistortion?: AnalysisDistortion
+}
+
 export type DbRow = {
+  analysis?: MapAnalysis['summary'] | null
   map: DbMap
   geoMask: Polygon
   prominentColors?: ProminentColor[] | null
@@ -103,6 +123,7 @@ export type DbRow = {
     id: string
     uri: string
     embedded: boolean
+    thumbnails?: ThumbnailMetadata | null
     organizationUrl: {
       url: string
       organization: {
@@ -138,6 +159,7 @@ export type DbRow = {
 export type ApiMap = GeoreferencedMap & {
   geoMask?: Polygon
   _allmaps?: {
+    analysis?: MapAnalysis['summary']
     prominentColors?: ProminentColor[]
     id: string
     version: string
@@ -145,6 +167,13 @@ export type ApiMap = GeoreferencedMap & {
       | {
           id: string
           version: string
+          thumbnail?: {
+            id: string
+            type: 'Image'
+            format: 'image/webp'
+            width: number
+            height: number
+          }[]
           canvases: {
             id: string
             manifests: {

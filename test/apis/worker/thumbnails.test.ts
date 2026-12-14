@@ -5,7 +5,7 @@ import { schema } from '@allmaps/db'
 import { missingThumbnails } from '@allmaps/api-shared/db'
 import { generateId } from '../../../packages/id/src/index.ts'
 import { Image } from '@allmaps/iiif-parser'
-import { createThumbnailPublisher } from '../../../apis/live/src/thumbnail-publisher.ts'
+import { createThumbnailPublisher } from '../../../apis/live/src/map-processing-publisher.ts'
 import AllmapsShareDB from '../../../apis/live/src/sharedb/sharedb.ts'
 import { storeImage } from '../../../packages/api-shared/src/queries/iiif.ts'
 import { createTestContext } from '../test/helpers/context.ts'
@@ -163,6 +163,7 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
       publishThumbnails(db, { put }, backfillCodecs, imageId)
     ).rejects.toThrow('R2 unavailable')
     expect(await metadata()).toBeUndefined()
+    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnail')
     expect(put).toHaveBeenCalledTimes(2)
     put.mockClear()
     fetchFn.mockClear()
@@ -187,28 +188,47 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
       })
     }
     const published = await metadata()
+    const sizes = [
+      { size: 256, width: 256, height: 128 },
+      { size: 512, width: 512, height: 256 },
+      { size: 1024, width: 800, height: 400 }
+    ]
     expect(published).toMatchObject({
       sourceChecksum: (await image())!.checksum,
       processorVersion: 1,
-      value: {
-        sizes: [
-          { size: 256, width: 256, height: 128 },
-          { size: 512, width: 512, height: 256 },
-          { size: 1024, width: 800, height: 400 }
-        ]
-      }
+      value: { sizes }
     })
     expect(published?.computedAt).toBeInstanceOf(Date)
+
+    const setPublishedSizes = (publishedSizes: typeof sizes) =>
+      db
+        .update(schema.derivedMetadata)
+        .set({ value: { sizes: publishedSizes } })
+        .where(
+          and(
+            eq(schema.derivedMetadata.imageId, imageId),
+            eq(schema.derivedMetadata.kind, 'thumbnails')
+          )
+        )
+    await setPublishedSizes([])
+    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnail')
+    await setPublishedSizes([sizes[2], sizes[0], sizes[1]])
+    const thumbnails = sizes.map(({ size, width, height }) => ({
+      id: `${env.PUBLIC_THUMBNAILS_BASE_URL}/${imageId}/${size}.webp`,
+      type: 'Image',
+      format: 'image/webp',
+      width,
+      height
+    }))
     const mapResponse = await apiMap()
-    expect(mapResponse).toHaveProperty('_allmaps.image.id')
     expect(mapResponse).not.toHaveProperty('_allmaps.image.thumbnails')
+    expect(mapResponse).toHaveProperty('_allmaps.image.thumbnail', thumbnails)
     const annotation = await annotations.handle(
       new Request(`${env.PUBLIC_ANNOTATIONS_BASE_URL}/maps/${map.id}`)
     )
-    const annotationResponse = await annotation.json()
-    expect(annotationResponse).toHaveProperty('body._allmaps.image.id')
-    expect(annotationResponse).not.toHaveProperty(
-      'body._allmaps.image.thumbnails'
+    expect(await annotation.json()).toHaveProperty(
+      'body._allmaps.image.thumbnail',
+      thumbnails
     )
     for (const path of ['/images', `/images/${imageId}`]) {
       const response = await rest.handle(
@@ -224,6 +244,7 @@ it('retries partial R2 writes before marking a georeferenced image ready', async
     await storeImage(db, source)
     expect(await missingThumbnails(db, 'image', imageId)).toEqual([])
     await storeImage(db, { ...source, width: 1200 })
+    expect(await apiMap()).not.toHaveProperty('_allmaps.image.thumbnail')
     expect(await missingThumbnails(db, 'image', imageId)).toEqual([
       { id: imageId }
     ])
@@ -375,6 +396,32 @@ it('queues thumbnails after an edit without a footprint commits and recovers on 
     await close()
   }
 })
+
+it.for([true, false])(
+  'honors THUMBNAILS_ENABLED=%s in the local API runner',
+  async (enabled, { onTestFinished }) => {
+    const sendBatch = vi.fn()
+    const { close } = await createTestContext({
+      seed: 'map',
+      thumbnailsEnabled: enabled,
+      processingQueue: { sendBatch }
+    })
+    onTestFinished(close)
+    if (enabled) {
+      expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
+        {
+          body: {
+            type: 'thumbnail',
+            imageId: await generateId(fixtureMap.resource.id)
+          },
+          contentType: 'json'
+        }
+      ])
+    } else {
+      expect(sendBatch).not.toHaveBeenCalled()
+    }
+  }
+)
 
 it('enables the Live publisher only with a secure REST URL and service credential', () => {
   const options = {

@@ -3,7 +3,11 @@ import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import { schema, type Db, type DbOrTx } from '@allmaps/db'
 import { generateId } from '@allmaps/id'
 import { generateIiifChecksum, Image } from '@allmaps/iiif-parser'
-import { fetchIiifDocument, storeImage } from './queries/iiif.js'
+import {
+  fetchIiifDocument,
+  storeImage,
+  type PublisherFetch
+} from './queries/iiif.js'
 import {
   missingThumbnails,
   thumbnailEligible,
@@ -15,6 +19,11 @@ import {
   type JpegDecoder
 } from './thumbnail-source.js'
 
+export {
+  PublisherHtmlError,
+  isPublisherChallenge,
+  type PublisherFetch
+} from './queries/iiif.js'
 export { thumbnailSource, type ThumbnailInput }
 
 export const thumbnailSizes = [256, 512, 1024] as const
@@ -31,6 +40,7 @@ export type ThumbnailEncoder = (input: ThumbnailInput) => Promise<
 
 type ThumbnailCodecs = {
   decodeJpeg: JpegDecoder
+  publisherFetch?: PublisherFetch
   encodeThumbnails: ThumbnailEncoder
 }
 
@@ -44,7 +54,11 @@ export type ThumbnailBucket = {
   ): Promise<unknown>
 }
 
-async function saveMissingImageInfo(db: DbOrTx, imageId: string) {
+async function saveMissingImageInfo(
+  db: DbOrTx,
+  imageId: string,
+  publisherFetch?: PublisherFetch
+) {
   const { images } = schema
   const missing = and(
     eq(images.id, imageId),
@@ -63,7 +77,8 @@ async function saveMissingImageInfo(db: DbOrTx, imageId: string) {
     url.href,
     'image',
     [url.hostname],
-    AbortSignal.timeout(30000)
+    AbortSignal.timeout(30000),
+    publisherFetch
   )
   const declaredUri = Image.parse(data).uri
   if (declaredUri !== source.uri || (await generateId(declaredUri)) !== imageId)
@@ -91,7 +106,7 @@ export async function publishThumbnails(
   const lock = sql`select pg_advisory_xact_lock(5231, hashtext(${imageId}))`
   await db.transaction(async (tx) => {
     await tx.execute(lock)
-    await saveMissingImageInfo(tx, imageId)
+    await saveMissingImageInfo(tx, imageId, codecs.publisherFetch)
   })
   return db.transaction(async (tx) => {
     // Serialize only thumbnail workers for this image. Edits can still commit during rendering.
@@ -114,7 +129,8 @@ export async function renderThumbnails(
   if (!source?.data) return
   const thumbnail = await thumbnailSource(
     Image.parse(source.data),
-    codecs.decodeJpeg
+    codecs.decodeJpeg,
+    codecs.publisherFetch
   )
   const thumbnails = await codecs
     .encodeThumbnails(thumbnail.input)

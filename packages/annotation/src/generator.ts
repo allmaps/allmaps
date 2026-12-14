@@ -114,8 +114,11 @@ function generateDates(georeferencedMap: GeoreferencedMapAllVersions) {
   }
 }
 
-function generateContext() {
+function generateContext(hasAllmapsMetadata: boolean) {
   return [
+    ...(hasAllmapsMetadata
+      ? ['https://schemas.allmaps.org/annotation-metadata/1/context.json']
+      : []),
     'http://iiif.io/api/extension/georef/1/context.json',
     'http://iiif.io/api/presentation/3/context.json'
   ]
@@ -175,7 +178,7 @@ function generateGeoreferenceAnnotation(
   return {
     id: georeferencedMap.id,
     type: 'Annotation',
-    '@context': generateContext(),
+    '@context': generateContext(_allmaps != null),
     ...generateDates(georeferencedMap),
     motivation: 'georeferencing' as const,
     target,

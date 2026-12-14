@@ -30,6 +30,7 @@ export async function createTestContext(
     dataDir?: string
     seed?: 'map' | 'demo'
     processingQueue?: ProcessingQueue
+    thumbnailsEnabled?: boolean
   } = {},
   template?: Blob
 ) {
@@ -48,7 +49,9 @@ export async function createTestContext(
         : await openAsBlob(inject('databaseTemplate'))),
     processingQueue: options.processingQueue,
     environment: apiEnvironment(
-      createTestEnvironment(),
+      createTestEnvironment({
+        THUMBNAILS_ENABLED: String(options.thumbnailsEnabled ?? false)
+      }),
       'pglite',
       options.dataDir ?? 'api-test'
     ),

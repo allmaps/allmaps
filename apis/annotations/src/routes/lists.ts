@@ -106,6 +106,7 @@ export function createListsRoutes(
         )
         const page = await queryListGeoreferenceAnnotations(
           env.PUBLIC_ANNOTATIONS_BASE_URL,
+          env.PUBLIC_THUMBNAILS_BASE_URL,
           db,
           params.username,
           params.listId,

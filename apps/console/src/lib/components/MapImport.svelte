@@ -35,11 +35,13 @@
     reviewFailed?: boolean
     changed?: boolean
     importFailed?: boolean
+    queued?: boolean
     imported?: Extract<MapImportResult, { status: 'imported' }>
   }
 
   type ImportSummary = {
     total: number
+    queued: number
     imported: number
     skipped: number
     failed: number
@@ -64,7 +66,9 @@
   const remaining = $derived(
     images.filter(
       (image) =>
-        !image.exceedsSaveLimit && !reviews.get(image.imageId)?.imported
+        !image.exceedsSaveLimit &&
+        !reviews.get(image.imageId)?.imported &&
+        !reviews.get(image.imageId)?.queued
     )
   )
   async function prepareFile(files: FileList) {
@@ -130,6 +134,7 @@
         return (
           !exceedsSaveLimit &&
           !review?.imported &&
+          !review?.queued &&
           (!review?.existing || review.reviewFailed)
         )
       })
@@ -172,7 +177,9 @@
 
   function recordImportResult(outcome: MapImportResult) {
     const review = reviews.get(outcome.imageId)
-    if (outcome.status === 'imported') {
+    if (outcome.status === 'queued') {
+      reviews.set(outcome.imageId, { queued: true })
+    } else if (outcome.status === 'imported') {
       reviews.set(outcome.imageId, { imported: outcome })
     } else if (outcome.status === 'conflict') {
       const changed =
@@ -198,7 +205,13 @@
 
     pending = 'importing'
     message = ''
-    summary = { total: queue.length, imported: 0, skipped: 0, failed: 0 }
+    summary = {
+      total: queue.length,
+      queued: 0,
+      imported: 0,
+      skipped: 0,
+      failed: 0
+    }
     try {
       for (
         let index = 0;
@@ -216,7 +229,8 @@
         })
         for (const outcome of results) {
           recordImportResult(outcome)
-          if (outcome.status === 'imported') summary.imported++
+          if (outcome.status === 'queued') summary.queued++
+          else if (outcome.status === 'imported') summary.imported++
           else if (outcome.status === 'conflict') summary.skipped++
           else summary.failed++
         }
@@ -356,12 +370,15 @@
         </button>
       </div>
       {#if summary}
-        {@const processed = summary.imported + summary.skipped + summary.failed}
+        {@const processed =
+          summary.queued + summary.imported + summary.skipped + summary.failed}
         <p
           aria-live="polite"
           class="rounded-md bg-gray-50 px-3 py-2 text-sm text-gray-700"
         >
-          Processed {processed} of {summary.total} · {summary.imported} imported
+          Images {processed} of {summary.total} · {summary.queued} queued
+          {#if summary.imported}
+            · {summary.imported} imported{/if}
           {#if summary.skipped}
             · {summary.skipped} conflicts skipped
           {/if}
@@ -431,7 +448,12 @@
             <p class="truncate text-gray-800" title={image.imageUri}>
               {image.imageUri}
             </p>
-            {#if importedMapCount}
+            {#if review?.queued}
+              <p class="mt-1 text-gray-700">
+                Queued {incomingMapCount}
+                {incomingMapCount === 1 ? 'map' : 'maps'}
+              </p>
+            {:else if importedMapCount}
               <p class="mt-1 text-green-700">
                 Imported {importedMapCount}
                 {importedMapCount === 1 ? 'map' : 'maps'}

@@ -82,9 +82,17 @@ dry-run URL substitutions and invoke the same single-image migration per result.
 
 ## Image thumbnails
 
-Request a published WebP at `https://thumbnails.allmaps.org/{imageId}/{size}.webp`
-using the canonical image ID and a size of `256`, `512`, or `1024`.
-For development, use `dev.thumbnails.allmaps.org`.
+Maps and annotation bodies include `_allmaps.image.thumbnail` when the source
+image has a current, nonempty set of published thumbnails. Each entry follows the
+[IIIF Presentation 3 thumbnail format](https://iiif.io/api/presentation/3.0/#thumbnail)
+and includes the WebP URL as `id`, `type: "Image"`, `format: "image/webp"`,
+and the encoded `width` and `height` in pixels. Entries
+are ordered by rendition size (256, 512, 1024). An image smaller than a requested
+size keeps its original dimensions.
+
+The API builds each URL from `PUBLIC_THUMBNAILS_BASE_URL`, the canonical image
+ID, and the rendition size, for example
+`https://thumbnails.allmaps.org/{imageId}/512.webp`.
 
 ## Map colors
 
@@ -95,6 +103,15 @@ mask. The API rounds each share to at most three decimal places.
 A result such as `[{"rgb":[224,210,180],"share":0.65}]` means that
 65% of sampled pixels belong to that color group. The API omits the field
 while a replacement is pending. A mask with no sampled pixels yields `[]`.
+
+## Map analysis
+
+Maps and annotation bodies include `_allmaps.analysis` once the current map
+revision has been analyzed. Each warning or error code appears once, even if
+it applies to several points. For example, a map with excessive affine shear
+can return `{"warnings":["polynomial1sheartoohigh"],"errors":[]}`. Both arrays
+are empty when the analyzer finds no issues. The API omits `analysis` while a
+result is pending or the map has fewer than three complete control points.
 
 ## Develop OAuth callback proxy
 
@@ -281,8 +298,14 @@ resource IDs must match configured organization domains. A scoped import can
 refresh an existing IIIF resource.
 
 Georeference imports through `POST /maps` and `PATCH /maps/:mapId` require an
-Allmaps admin. REST checks the current session, then forwards the import to Live
-using the shared `LIVE_IMPORT_SECRET`. Configure both services before deployment.
+Allmaps admin. `POST /maps` validates the complete upload (up to 100 KiB) and
+returns an empty HTTP 202 after the IIIF queue accepts it. The processing Worker
+resolves image services, replaces the maps in Live, and schedules parent manifest
+imports. Concurrent replacements for the same image apply in completion order.
+Use `POST /maps/if-empty` with the same body to skip images that already have
+maps at save time. The Console uses this endpoint for “Import only images without maps”.
+`PATCH /maps/:mapId` waits for Live to save the update and returns the saved map.
+REST, the processing Worker and Live use the same `LIVE_IMPORT_SECRET`.
 See the [Live API setup instructions](../live/README.md#configure-http-imports).
 
 Image import POSTs accept a service base URL or its `info.json` URL.

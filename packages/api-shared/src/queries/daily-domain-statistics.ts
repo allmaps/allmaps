@@ -16,8 +16,8 @@ export function validateStatisticsRange(from: string, through: string) {
     throw new Error('Use a range of at most ten years')
 }
 
-// Scan source history once for the whole range. These are retained-record
-// additions, not an authoritative audit of deleted or imported historical data.
+// Only images with a version in the range can have a first event there.
+// Check their entire retained history, including other maps on the same image.
 export async function backfillDailyStatistics(
   db: DbOrTx,
   from: string,
@@ -37,10 +37,19 @@ export async function backfillDailyStatistics(
     ), manifest_activity AS (
       SELECT coalesce(domain, '') AS domain, (created_at AT TIME ZONE 'UTC')::date AS day, count(*) AS added
       FROM iiif.manifests WHERE (created_at AT TIME ZONE 'UTC')::date BETWEEN ${from}::date AND ${through}::date GROUP BY 1, 2
+    ), images_in_range AS (
+      SELECT DISTINCT image_id FROM maps
+      WHERE created_at >= (${from}::date::timestamp AT TIME ZONE 'UTC')
+        AND created_at < ((${through}::date + 1)::timestamp AT TIME ZONE 'UTC')
     ), map_facts AS MATERIALIZED (
-      SELECT m.id, m.image_id, min(m.created_at) AS first_seen,
-        min(m.created_at) FILTER (WHERE m.geo_mask IS NOT NULL) AS first_footprint
-      FROM maps m GROUP BY m.id, m.image_id
+      SELECT i.image_id, facts.id, facts.first_seen, facts.first_footprint
+      FROM images_in_range i
+      CROSS JOIN LATERAL (
+        SELECT m.id, min(m.created_at) AS first_seen,
+          min(m.created_at) FILTER (WHERE m.geo_mask IS NOT NULL) AS first_footprint
+        FROM maps m WHERE m.image_id = i.image_id
+        GROUP BY m.id
+      ) facts
     ), map_activity AS (
       SELECT coalesce(i.domain, '') AS domain, (m.first_seen AT TIME ZONE 'UTC')::date AS day, count(*) AS added
       FROM map_facts m JOIN iiif.images i ON i.id = m.image_id

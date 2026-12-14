@@ -1,3 +1,4 @@
+import { processMapAnalysis } from '@allmaps/api-shared/map-analysis'
 import {
   enqueueMapColors,
   processMapColors
@@ -8,21 +9,34 @@ import {
   type WorkflowStep
 } from 'cloudflare:workers'
 import { NonRetryableError } from 'cloudflare:workflows'
+import { generateId } from '@allmaps/id/sync'
 import { ResourceFetchError } from '@allmaps/stdlib'
 import { getPgContext, type PgDb } from '@allmaps/db'
 import { ResponseError } from '@allmaps/api-shared'
 import {
+  batchImportTasks,
+  mapProcessors,
   processingTaskSchema,
   type ProcessingTask
 } from '@allmaps/api-shared/processing'
-import { missingThumbnails } from '@allmaps/api-shared/db'
+import {
+  liveMapTarget,
+  resolveMapImages,
+  saveMapsToLive
+} from '@allmaps/api-shared/map-imports'
+import {
+  missingThumbnails,
+  uploadedMapManifestTasks
+} from '@allmaps/api-shared/db'
 import { getMetadataProcessors } from '@allmaps/iiif-inspector'
 import { deriveMetadata, type MetadataPage } from './derive-metadata.js'
 import { importResource } from './import-resource.js'
 import { publishThumbnails } from '@allmaps/api-shared/thumbnails'
 
 export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
-  protected readonly thumbnailsEnabled: boolean = true
+  private get thumbnailsEnabled() {
+    return this.env.THUMBNAILS_ENABLED === 'true'
+  }
 
   private databaseStep<T extends Rpc.Serializable<T>>(
     step: WorkflowStep,
@@ -71,60 +85,28 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
       )
     let nextPage = await processPage(firstPage)
     if (nextPage?.scanId) {
-      await this.waitForManifestScan(
-        step,
-        id,
-        nextPage.checksum,
-        nextPage.scanId
-      )
+      await this.startManifestScan(step, id, nextPage.checksum, nextPage.scanId)
       return
     }
     while (nextPage) nextPage = await processPage(nextPage)
   }
 
-  private async waitForManifestScan(
+  private startManifestScan(
     step: WorkflowStep,
     manifestId: string,
     checksum: string,
     scanId: string
   ) {
     const workflows = this.env.PROCESS
-    const id = await step.do('Join manifest scan', async () => {
-      // A later submission can retry an exhausted scan. Concurrent callers
-      // choose the same successor and Cloudflare admits only one instance.
-      for (let attempt = 0; ; attempt++) {
-        const id = attempt ? scanId + '-' + attempt : scanId
-        const { errors } = await workflows.createBatch({
-          instances: [
-            {
-              id,
-              params: { type: 'scan-manifest', manifestId, checksum }
-            }
-          ]
-        })
-        if (!errors.length) return id
-        if (errors[0].code !== 10405) throw new Error(errors[0].message)
-        const existing = await workflows.get(id)
-        const { status } = await existing.status()
-        if (status !== 'errored' && status !== 'terminated') return id
-      }
-    })
-    for (let poll = 0; ; poll++) {
-      const result = await step.do('Check manifest scan ' + poll, async () => {
-        const instance = await workflows.get(id)
-        const { status, error } = await instance.status()
-        return { status, message: error?.message }
+    return step.do('Join manifest scan', async () => {
+      const params = { type: 'scan-manifest', manifestId, checksum } as const
+      const { errors } = await workflows.createBatch({
+        instances: [{ id: scanId, params }]
       })
-      if (result.status === 'complete') return
-      if (result.status === 'errored' || result.status === 'terminated')
-        throw new NonRetryableError(
-          result.message ?? 'Manifest scan ' + result.status
-        )
-      await step.sleep(
-        'Wait for manifest scan ' + poll,
-        poll ? '30 seconds' : '5 seconds'
-      )
-    }
+      if (!errors.length) return scanId
+      if (errors[0].code !== 10405) throw new Error(errors[0].message)
+      return joinWorkflow(workflows, scanId, params)
+    })
   }
 
   async run(event: WorkflowEvent<ProcessingTask>, step: WorkflowStep) {
@@ -132,6 +114,43 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
     if (!parsed.success)
       throw new NonRetryableError('Invalid IIIF processing message')
     const task = parsed.data
+    if (task.type === 'map-analysis') {
+      const { analyzeMap } = await import('./map-analysis.js')
+      await this.databaseStep(step, 'Analyze map revision', (db) =>
+        processMapAnalysis(db, task, analyzeMap)
+      )
+      return
+    }
+    if (task.type === 'replace-maps' || task.type === 'save-maps-if-empty') {
+      await this.databaseStep(step, 'Resolve uploaded images', (db) =>
+        resolveMapImages(db, task.maps)
+      )
+      const savedUris = await step.do('Save maps to Live', async () => {
+        const target = liveMapTarget(this.env)
+        if (task.type === 'save-maps-if-empty') {
+          target.url += '/if-empty'
+          const saved = await saveMapsToLive(target, task.maps)
+          if (
+            !Array.isArray(saved) ||
+            !saved.every((uri) => typeof uri === 'string')
+          )
+            throw new Error('Expected saved image URIs from Live')
+          return saved as string[]
+        }
+        await saveMapsToLive(target, task.maps)
+        return null
+      })
+      const savedMaps = savedUris
+        ? task.maps.filter((map) => savedUris.includes(map.resource.id))
+        : task.maps
+      if (!savedMaps.length) return
+      await this.databaseStep(step, 'Queue parent manifests', async (db) => {
+        const tasks = await uploadedMapManifestTasks(db, savedMaps)
+        for (const batch of batchImportTasks(tasks))
+          await this.env.IIIF_QUEUE.sendBatch(batch)
+      })
+      return
+    }
     if (task.type === 'map-colors') {
       if (!this.thumbnailsEnabled) return
       const { thumbnailDetector } = await import('./map-colors.js')
@@ -206,20 +225,65 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
   }
 }
 
+// A later submission can retry an exhausted Workflow. Concurrent callers
+// choose the same successor and Cloudflare admits only one instance.
+async function joinWorkflow(
+  workflows: Env['PROCESS'],
+  baseId: string,
+  params: ProcessingTask
+) {
+  let id = baseId
+  for (let attempt = 1; ; attempt++) {
+    const existing = await workflows.get(id)
+    const { status } = await existing.status()
+    if (status === 'unknown')
+      throw new Error('Unknown Workflow status for ' + id)
+    if (status !== 'errored' && status !== 'terminated') return id
+    id = baseId + '-' + attempt
+    const { errors } = await workflows.createBatch({
+      instances: [{ id, params }]
+    })
+    if (!errors.length) return id
+    if (errors[0].code !== 10405) throw new Error(errors[0].message)
+  }
+}
+
+function workflowId({ id, body }: Message<ProcessingTask>) {
+  if (body?.type !== 'map-analysis' || body.backfillMapVersion === undefined)
+    return id
+  // A revert can restore a checksum after a newer result replaced it.
+  const key = [body.imageId, body.mapId, body.checksum, body.backfillMapVersion]
+  return `analysis-v${mapProcessors.analysis.version}-${generateId(JSON.stringify(key), 32)}`
+}
+
 export default {
   async queue(batch: MessageBatch<ProcessingTask>, env: Env) {
-    const { errors } = await env.PROCESS.createBatch({
-      instances: batch.messages.map((message) => ({
-        id: message.id,
-        params: message.body
-      }))
-    })
-    // A redelivery can find the instance already running or completed.
-    const failedIndices = new Set(
-      errors.filter((error) => error.code !== 10405).map((error) => error.index)
+    const instances = batch.messages.map((message) => ({
+      id: workflowId(message),
+      params: message.body
+    }))
+    const { errors } = await env.PROCESS.createBatch({ instances })
+    const failed = new Set<number>()
+    await Promise.all(
+      errors.map(async ({ index, code }) => {
+        // 10415 duplicates an earlier entry in this same batch.
+        if (code === 10415) return
+        if (code !== 10405) {
+          failed.add(index)
+          return
+        }
+        const { id, params } = instances[index]
+        if (id === batch.messages[index].id) return // ordinary redelivery
+        try {
+          await joinWorkflow(env.PROCESS, id, params)
+        } catch (error) {
+          console.error('Failed to join analysis Workflow', id, error)
+          failed.add(index)
+        }
+      })
     )
     for (const [index, message] of batch.messages.entries()) {
-      if (failedIndices.has(index)) message.retry()
+      if (failed.has(index)) message.retry()
       else message.ack()
     }
   }

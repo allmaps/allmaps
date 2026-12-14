@@ -10,13 +10,16 @@ import { allowTestPort } from './helpers/isolation.ts'
 const importSecret = 'test-live-import-secret-never-use-in-production'
 const importRoutes = [
   ['/maps', 'POST'],
+  ['/maps/if-empty', 'POST'],
   ['/maps/map-id', 'PATCH']
 ] as const
 const cleanups: (() => Promise<void>)[] = []
 
 async function startLive(secret?: string) {
   const shareDb = {
-    saveMaps: vi.fn(async () => ({ saved: true })),
+    saveMaps: vi.fn(async () => [
+      { submittedImageUris: [fixtureMap.resource.id] }
+    ]),
     updateMap: vi.fn(async () => ({ updated: true })),
     onWebSocketConnection: vi.fn()
   }
@@ -116,6 +119,7 @@ test('accepts authenticated imports and preserves map validation', async () => {
     ).toBe(200)
   }
   expect(shareDb.saveMaps).toHaveBeenCalledWith([fixtureMap])
+  expect(shareDb.saveMaps).toHaveBeenCalledWith([fixtureMap], true)
   expect(shareDb.updateMap).toHaveBeenCalledWith('map-id', fixtureMap)
   expect(
     (

@@ -13,9 +13,10 @@ The app uses the root environment files for the REST, Annotations, Allmaps Viewe
 Allmaps Editor, and Docs base URLs. Build the app before deploying its Cloudflare
 Worker, and deploy the coverage endpoints and organization domain filter first.
 
-Set `PUBLIC_STATS_WEBSITE_ID` in the target Worker environment to the site ID
-created for Open in Allmaps at `stats.allmaps.org`. Use a separate ID for
-staging. With the variable unset, the resolver still opens Allmaps Viewer and Allmaps Editor.
+The shared `Stats` component records pageviews in Umami. Pageviews and handoff
+events use the same `PUBLIC_STATS_WEBSITE_ID`, configured for production in
+`wrangler.jsonc`. To enable analytics in staging, set a separate website ID on
+the staging Worker.
 
 ## Inspect the transition
 

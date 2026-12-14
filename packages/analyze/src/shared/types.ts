@@ -40,6 +40,7 @@ export type AnalysisItem = {
   gcpIndex?: number
   maskPointIndex?: number
   message: string
+  distortionValue?: number
   originalMessage?: unknown
 }
 
@@ -72,7 +73,7 @@ export type ErrorCode =
   | 'constructingtriangulatedwarpedmapfailed'
   | 'constructingwarpedmapfailed'
   | 'gcpincompleteresource'
-  | 'gcpincompleteregeo'
+  | 'gcpincompletegeo'
   | 'gcpsnotlinearlyindependent'
   | 'gcpsmissing'
   | 'gcpsamountlessthen2'

@@ -1,9 +1,12 @@
 import { expect, it, vi } from 'vitest'
 import {
   batchImportTasks,
-  type ImportTask
+  type ImportTask,
+  type ProcessingTask
 } from '@allmaps/api-shared/processing'
-import worker from '../../../workers/iiif-processing/src/worker.ts'
+import worker, {
+  IiifProcessing
+} from '../../../workers/iiif-processing/src/worker.ts'
 import { IiifProcessing as LocalIiifProcessing } from '../../../workers/iiif-processing/src/local.ts'
 
 vi.mock('cloudflare:workers', () => ({
@@ -46,6 +49,113 @@ it('acknowledges running workflows on redelivery and retries failed starts', asy
   expect(messages.map((message) => message.retry.mock.calls.length)).toEqual([
     0, 0, 1
   ])
+})
+
+it('shares analysis backfills across deliveries and retries exhausted instances once', async () => {
+  const task = {
+    type: 'map-analysis',
+    imageId: '0123456789abcdef',
+    mapId: 'legacy/map',
+    checksum: '00abcdef01234567'
+  } as const
+  const backfill = { ...task, backfillMapVersion: 7 }
+  const instances = new Map<string, string>()
+  const createBatch = vi.fn(
+    ({ instances: requests }: { instances: { id: string }[] }) => {
+      const seen = new Set<string>()
+      const errors = []
+      for (const [index, { id }] of requests.entries()) {
+        if (instances.has(id))
+          errors.push({ index, code: seen.has(id) ? 10415 : 10405 })
+        else instances.set(id, 'queued')
+        seen.add(id)
+      }
+      return Promise.resolve({ errors })
+    }
+  )
+  const env = {
+    PROCESS: {
+      createBatch,
+      get: async (id: string) => ({
+        status: async () => ({ status: instances.get(id) })
+      })
+    }
+  } as unknown as Env
+  const submit = async (...tasks: ProcessingTask[]) => {
+    const messages = tasks.map((body, index) => ({
+      body,
+      id: `message-${createBatch.mock.calls.length}-${index}`,
+      ack: vi.fn(),
+      retry: vi.fn()
+    }))
+    await worker.queue(
+      { messages } as unknown as MessageBatch<ProcessingTask>,
+      env
+    )
+    for (const message of messages) {
+      expect(message.ack).toHaveBeenCalledOnce()
+      expect(message.retry).not.toHaveBeenCalled()
+    }
+  }
+
+  await submit(backfill, backfill)
+  const [id] = instances.keys()
+  expect(id).toMatch(/^analysis-v[0-9]+-[a-f0-9]{32}$/)
+  for (const status of ['queued', 'running', 'complete']) {
+    instances.set(id, status)
+    await submit(backfill)
+    expect(instances.size).toBe(1)
+  }
+
+  instances.set(id, 'errored')
+  await Promise.all([submit(backfill), submit(backfill)])
+  expect([...instances.keys()]).toEqual([id, id + '-1'])
+  instances.set(id + '-1', 'terminated')
+  await submit(backfill)
+  expect(instances.has(id + '-2')).toBe(true)
+
+  await submit(
+    { ...backfill, backfillMapVersion: 8 },
+    { ...backfill, checksum: 'aaaaaaaaaaaaaaaa' },
+    { ...backfill, mapId: 'other' },
+    { ...backfill, imageId: 'bbbbbbbbbbbbbbbb' },
+    task,
+    task
+  )
+  expect(instances.size).toBe(9)
+  expect([...instances.keys()].slice(-2)).toEqual([
+    expect.stringMatching(/^message-/),
+    expect.stringMatching(/^message-/)
+  ])
+})
+
+it('retries only the backfill whose existing Workflow could not be checked', async () => {
+  const messages = ['map1', 'map2'].map((mapId) => ({
+    id: 'delivery-' + mapId,
+    body: {
+      type: 'map-analysis',
+      imageId: '0123456789abcdef',
+      checksum: '00abcdef01234567',
+      mapId,
+      backfillMapVersion: 0
+    },
+    ack: vi.fn(),
+    retry: vi.fn()
+  }))
+  const env = {
+    PROCESS: {
+      createBatch: async () => ({ errors: [{ index: 0, code: 10405 }] }),
+      get: async () => ({ status: async () => ({ status: 'unknown' }) })
+    }
+  } as unknown as Env
+  await worker.queue(
+    { messages } as unknown as MessageBatch<ProcessingTask>,
+    env
+  )
+  expect(messages[0].retry).toHaveBeenCalledOnce()
+  expect(messages[0].ack).not.toHaveBeenCalled()
+  expect(messages[1].ack).toHaveBeenCalledOnce()
+  expect(messages[1].retry).not.toHaveBeenCalled()
 })
 
 it('validates a local import batch before sending it to the queue', async () => {
@@ -118,18 +228,41 @@ it('processes every saved metadata page without running import or thumbnail step
   ])
 })
 
-it('skips thumbnail workflow steps when disabled locally', async () => {
-  const step = { do: vi.fn() }
-  const task = { type: 'thumbnail', imageId: '0123456789abcdef' } as const
-  const workflow = new LocalIiifProcessing({} as ExecutionContext, {} as Env)
-  await workflow.run(
-    { payload: task } as Parameters<typeof workflow.run>[0],
-    step as unknown as Parameters<typeof workflow.run>[1]
-  )
-  expect(step.do).not.toHaveBeenCalled()
-})
+it.each(['false', undefined])(
+  'skips thumbnail jobs but still imports and inspects manifests with THUMBNAILS_ENABLED=%s',
+  async (enabled) => {
+    const workflow = new IiifProcessing(
+      {} as ExecutionContext,
+      {
+        THUMBNAILS_ENABLED: enabled
+      } as Env
+    )
+    const step = { do: vi.fn().mockResolvedValueOnce({ id: 'manifest' }) }
+    const run = (payload: ProcessingTask) =>
+      workflow.run(
+        { payload } as Parameters<typeof workflow.run>[0],
+        step as unknown as Parameters<typeof workflow.run>[1]
+      )
+    await run({ type: 'thumbnail', imageId: '0123456789abcdef' })
+    await run({
+      type: 'map-colors',
+      imageId: '0123456789abcdef',
+      maps: [{ mapId: 'map', inputChecksum: '0'.repeat(32) }]
+    })
+    expect(step.do).not.toHaveBeenCalled()
+    await run({
+      type: 'import',
+      resourceType: 'manifest',
+      url: 'https://publisher.example/manifest'
+    })
+    expect(step.do.mock.calls.map(([name]) => name)).toEqual([
+      'Verify and save source',
+      'Inspect metadata, canvas offset 0'
+    ])
+  }
+)
 
-it('joins the same large manifest scan and waits for it to finish', async () => {
+it('continues both imports to thumbnails while their shared manifest scan is queued', async () => {
   const manifestId = '0123456789abcdef'
   const checksum = '00abcdef01234567'
   const scanId = 'scan-' + manifestId + '-' + checksum
@@ -140,23 +273,26 @@ it('joins the same large manifest scan and waits for it to finish', async () => 
     instances.add(request.id)
     return { errors: [] }
   })
-  const status = vi
-    .fn()
-    .mockResolvedValueOnce({ status: 'running' })
-    .mockResolvedValueOnce({ status: 'running' })
-    .mockResolvedValue({ status: 'complete' })
+  const status = vi.fn().mockResolvedValue({ status: 'queued' })
   const env = {
+    THUMBNAILS_ENABLED: 'true',
     PROCESS: { createBatch, get: async () => ({ status }) }
   } as unknown as Env
-  const workflow = new LocalIiifProcessing({} as ExecutionContext, env)
+  const workflow = new IiifProcessing({} as ExecutionContext, env)
   const step = {
-    do: async (name: string, operation: () => Promise<unknown>) =>
-      name.startsWith('Inspect metadata')
-        ? { offset: 0, checksum, scanId }
-        : operation(),
-    sleep: vi.fn()
+    do: vi.fn(async (name: string, operation: () => Promise<unknown>) => {
+      if (name === 'Verify and save source') return { id: manifestId }
+      if (name === 'Inspect metadata, canvas offset 0')
+        return { offset: 0, checksum, scanId }
+      if (name === 'Queue thumbnails after start') return ''
+      return operation()
+    })
   }
-  const task = { type: 'metadata', kind: 'year', manifestId } as const
+  const task = {
+    type: 'import',
+    resourceType: 'manifest',
+    url: 'https://publisher.example/manifest'
+  } as const
   const run = () =>
     workflow.run(
       { payload: task } as Parameters<typeof workflow.run>[0],
@@ -169,7 +305,12 @@ it('joins the same large manifest scan and waits for it to finish', async () => 
       { id: scanId, params: { type: 'scan-manifest', manifestId, checksum } }
     ]
   })
-  expect(step.sleep).toHaveBeenCalled()
+  expect(status).toHaveBeenCalledTimes(1)
+  expect(
+    step.do.mock.calls.filter(
+      ([name]) => name === 'Queue thumbnails after start'
+    )
+  ).toHaveLength(2)
 })
 
 it('processes the pages of a shared scan without starting another workflow', async () => {

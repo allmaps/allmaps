@@ -19,7 +19,7 @@ test('records success on the submitted row with the saved image ID for Viewer', 
   const link = importedImageViewerUrl(
     'https://viewer.example',
     'https://annotations.example',
-    result.canonicalImageId
+    saved.imageId
   )
   expect(new URL(link).searchParams.get('url')).toBe(
     'https://annotations.example/images/' + canonical
@@ -46,5 +46,12 @@ test('keeps saved IDs when the manifest queue is unavailable', () => {
     status: 'imported',
     canonicalImageId: canonical,
     manifestProcessingWarning
+  })
+})
+
+test('marks an empty acceptance response as queued', () => {
+  expect(importedImageResult(submitted, undefined)).toEqual({
+    imageId: submitted,
+    status: 'queued'
   })
 })

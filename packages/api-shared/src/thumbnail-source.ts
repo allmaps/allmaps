@@ -5,6 +5,8 @@ import { ResponseError } from './shared/errors.js'
 import {
   describeIiifResponse,
   fetchIiifResource,
+  PublisherHtmlError,
+  type PublisherFetch,
   looksLikeHtml
 } from './queries/iiif.js'
 
@@ -28,7 +30,11 @@ const maxSourcePixels = 3_000_000
 const maxTileCount = 64
 const maxSourceBytes = 20 * 1024 * 1024
 
-export async function thumbnailSource(info: Image, decodeJpeg: JpegDecoder) {
+export async function thumbnailSource(
+  info: Image,
+  decodeJpeg: JpegDecoder,
+  publisherFetch?: PublisherFetch
+) {
   const signal = AbortSignal.timeout(30_000)
   const edge = Math.min(1024, Math.max(info.width, info.height))
   const {
@@ -50,7 +56,11 @@ export async function thumbnailSource(info: Image, decodeJpeg: JpegDecoder) {
       width: Math.max(1, Math.floor(width * scale)),
       height: Math.max(1, Math.floor(height * scale))
     }
-    return fetchImage(info.getImageUrl({ size }, jpegFormat), signal)
+    return fetchImage(
+      info.getImageUrl({ size }, jpegFormat),
+      signal,
+      publisherFetch
+    )
   }
 
   // Fixed-size services can serve their listed sizes and the full image.
@@ -65,10 +75,15 @@ export async function thumbnailSource(info: Image, decodeJpeg: JpegDecoder) {
     ?.filter(allowed)
     .sort((a, b) => distance(a) - distance(b))[0]
   if (closest)
-    return fetchImage(info.getImageUrl({ size: closest }, jpegFormat), signal)
-  if (allowed(info)) return fetchImage(info.getImageUrl({}, jpegFormat), signal)
+    return fetchImage(
+      info.getImageUrl({ size: closest }, jpegFormat),
+      signal,
+      publisherFetch
+    )
+  if (allowed(info))
+    return fetchImage(info.getImageUrl({}, jpegFormat), signal, publisherFetch)
 
-  return stitchTiles(info, edge, signal, decodeJpeg)
+  return stitchTiles(info, edge, signal, decodeJpeg, publisherFetch)
 }
 
 function bounded({ width, height }: SizeObject) {
@@ -79,7 +94,8 @@ async function stitchTiles(
   info: Image,
   edge: number,
   signal: AbortSignal,
-  decodeJpeg: JpegDecoder
+  decodeJpeg: JpegDecoder,
+  publisherFetch?: PublisherFetch
 ) {
   const targetScale = Math.max(info.width, info.height) / edge
   const level = info.tileZoomLevels
@@ -106,7 +122,12 @@ async function stitchTiles(
     for (let column = 0; column < level.columns; column++) {
       const tile = info.getTileImageRequest(level, column, row)
       const url = info.getImageUrl(tile, jpegFormat)
-      const { input, source } = await fetchImage(url, signal, remainingBytes)
+      const { input, source } = await fetchImage(
+        url,
+        signal,
+        publisherFetch,
+        remainingBytes
+      )
       remainingBytes -= input.byteLength
       let decoded
       try {
@@ -140,9 +161,15 @@ async function stitchTiles(
 async function fetchImage(
   url: string,
   signal: AbortSignal,
+  publisherFetch?: PublisherFetch,
   maxBytes = maxSourceBytes
 ) {
-  const response = await fetchIiifResource(url, undefined, signal)
+  const response = await fetchIiifResource(
+    url,
+    undefined,
+    signal,
+    publisherFetch
+  )
   const source = describeIiifResponse(url, response)
   const reader = response.body?.getReader()
   if (!reader) throw new Error('Empty upstream image: ' + source)
@@ -162,8 +189,16 @@ async function fetchImage(
     chunks.push(new Uint8Array(value))
   }
   const blob = new Blob(chunks)
-  if (looksLikeHtml(await blob.slice(0, 512).text())) {
-    throw new Error('Expected an image, received HTML: ' + source)
+  const prefix = await blob.slice(0, 512).text()
+  if (
+    looksLikeHtml(prefix) ||
+    (response.headers.get('content-type')?.includes('text/html') &&
+      prefix.trimStart().startsWith('<'))
+  ) {
+    throw new PublisherHtmlError(
+      'Expected an image, received HTML: ' + source,
+      await blob.slice(0, 8192).text()
+    )
   }
   const input = await blob.arrayBuffer()
   let dimensions

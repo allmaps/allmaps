@@ -8,8 +8,13 @@ import {
   InvalidArgumentError,
   Option
 } from '@commander-js/extra-typings'
+import {
+  countPendingMapAnalysis,
+  enqueueMapAnalysis
+} from '@allmaps/api-shared/map-analysis'
 import { httpProcessingQueue } from '@allmaps/api-shared/processing'
 import { publishThumbnails } from '@allmaps/api-shared/thumbnails'
+import { ThumbnailBackfillHosts } from './thumbnail-backfill-hosts.ts'
 import { eq } from 'drizzle-orm'
 import {
   enqueueMapColors,
@@ -34,12 +39,13 @@ function positiveLimit(value: string) {
 export function backfillCommand() {
   return new Command()
     .name('pnpm iiif:backfill')
-    .description('Backfill IIIF years, thumbnails or map colors')
+    .description('Backfill IIIF years, thumbnails, map colors or map analysis')
     .addArgument(
       new Argument('<job>', 'Resources to backfill').choices([
         'years',
         'thumbnails',
-        'prominent-colors'
+        'prominent-colors',
+        'map-analysis'
       ] as const)
     )
     .addOption(
@@ -63,6 +69,12 @@ export function backfillCommand() {
           : {}),
         ...process.env
       }
+      if (
+        job === 'thumbnails' &&
+        !options.dryRun &&
+        environment.THUMBNAILS_ENABLED !== 'true'
+      )
+        throw new Error('Thumbnail generation is disabled for this environment')
       if (!environment.DATABASE_URL)
         throw new Error('Set DATABASE_URL for the selected environment')
       const { db, close } = getPgContext(environment.DATABASE_URL, {
@@ -75,7 +87,9 @@ export function backfillCommand() {
               ? await countThumbnailCandidates(db)
               : undefined
           const eligible =
-            thumbnails?.eligible ?? (await countCandidates(db, job))
+            job === 'map-analysis'
+              ? await countPendingMapAnalysis(db)
+              : (thumbnails?.eligible ?? (await countCandidates(db, job)))
           if (thumbnails)
             console.log(
               `${thumbnails.ready} ready to render, ${thumbnails.missingInfo} need info.json`
@@ -93,6 +107,15 @@ export function backfillCommand() {
             'Set CLOUDFLARE_ACCOUNT_ID, IIIF_QUEUE_ID and IIIF_QUEUE_TOKEN for the selected environment'
           )
 
+        if (job === 'map-analysis') {
+          const count = await enqueueMapAnalysis(db, queue, {
+            limit: options.limit
+          })
+          console.log(
+            `${options.env} map-analysis: ${count} current maps queued`
+          )
+          return
+        }
         if (job === 'prominent-colors') {
           const count = await runBackfill(
             db,
@@ -118,26 +141,48 @@ export function backfillCommand() {
         if (job === 'thumbnails') {
           const backfill = await import('./thumbnail-backfill.ts')
           const bucket = backfill.productionThumbnailBucket(environment)
+          const hosts = new ThumbnailBackfillHosts()
+          let completed = 0
           let failures = 0
-          const attempted = await runBackfill(
-            db,
-            job,
-            async (ids) => {
-              for (const id of ids) {
-                try {
-                  await publishThumbnails(db, bucket, backfill, id)
-                  await enqueueMapColors(db, queue, id)
-                } catch (error) {
-                  if (error instanceof backfill.ThumbnailUploadError)
-                    throw error
-                  failures++
-                  console.error(id, safeError(error))
+          try {
+            await runBackfill(
+              db,
+              job,
+              async (ids) => {
+                for (const id of ids) {
+                  try {
+                    const processed = await hosts.publish((publisherFetch) =>
+                      publishThumbnails(
+                        db,
+                        bucket,
+                        { ...backfill, publisherFetch },
+                        id
+                      )
+                    )
+                    if (!processed) continue
+                    await enqueueMapColors(db, queue, id)
+                    completed++
+                  } catch (error) {
+                    failures++
+                    if (error instanceof backfill.ThumbnailUploadError)
+                      throw error
+                    console.error(id, safeError(error))
+                  }
                 }
-              }
-            },
-            options.limit
-          )
-          console.log(`${attempted} images processed, ${failures} failed`)
+              },
+              options.limit,
+              (hostname) => hosts.defer(hostname)
+            )
+          } finally {
+            console.log(
+              `${completed + failures} images attempted, ${failures} failed`
+            )
+            for (const [hostname, { reason, deferred }] of hosts.skipped) {
+              console.log(
+                `Skipped ${hostname} (${reason}): ${deferred} subsequent images deferred`
+              )
+            }
+          }
           if (failures)
             throw new Error('Some thumbnails could not be published')
           return

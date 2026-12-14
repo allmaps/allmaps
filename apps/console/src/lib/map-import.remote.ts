@@ -131,11 +131,14 @@ export const importMaps = command(
             }
           }
 
-          const response = await restFetch('/maps', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: maps
-          })
+          const response = await restFetch(
+            overwriteExisting ? '/maps' : '/maps/if-empty',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: maps
+            }
+          )
           return importedImageResult(imageId, response)
         } catch (cause) {
           console.error('Failed to import maps for image', imageId, cause)

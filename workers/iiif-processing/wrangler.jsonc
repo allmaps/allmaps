@@ -7,6 +7,12 @@
     "enabled": true
   },
   "name": "iiif-processing",
+  "limits": { "cpu_ms": 120000 },
+  "vars": {
+    "PUBLIC_LIVE_BASE_URL": "https://live.allmaps.org",
+    "THUMBNAILS_ENABLED": "true"
+  },
+  "secrets": { "required": ["LIVE_IMPORT_SECRET"] },
   "queues": {
     "producers": [{ "binding": "IIIF_QUEUE", "queue": "iiif-processing" }],
     "consumers": [
@@ -23,7 +29,8 @@
     {
       "name": "iiif-processing",
       "binding": "PROCESS",
-      "class_name": "IiifProcessing"
+      "class_name": "IiifProcessing",
+      "concurrency": { "limit": 5 }
     }
   ],
   "r2_buckets": [
@@ -38,6 +45,11 @@
   "env": {
     "dev": {
       "name": "iiif-processing-develop",
+      "vars": {
+        "PUBLIC_LIVE_BASE_URL": "https://dev.live.allmaps.org",
+        "THUMBNAILS_ENABLED": "false"
+      },
+      "secrets": { "required": ["LIVE_IMPORT_SECRET"] },
       "r2_buckets": [
         { "binding": "THUMBNAILS", "bucket_name": "allmaps-thumbnails-dev" }
       ],
@@ -62,7 +74,8 @@
         {
           "name": "iiif-processing-dev",
           "binding": "PROCESS",
-          "class_name": "IiifProcessing"
+          "class_name": "IiifProcessing",
+          "concurrency": { "limit": 2 }
         }
       ],
       "hyperdrive": [

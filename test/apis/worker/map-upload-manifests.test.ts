@@ -7,8 +7,23 @@ import { uploadedMapManifestTasks } from '@allmaps/api-shared/db'
 import type { ImportTask, ProcessingTask } from '@allmaps/api-shared/processing'
 import { deriveMetadata } from '../../../workers/iiif-processing/src/derive-metadata.ts'
 import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
+import { IiifProcessing } from '../../../workers/iiif-processing/src/worker.ts'
 import { fixtureMap } from '../test/fixtures/map.ts'
 import { createTestContext, type TestContext } from '../test/helpers/context.ts'
+
+vi.mock('cloudflare:workers', () => ({
+  WorkflowEntrypoint: class {
+    protected readonly env: Env
+    constructor(_context: unknown, env: Env) {
+      this.env = env
+    }
+  }
+}))
+vi.mock('cloudflare:workflows', () => ({ NonRetryableError: Error }))
+vi.mock('@allmaps/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@allmaps/db')>()),
+  getPgContext: () => ({ db: context.db, close: async () => {} })
+}))
 
 let context: TestContext
 let cookie: string
@@ -35,7 +50,7 @@ beforeAll(async () => {
 })
 afterAll(async () => context?.close())
 
-it.for(['maps first', 'manifest first', 'overlapping'] as const)(
+it.for(['maps first', 'manifest first', 'overlapping', 'if-empty'] as const)(
   'saves two sheets and processes one publisher manifest: %s',
   async (order, { onTestFinished }) => {
     messages.length = 0
@@ -86,12 +101,18 @@ it.for(['maps first', 'manifest first', 'overlapping'] as const)(
           publisherFetches++
           return Response.json(manifest)
         }
-        if (url === env.PUBLIC_LIVE_BASE_URL + '/maps') {
+        const conditional = url === env.PUBLIC_LIVE_BASE_URL + '/maps/if-empty'
+        if (conditional || url === env.PUBLIC_LIVE_BASE_URL + '/maps') {
           const saved = await shareDb.saveMaps(
-            JSON.parse(String(options?.body))
+            JSON.parse(String(options?.body)),
+            conditional
           )
           await shareDb.flushPendingSnapshots()
-          return Response.json(saved)
+          return Response.json(
+            conditional
+              ? saved.flatMap((image) => image.submittedImageUris ?? [])
+              : saved
+          )
         }
         const image = maps.find((m) => url === m.resource.id + '/info.json')
         if (image)
@@ -105,17 +126,50 @@ it.for(['maps first', 'manifest first', 'overlapping'] as const)(
     onTestFinished(() => fetcher.mockRestore())
     const submit = async (path: string, body: unknown) => {
       const response = await rest.handle(
-        new Request(env.PUBLIC_REST_BASE_URL + path, {
-          method: 'POST',
-          headers: { Cookie: cookie, 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
-        })
-      )
-      expect(response.status).toBe(path === '/maps' ? 200 : 202)
-      if (path === '/maps')
-        expect(await response.json()).toMatchObject(
-          maps.map((m) => ({ imageId: generateId(m.resource.id) }))
+        new Request(
+          env.PUBLIC_REST_BASE_URL +
+            (order === 'if-empty' && path === '/maps'
+              ? '/maps/if-empty'
+              : path),
+          {
+            method: 'POST',
+            headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          }
         )
+      )
+      expect(response.status).toBe(202)
+      expect(await response.text()).toBe('')
+      if (path === '/maps') {
+        const task = messages.findLast(
+          (task) =>
+            task.type === 'replace-maps' || task.type === 'save-maps-if-empty'
+        )
+        expect(task?.type).toBe(
+          order === 'if-empty' ? 'save-maps-if-empty' : 'replace-maps'
+        )
+        expect(task?.maps).toEqual(maps)
+        const workflow = new IiifProcessing(
+          {} as ExecutionContext,
+          {
+            ...env,
+            HYPERDRIVE: { connectionString: 'test' },
+            IIIF_QUEUE: {
+              sendBatch: async (batch: { body: ProcessingTask }[]) => {
+                messages.push(...batch.map((message) => message.body))
+              }
+            }
+          } as unknown as Env
+        )
+        const step = {
+          do: (_name: string, ...args: unknown[]) =>
+            (args.at(-1) as () => Promise<unknown>)()
+        }
+        await workflow.run(
+          { payload: task } as Parameters<typeof workflow.run>[0],
+          step as unknown as Parameters<typeof workflow.run>[1]
+        )
+      }
     }
     const imports = () =>
       messages.filter(
@@ -182,3 +236,105 @@ it.for(['maps first', 'manifest first', 'overlapping'] as const)(
     expect(publisherFetches).toBe(2)
   }
 )
+
+it.each([false, true])(
+  'only one conditional import claims an image (existing empty document: %s)',
+  async (existing) => {
+    const { shareDb } = context
+    const uri = 'https://publisher.example/conditional/' + existing
+    const map = {
+      ...fixtureMap,
+      resource: { ...fixtureMap.resource, type: 'Canvas' as const, id: uri }
+    }
+    const imageId = generateId(uri)
+    if (existing) {
+      const doc = shareDb.connection.get('images', imageId)
+      await new Promise<void>((resolve, reject) =>
+        doc.create({}, 'json1', (error) => (error ? reject(error) : resolve()))
+      )
+    }
+    const variant = {
+      ...map,
+      resourceMask: [
+        [0, 0],
+        [100, 0],
+        [100, 100]
+      ] as typeof map.resourceMask
+    }
+    const results = await Promise.all(
+      [[map], [variant]].map((maps) => shareDb.saveMaps(maps, true))
+    )
+    expect(results.flat()).toHaveLength(1)
+    const [winner] = results.flat()
+    const [stored] = await context.db
+      .select()
+      .from(schema.snapshots)
+      .where(eq(schema.snapshots.docId, imageId))
+    expect(Object.keys(stored.data)).toEqual(winner.mapIds)
+    const accepted = results[0].length ? map : variant
+    // If the original Live response was lost, retry the manifest handoff without another write.
+    expect((await shareDb.saveMaps([accepted], true))[0]?.mapIds).toEqual(
+      winner.mapIds
+    )
+    const losing = results[0].length ? variant : map
+    expect(await shareDb.saveMaps([losing], true)).toEqual([])
+    expect((await shareDb.saveMaps([losing]))[0].mapIds).not.toEqual(
+      winner.mapIds
+    )
+  }
+)
+
+it('protects current map rows when an older image has no ShareDB snapshot', async () => {
+  const { shareDb, db } = context
+  const uri = 'https://publisher.example/conditional/legacy'
+  const map = {
+    ...fixtureMap,
+    resource: { ...fixtureMap.resource, type: 'Canvas' as const, id: uri }
+  }
+  const [saved] = await shareDb.saveMaps([map])
+  await shareDb.flushPendingSnapshots()
+  await db
+    .delete(schema.snapshots)
+    .where(eq(schema.snapshots.docId, saved.imageId))
+  expect(await shareDb.saveMaps([map], true)).toEqual([])
+  expect(
+    await db.query.maps.findFirst({
+      columns: { id: true },
+      where: { imageId: saved.imageId, latest: true }
+    })
+  ).toEqual({ id: saved.mapIds[0] })
+})
+
+it('rejects a conditional save when the rollback fetch fails and allows retry', async ({
+  onTestFinished
+}) => {
+  const { shareDb } = context
+  const db = shareDb.shareDb.db
+  const fetchSnapshot = vi.spyOn(db, 'getSnapshot')
+  const commit = vi.spyOn(db, 'commit')
+  onTestFinished(() => {
+    commit.mockRestore()
+    fetchSnapshot.mockRestore()
+  })
+  commit.mockImplementationOnce(
+    (_collection, _id, _op, _snapshot, _options, done) => {
+      fetchSnapshot.mockImplementationOnce(
+        (_collection, _id, _fields, _options, callback) =>
+          callback(new Error('Rollback fetch failed'))
+      )
+      done(new Error('Commit failed'))
+    }
+  )
+  const map = {
+    ...fixtureMap,
+    resource: {
+      ...fixtureMap.resource,
+      type: 'Canvas' as const,
+      id: 'https://publisher.example/conditional/rollback'
+    }
+  }
+  await expect(shareDb.saveMaps([map], true)).rejects.toMatchObject({
+    code: 'ERR_HARD_ROLLBACK_FETCH_FAILED'
+  })
+  expect(await shareDb.saveMaps([map], true)).toHaveLength(1)
+})

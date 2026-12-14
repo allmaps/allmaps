@@ -58,6 +58,20 @@ export function createLiveServer(
     res.send(await shareDb.saveMaps(maps))
   })
 
+  app.post(
+    '/maps/if-empty',
+    requireImportSecret,
+    parseImportBody,
+    async (req, res) => {
+      const input = validateGeoreferencedMap(req.body)
+      const saved = await shareDb.saveMaps(
+        Array.isArray(input) ? input : [input],
+        true
+      )
+      res.json(saved.flatMap((image) => image.submittedImageUris ?? []))
+    }
+  )
+
   app.patch<{ mapId: string }>(
     '/maps/:mapId',
     requireImportSecret,

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { resolveConfig } from 'vite'
-import { mapExampleDependencies } from '../src/plugins/map-example-dependencies.mjs'
+import { mapExampleDependencies } from '../src/plugins/map-example-dependencies.js'
 
 const root = new URL('../', import.meta.url)
 

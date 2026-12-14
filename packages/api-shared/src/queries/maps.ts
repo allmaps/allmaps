@@ -1,5 +1,7 @@
+import { currentMapAnalysis } from './map-analysis.js'
+import { currentThumbnailMetadata } from './thumbnails.js'
 import { currentMapColors } from './map-processes.js'
-import { eq, sql, type SQL } from 'drizzle-orm'
+import { asc, desc, eq, sql, type SQL } from 'drizzle-orm'
 import { schema } from '@allmaps/db/schema'
 import { mapYear } from './map-year.js'
 import { canonicalImageIdSql } from './image-aliases.js'
@@ -35,6 +37,7 @@ function addRandomMapFilters(params: Partial<MapsQueryParams>) {
 
 export async function queryMaps(
   annotationsBaseUrl: string,
+  thumbnailsBaseUrl: string,
   db: Db,
   params: Partial<MapsQueryParams>,
   responseOptions?: Partial<ResponseOptions>
@@ -74,6 +77,126 @@ export async function queryMaps(
     maps.checksum,
     maps.version
   ]
+  const selection = {
+    where: {
+      archived: { eq: excludeArchived ? false : undefined },
+      ...mapFilters(params),
+      AND: [
+        ...(pagination?.cursor
+          ? [
+              {
+                RAW: (maps: typeof schema.maps) =>
+                  paginationWhere(pagination, columns(maps), 'desc')!
+              }
+            ]
+          : []),
+        {
+          id: {
+            eq: params.mapId,
+            ...addRandomMapFilters(params)
+          }
+        },
+        {
+          RAW:
+            imageId === undefined
+              ? undefined
+              : (maps: typeof schema.maps) => eq(maps.imageId, imageId)
+        },
+        {
+          latest: { eq: onlyLatest ? true : undefined }
+        },
+        {
+          geoMask: { isNotNull: onlyLatest ? (true as const) : undefined }
+        },
+        {
+          imageChecksum: {
+            eq: params.imageChecksum
+          }
+        },
+        {
+          checksum: {
+            eq: params.checksum
+          }
+        }
+      ],
+      image: {
+        archived: { eq: excludeArchived ? false : undefined },
+        ...imageFilters(params),
+        organizationUrl: params.organizationSlug
+          ? {
+              organization: {
+                slug: {
+                  eq: params.organizationSlug
+                }
+              }
+            }
+          : undefined
+      }
+    },
+    orderBy: (maps: typeof schema.maps) => {
+      if (pagination) return columns(maps).map((column) => desc(column))
+      if (params.randomMapId) {
+        return asc(maps.id)
+      } else if (isGeospatialQuery) {
+        return desc(maps.scale)
+      } else {
+        return desc(maps.updatedAt)
+      }
+    },
+    limit: responseOptions.singular
+      ? 1
+      : responseOptions.resultScope === 'complete'
+        ? undefined
+        : (pagination?.fetchLimit ?? clampLimit(params.limit, params.userRole))
+  }
+
+  // Keep selective IIIF joins in the original query so Postgres can start
+  // with the requested publisher, manifest or canvas.
+  const { image, ...mapWhere } = selection.where
+  const spatialPage =
+    isGeospatialQuery &&
+    selection.limit !== undefined &&
+    !responseOptions.singular &&
+    !params.randomMapId &&
+    !image.domain.eq &&
+    !image.canvases &&
+    !image.organizationUrl
+      ? spatialPageKeys(selection.limit)
+      : undefined
+
+  function spatialPageKeys(limit: number) {
+    // Sort only map keys. Check images in that order until the page is full,
+    // before loading canvases, manifests and other details.
+    const candidates = db.query.maps.findMany({
+      columns: {
+        id: true,
+        imageId: true,
+        checksum: true,
+        version: true,
+        scale: true
+      },
+      where: mapWhere,
+      orderBy: selection.orderBy
+    })
+    const visibleImage = db.query.images.findFirst({
+      columns: { id: true },
+      where: {
+        ...image,
+        RAW: (images) => eq(images.id, sql`candidate."imageId"`)
+      }
+    })
+    const order = pagination
+      ? sql`scale desc, id desc, "imageId" desc, checksum desc, version desc`
+      : sql`scale desc`
+    return sql`
+      select candidate.id, candidate."imageId", candidate.checksum, candidate.version
+      from (${candidates.getSQL()}) as candidate
+      inner join lateral (${visibleImage.getSQL()}) as visible on true
+      order by ${order}
+      limit ${limit}
+    `
+  }
+
   let rows = await db.query.maps.findMany({
     columns: {
       id: true,
@@ -88,6 +211,7 @@ export async function queryMaps(
       updatedAt: true
     },
     extras: {
+      analysis: (map) => currentMapAnalysis(db, map),
       prominentColors: (map) => currentMapColors(db, map),
       year: (map) => mapYear(db, map.imageId),
       ...(pagination && !isGeospatialQuery
@@ -108,6 +232,7 @@ export async function queryMaps(
           uri: true,
           embedded: true
         },
+        extras: { thumbnails: (image) => currentThumbnailMetadata(db, image) },
         with: {
           canvases: {
             columns: {
@@ -158,76 +283,14 @@ export async function queryMaps(
         }
       }
     },
-    where: {
-      archived: { eq: excludeArchived ? false : undefined },
-      ...mapFilters(params),
-      AND: [
-        ...(pagination?.cursor
-          ? [
-              {
-                RAW: (maps: typeof schema.maps) =>
-                  paginationWhere(pagination, columns(maps), 'desc')!
-              }
-            ]
-          : []),
-        {
-          id: {
-            eq: params.mapId,
-            ...addRandomMapFilters(params)
-          }
-        },
-        {
-          RAW:
-            imageId === undefined
-              ? undefined
-              : (maps) => eq(maps.imageId, imageId)
-        },
-        {
-          latest: { eq: onlyLatest ? true : undefined }
-        },
-        {
-          geoMask: { isNotNull: onlyLatest ? true : undefined }
-        },
-        {
-          imageChecksum: {
-            eq: params.imageChecksum
-          }
-        },
-        {
-          checksum: {
-            eq: params.checksum
-          }
+    orderBy: selection.orderBy,
+    limit: selection.limit,
+    where: spatialPage
+      ? {
+          RAW: (maps) =>
+            sql`(${maps.id}, ${maps.imageId}, ${maps.checksum}, ${maps.version}) in (${spatialPage})`
         }
-      ],
-      image: {
-        archived: { eq: excludeArchived ? false : undefined },
-        ...imageFilters(params),
-        organizationUrl: params.organizationSlug
-          ? {
-              organization: {
-                slug: {
-                  eq: params.organizationSlug
-                }
-              }
-            }
-          : undefined
-      }
-    },
-    orderBy: (maps, { asc, desc }) => {
-      if (pagination) return columns(maps).map((column) => desc(column))
-      if (params.randomMapId) {
-        return asc(maps.id)
-      } else if (isGeospatialQuery) {
-        return desc(maps.scale)
-      } else {
-        return desc(maps.updatedAt)
-      }
-    },
-    limit: responseOptions.singular
-      ? 1
-      : responseOptions.resultScope === 'complete'
-        ? undefined
-        : (pagination?.fetchLimit ?? clampLimit(params.limit, params.userRole))
+      : selection.where
   })
 
   if (pagination)
@@ -268,7 +331,9 @@ export async function queryMaps(
 
   if (responseOptions.format === 'annotation') {
     const annotationFromRow = (row: DbRow) =>
-      generateSingleAnnotation(fromDbRow(row, annotationsBaseUrl))
+      generateSingleAnnotation(
+        fromDbRow(row, annotationsBaseUrl, thumbnailsBaseUrl)
+      )
 
     if (responseOptions.singular) return annotationFromRow(rows[0])
 
@@ -278,7 +343,9 @@ export async function queryMaps(
     }
   }
 
-  const apiMaps = rows.map((row) => fromDbRow(row, annotationsBaseUrl))
+  const apiMaps = rows.map((row) =>
+    fromDbRow(row, annotationsBaseUrl, thumbnailsBaseUrl)
+  )
   if (responseOptions.format === 'map') {
     return responseOptions.singular ? apiMaps[0] : apiMaps
   } else if (responseOptions.format === 'geojson') {

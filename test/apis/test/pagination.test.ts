@@ -279,6 +279,7 @@ test.each([false, true])(
     const execute = (pagination: Pagination) =>
       queryMaps(
         base,
+        'https://thumbnails.example',
         db,
         { ...params, pagination },
         { singular: false }
@@ -292,6 +293,39 @@ test.each([false, true])(
     ).toEqual(expected.rows.map((row) => row.checksum))
   }
 )
+
+test('spatial pages skip archived images before applying the limit', async () => {
+  // Maps on the first three images have null scales and sort first by descending ID.
+  await client.query('UPDATE iiif.images SET archived=true WHERE id=$1', [
+    ids[2]
+  ])
+  try {
+    const pages = await readPages(
+      `${base}/maps?intersects=52.5,4.5&limit=2`,
+      'maps:scale:v1',
+      (pagination) =>
+        queryMaps(
+          base,
+          'https://thumbnails.example',
+          db,
+          { intersectsWith: [52.5, 4.5], pagination },
+          { singular: false, excludeArchived: true }
+        ) as Promise<ApiMap[]>
+    )
+    expect(pages.map((page) => page.length)).toEqual([2, 2, 2, 2, 1])
+    expect(pages.flat().map((row) => row.id?.split('/').at(-1))).toEqual([
+      ids[1],
+      ids[0],
+      ids[0],
+      ids[0],
+      ...ids.slice(3).reverse()
+    ])
+  } finally {
+    await client.query('UPDATE iiif.images SET archived=false WHERE id=$1', [
+      ids[2]
+    ])
+  }
+})
 
 test.each([
   ['/maps', undefined, ids.length + 1],
@@ -307,6 +341,7 @@ test.each([
       async (pagination) => {
         const result = await queryMaps(
           base,
+          'https://thumbnails.example',
           db,
           { organizationSlug, modifiedAfter, pagination },
           { singular: false, format: 'annotation', id: base }
@@ -339,6 +374,7 @@ test.each([
     })
     await queryMaps(
       base,
+      'https://thumbnails.example',
       tracedDb,
       { ...filters, limit: 2 },
       { singular: false }
@@ -359,6 +395,7 @@ test('complete map results retain every row', async () => {
     (pagination) =>
       queryMaps(
         base,
+        'https://thumbnails.example',
         db,
         { pagination },
         { singular: false, resultScope: 'complete' }

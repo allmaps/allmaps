@@ -7,6 +7,7 @@ export const authApiEnvSchema = apiEnvSchema
   // Workers receive their connection through a Hyperdrive binding.
   .partial({ DATABASE_URL: true })
   .extend({
+    PUBLIC_THUMBNAILS_BASE_URL: z.string().url(),
     PUBLIC_SCHEMAS_BASE_URL: z
       .string()
       .url()

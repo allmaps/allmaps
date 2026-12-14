@@ -6,6 +6,9 @@
   "workers_dev": false,
   "assets": { "directory": ".svelte-kit/cloudflare", "binding": "ASSETS" },
   "routes": [{ "pattern": "open.allmaps.org", "custom_domain": true }],
+  "vars": {
+    "PUBLIC_STATS_WEBSITE_ID": "7b7c712b-bc57-4e04-969e-125bfc63bb28"
+  },
   "observability": {
     "enabled": true,
     "logs": { "invocation_logs": false }

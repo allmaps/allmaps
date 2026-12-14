@@ -62,7 +62,7 @@ const owners = [
   ],
   [
     /^tools\/apis\/src\/(backfill|backfill-cli|thumbnail-backfill)\.ts$/,
-    ['backfill', 'worker/thumbnails']
+    ['backfill', 'worker/thumbnails', 'worker/map-analysis']
   ],
   [
     /^apis\/rest\/src\/routes\/projections\.ts$/,
@@ -70,8 +70,8 @@ const owners = [
     ['api-rest']
   ],
   [
-    /^(apis\/rest\/src\/routes\/thumbnails|apis\/live\/src\/thumbnail-publisher)\.ts$/,
-    ['worker/thumbnails', 'openapi']
+    /^(apis\/rest\/src\/routes\/map-processing|apis\/live\/src\/map-processing-publisher)\.ts$/,
+    ['worker/thumbnails', 'worker/map-analysis', 'openapi']
   ],
   [/^apps\/editor\/src\/lib\/shared\/(api|fetch)\.ts$/, ['image-aliases']],
   [
@@ -214,6 +214,7 @@ if (
   if (lane) {
     const job = jobs.find((job) => job.name === lane)
     console.log('enabled=' + Boolean(job))
-    if (job) console.log('config=' + JSON.stringify(job))
+    // Actions evaluates fromJSON in step env even when the lane is skipped.
+    console.log('config=' + JSON.stringify(job ?? {}))
   } else console.log(JSON.stringify(jobs))
 }
