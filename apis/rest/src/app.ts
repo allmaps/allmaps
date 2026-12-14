@@ -31,6 +31,7 @@ import { createAuthRoutes } from './routes/auth.js'
 import { createManifestsRoutes } from './routes/manifests.js'
 import { createCanvasesRoutes } from './routes/canvases.js'
 import { createImagesRoutes } from './routes/images.js'
+import { createStatisticsRoutes } from './routes/statistics.js'
 import { createMapsRoutes } from './routes/maps.js'
 import { createListsRoutes } from './routes/lists.js'
 import { createOrganizationsRoutes } from './routes/organizations.js'
@@ -51,6 +52,7 @@ const openApiTags = [
   { name: 'Canvases' },
   { name: 'Manifests' },
   { name: 'Organizations' },
+  { name: 'Statistics' },
   { name: 'Lists' },
   { name: 'Projections' },
   { name: 'Authentication' }
@@ -169,6 +171,7 @@ export function createApp(
     .use(createAuthRoutes(env, betterAuth))
     .use(createMapsRoutes(betterAuth, env.PUBLIC_SCHEMAS_BASE_URL, queue))
     .use(createListsRoutes(betterAuth))
+    .use(createStatisticsRoutes(betterAuth))
     .use(createOrganizationsRoutes(env, betterAuth, queue))
     .use(createManifestsRoutes(env, betterAuth, queue))
     .use(createCanvasesRoutes(env, betterAuth))

@@ -48,6 +48,7 @@ served under these public policies.
 | `/projections`, `/projections/:projectionId`                                                                                   | long                                       |
 | `/images/random`, `/canvases/random`, `/manifests/random`                                                                      | private, no-store                          |
 | `/lists`, `/lists/:listId`, `/users`, `/users/:userId`, `/organizations/:organizationId/users`                                 | private, no-store                          |
+| `/statistics`, `/statistics/*`, `/organizations/:organizationId/statistics`, `/organizations/:organizationId/statistics/history`| private, no-store                          |
 | All POST/PUT/PATCH/DELETE routes, including hidden IIIF PUT routes                                                             | private, no-store                          |
 
 ## Annotations endpoints

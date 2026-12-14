@@ -101,8 +101,10 @@ it.for(['maps first', 'manifest first', 'overlapping', 'if-empty'] as const)(
           publisherFetches++
           return Response.json(manifest)
         }
-        const conditional = url === env.PUBLIC_LIVE_BASE_URL + '/maps/if-empty'
+        const conditional =
+          url === env.PUBLIC_LIVE_BASE_URL + '/maps?overwrite=false'
         if (conditional || url === env.PUBLIC_LIVE_BASE_URL + '/maps') {
+          expect(conditional).toBe(order === 'if-empty')
           const saved = await shareDb.saveMaps(
             JSON.parse(String(options?.body)),
             conditional
@@ -129,7 +131,7 @@ it.for(['maps first', 'manifest first', 'overlapping', 'if-empty'] as const)(
         new Request(
           env.PUBLIC_REST_BASE_URL +
             (order === 'if-empty' && path === '/maps'
-              ? '/maps/if-empty'
+              ? '/maps?overwrite=false'
               : path),
           {
             method: 'POST',

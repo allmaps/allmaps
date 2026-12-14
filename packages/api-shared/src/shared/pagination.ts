@@ -73,8 +73,10 @@ function invalidCursor(): never {
 }
 
 const browseFilters = {
-  'users:created:v1': [],
-  'organizations:name:v1': [
+  'users:directory:v2': ['sort', 'dir'],
+  'organizations:directory:v2': [
+    'sort',
+    'dir',
     'id',
     'slug',
     'plan',

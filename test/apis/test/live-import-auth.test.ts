@@ -10,7 +10,8 @@ import { allowTestPort } from './helpers/isolation.ts'
 const importSecret = 'test-live-import-secret-never-use-in-production'
 const importRoutes = [
   ['/maps', 'POST'],
-  ['/maps/if-empty', 'POST'],
+  ['/maps?overwrite=true', 'POST'],
+  ['/maps?overwrite=false', 'POST'],
   ['/maps/map-id', 'PATCH']
 ] as const
 const cleanups: (() => Promise<void>)[] = []
@@ -101,6 +102,22 @@ test.each(['', undefined])(
   }
 )
 
+test('rejects invalid overwrite values before saving maps', async () => {
+  const { url, shareDb } = await startLive(importSecret)
+  for (const value of ['', 'no', 'false&overwrite=true']) {
+    const response = await fetch(url + '/maps?overwrite=' + value, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${importSecret}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(fixtureMap)
+    })
+    expect(response.status).toBe(400)
+  }
+  expect(shareDb.saveMaps).not.toHaveBeenCalled()
+})
+
 test('accepts authenticated imports and preserves map validation', async () => {
   const { url, shareDb } = await startLive(importSecret)
   const headers = {
@@ -108,18 +125,25 @@ test('accepts authenticated imports and preserves map validation', async () => {
     'Content-Type': 'application/json'
   }
   for (const [path, method] of importRoutes) {
-    expect(
-      (
-        await fetch(`${url}${path}`, {
-          method,
-          headers,
-          body: JSON.stringify(fixtureMap)
-        })
-      ).status
-    ).toBe(200)
+    const response = await fetch(url + path, {
+      method,
+      headers,
+      body: JSON.stringify(fixtureMap)
+    })
+    expect(response.status).toBe(200)
+    if (method === 'POST') {
+      const conditional = path === '/maps?overwrite=false'
+      expect(shareDb.saveMaps).toHaveBeenLastCalledWith(
+        [fixtureMap],
+        conditional
+      )
+      expect(await response.json()).toEqual(
+        conditional
+          ? [fixtureMap.resource.id]
+          : [{ submittedImageUris: [fixtureMap.resource.id] }]
+      )
+    }
   }
-  expect(shareDb.saveMaps).toHaveBeenCalledWith([fixtureMap])
-  expect(shareDb.saveMaps).toHaveBeenCalledWith([fixtureMap], true)
   expect(shareDb.updateMap).toHaveBeenCalledWith('map-id', fixtureMap)
   expect(
     (

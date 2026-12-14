@@ -4,6 +4,17 @@ import { resolveImageServices } from './queries/iiif.js'
 import { serviceBaseUrl } from './service-auth.js'
 import { ResponseError } from './shared/errors.js'
 
+export function parseMapOverwrite(url: string) {
+  // Live receives a relative URL. Read all values so duplicates cannot enable overwrites.
+  const values = new URL(url, 'http://localhost').searchParams.getAll(
+    'overwrite'
+  )
+  if (values.length === 0) return true
+  if (values.length === 1 && (values[0] === 'true' || values[0] === 'false'))
+    return values[0] === 'true'
+  throw new ResponseError('Specify overwrite once as true or false', 400)
+}
+
 export async function resolveMapImages(db: Db, maps: GeoreferencedMap[]) {
   const serviceUris = new Set(
     maps
