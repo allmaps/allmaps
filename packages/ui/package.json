@@ -64,6 +64,11 @@
       "svelte": "./dist/combobox.js",
       "default": "./dist/combobox.js"
     },
+    "./pagination": {
+      "types": "./dist/pagination.d.ts",
+      "svelte": "./dist/pagination.js",
+      "default": "./dist/pagination.js"
+    },
     "./select": {
       "types": "./dist/select.d.ts",
       "svelte": "./dist/select.js",
