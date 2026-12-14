@@ -44,8 +44,8 @@
         {state.status === 'loading' ? loading : error}
       </ComboboxStatus>
     {:else}
-      <ComboboxEmpty class="px-2 py-2 text-sm text-muted-foreground">
-        {empty}
+      <ComboboxEmpty>
+        <div class="px-2 py-2 text-sm text-muted-foreground">{empty}</div>
       </ComboboxEmpty>
     {/if}
     <ComboboxList>
