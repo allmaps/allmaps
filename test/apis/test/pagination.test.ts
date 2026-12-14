@@ -331,7 +331,9 @@ test('manifest domains match linked images once before limiting a page', async (
   expect(await search({ imageServiceDomain: 'outside.test' })).toEqual([])
   expect(await search({ canvasId: ids[4] })).toEqual([])
   expect(await search({ manifestId: ids[5] })).toEqual([])
-  expect(await search({ intersectsWith: [52.5, 4.5] })).toHaveLength(2)
+  const spatialRows = await search({ intersectsWith: [52.5, 4.5] })
+  const spatialIds = spatialRows.map((row) => row.id?.split('/').at(-1))
+  expect(spatialIds.sort()).toEqual([ids[4], ids[5]])
   expect(await search({ intersectsWith: [0, 0] })).toEqual([])
 })
 
