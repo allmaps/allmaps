@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { and, eq } from 'drizzle-orm'
 
+import { impersonationConsoleOrigin } from '@allmaps/env/better-auth'
 import type { BetterAuthEnv } from '@allmaps/env'
 import { generateRandomId } from '@allmaps/id/sync'
 
@@ -69,6 +70,14 @@ export function createAuth(
     'http://localhost:*'
   ]
 
+  const impersonationOrigin =
+    env.BETTER_AUTH_COOKIE_PREFIX === 'allmaps'
+      ? null
+      : impersonationConsoleOrigin(baseURL)
+  const impersonationPaths = [
+    '/admin/impersonate-user',
+    '/admin/stop-impersonating'
+  ]
   const hostname = new URL(baseURL).hostname
   const useAllmapsCookieDomain = hostname.endsWith('.allmaps.org')
 
@@ -80,6 +89,7 @@ export function createAuth(
     basePath: '/auth',
     // Organization writes use the REST API's shared authorization and validation.
     disabledPaths: [
+      ...(impersonationOrigin ? [] : impersonationPaths),
       '/organization/create',
       '/organization/update',
       '/organization/delete',
@@ -172,6 +182,12 @@ export function createAuth(
     hooks: {
       before: createAuthMiddleware(async (context) => {
         const path = context.path
+        if (path && impersonationPaths.includes(path)) {
+          if (!impersonationOrigin) throw new APIError('NOT_FOUND')
+          if (context.request?.headers.get('origin') !== impersonationOrigin) {
+            throw new APIError('FORBIDDEN')
+          }
+        }
         const sendingCode = path === '/email-otp/send-verification-otp'
         const signingIn = path === '/sign-in/email-otp'
         if (path?.startsWith('/email-otp/') && !sendingCode) {
@@ -266,6 +282,7 @@ export function createAuth(
       anonymous(),
       openAPI(),
       admin({
+        impersonationSessionDuration: 15 * 60,
         roles: {
           ...defaultRoles,
           collaborator: userAc,
@@ -273,7 +290,9 @@ export function createAuth(
           admin: defaultAc.newRole({
             ...adminAc.statements,
             user: adminAc.statements.user.filter(
-              (action) => action !== 'delete'
+              (action) =>
+                action !== 'delete' &&
+                (action !== 'impersonate' || !!impersonationOrigin)
             )
           })
         },
