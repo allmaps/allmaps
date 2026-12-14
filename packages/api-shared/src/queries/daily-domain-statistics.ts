@@ -5,6 +5,7 @@ export function validateStatisticsRange(from: string, through: string) {
   for (const day of [from, through]) {
     if (
       !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+      day.startsWith('0000-') ||
       !Number.isFinite(Date.parse(day)) ||
       new Date(day).toISOString().slice(0, 10) !== day
     ) {

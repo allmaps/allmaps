@@ -121,6 +121,36 @@ describe('API references', () => {
     }
   )
 
+  it('documents session access for statistics and ordering for both directories', async () => {
+    const rest = references.find(({ name }) => name === 'REST')!
+    const response = await rest.handle(
+      new Request(rest.baseUrl + '/openapi.json')
+    )
+    const { paths, tags } = await response.json()
+    expect(tags).toContainEqual({ name: 'Statistics' })
+    for (const path of [
+      '/statistics',
+      '/statistics/history',
+      '/statistics/scopes',
+      '/statistics/organizations',
+      '/organizations/{organizationId}/statistics',
+      '/organizations/{organizationId}/statistics/history'
+    ]) {
+      expect(paths[path]?.get).toMatchObject({
+        tags: ['Statistics'],
+        security: [{ sessionCookie: [] }, { bearerAuth: [] }]
+      })
+    }
+    for (const path of ['/users', '/organizations']) {
+      expect(paths[path].get.parameters).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'sort', in: 'query' }),
+          expect.objectContaining({ name: 'dir', in: 'query' })
+        ])
+      )
+    }
+  })
+
   it('publishes configured schema references and valid examples for REST writes', async () => {
     const reference = references.find(({ name }) => name === 'REST')!
     const response = await reference.handle(

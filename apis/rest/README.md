@@ -3,6 +3,28 @@
 See [Hyperdrive setup](../HYPERDRIVE.md) for database connections and local
 development, and [cache policies](../CACHE-POLICIES.md) for the endpoint audit.
 
+## Statistics
+
+The Console homepage reads daily snapshots and activity from the statistics API.
+Signed-in users can list their available organizations with `GET /statistics/scopes`.
+Admins and collaborators can read global counts at `GET /statistics` and the
+organization breakdown at `GET /statistics/organizations`. Organization members,
+admins and collaborators can read `GET /organizations/:organizationId/statistics`.
+Organization totals follow the organization's currently configured domains.
+
+Append `/history` to either counts endpoint and pass inclusive UTC dates in
+`from` and `through` plus an `interval` of `day`, `week`, `month` or `year`.
+For example, `GET /statistics/history?from=2026-01-01&through=2026-03-31&interval=month`
+returns one entry per month with recorded data. Ranges are limited to ten years.
+Weeks start on Monday. The first and last periods include only days inside
+the requested range. `availableDays` counts days with data.
+
+Activity counts use the earliest retained records. Each period includes the
+last measured totals (`stockDay` and `measuredAt`), or nulls when only activity
+was backfilled. The snapshot and breakdown endpoints return HTTP 503 before
+the first snapshot. The breakdown includes unassigned domains under a null ID.
+All statistics endpoints require a session and return `private, no-store`.
+
 ## Inferred map year
 
 REST maps can include an inferred year in `_allmaps.year`.
@@ -235,12 +257,22 @@ including when the caller reaches their page cap.
 
 | API                  | Collection                              | Supported filters for browsing                                                     |
 | -------------------- | --------------------------------------- | ---------------------------------------------------------------------------------- |
-| REST                 | `/users` (admins)                       | Account directory in creation order                                                |
-| REST                 | `/organizations`                        | Existing directory filters, in organization name order                             |
+| REST                 | `/users` (admins)                       | Sort by `name` (default), `email` or `createdAt`                                   |
+| REST                 | `/organizations`                        | Existing filters and sort by `name` (default), `plan`, `slug` or `createdAt`       |
 | REST                 | `/organizations/:organizationId/images` | Requires `georeferenced=false`, in image ID order                                  |
 | REST and Annotations | `/maps`                                 | Recent edits, optionally filtered by `modifiedAfter`                               |
 | Annotations          | `/organizations/:slug`                  | Recent organization edits, optionally filtered by `modifiedAfter`                  |
 | Annotations          | `/maps`                                 | `intersects=latitude,longitude` with optional `maxArea`, in descending scale order |
+
+Both directories default to `sort=name` and `dir=asc`, with or without a cursor.
+Text comparisons ignore case. Set `dir=desc` to reverse the order. For example,
+`/users?sort=createdAt&dir=desc&limit=20&cursor=*`
+starts with the newest accounts. `/organizations?sort=plan&dir=desc&cursor=*`
+lists Innovators, Supporters, Contributors, then organizations without a plan.
+Ties use the record ID in the same direction. Start with `cursor=*` again when
+changing the sort column or direction. For user name and email sorts, the API
+looks up the previous page’s last account by ID to keep personal details out
+of links. If that account is removed, restart pagination.
 
 An ordinary request uses the existing query and item limit. Explicit cursor
 requests on unsupported endpoints or with unsupported filters return HTTP 400.

@@ -21,6 +21,7 @@
     "./processing": "./dist/processing.js",
     "./elysia": "./dist/elysia.js",
     "./shared": "./dist/shared.js",
+    "./ordering": "./dist/ordering.js",
     "./tiers": "./dist/shared/tiers.js",
     "./types": "./dist/types.js",
     "./projections": "./dist/projections.js",

@@ -6,7 +6,11 @@ import {
 } from '@allmaps/api-shared'
 import { t } from 'elysia'
 
-import { apiExamples } from '@allmaps/api-shared/elysia'
+import {
+  apiExamples,
+  directoryOrderingSchema
+} from '@allmaps/api-shared/elysia'
+import { USER_SORT_FIELDS } from '@allmaps/api-shared/ordering'
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import { createElysia, createBetterAuthPlugin, error } from '../elysia.js'
 import {
@@ -46,7 +50,7 @@ export function createAuthRoutes(env: RestEnv, betterAuth: BetterAuthContext) {
                 set,
                 env.BETTER_AUTH_SECRET,
                 'admin',
-                'users:created:v1'
+                'users:directory:v2'
               )
         return queryUsers(
           db,
@@ -54,13 +58,15 @@ export function createAuthRoutes(env: RestEnv, betterAuth: BetterAuthContext) {
           query.limit,
           true,
           'admin',
-          pagination
+          pagination,
+          { sort: query.sort, dir: query.dir }
         )
       },
       {
         admin: true,
         query: t.Object({
           limit: resourceLimitSchema,
+          ...directoryOrderingSchema(USER_SORT_FIELDS),
           ...paginationQueryProperties
         }),
         detail: {
@@ -68,7 +74,7 @@ export function createAuthRoutes(env: RestEnv, betterAuth: BetterAuthContext) {
           ...adminDetail,
           summary: 'List user accounts',
           description:
-            'List Allmaps user accounts, including account details and organization memberships. Use `limit` to bound the number of records. Allmaps admins only. For example, `GET /users?limit=10`.',
+            'List Allmaps user accounts in name order by default, including account details and organization memberships. Use `limit` to bound the number of records. Allmaps admins only. For example, `GET /users?limit=10`.',
           tags: ['Authentication']
         }
       }
