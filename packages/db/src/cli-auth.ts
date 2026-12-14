@@ -60,7 +60,12 @@ export function createCliAuthOptions(verificationUri?: string) {
                       'Sign in through your browser to access credentials'
                   })
                 }
-                if (session?.session.cliExpiresAt != null) throw forbidden()
+                // Temporary sessions cannot issue credentials or start another impersonation.
+                if (
+                  session?.session.cliExpiresAt != null ||
+                  session?.session.impersonatedBy
+                )
+                  throw forbidden()
               })
             },
             {
@@ -94,7 +99,10 @@ export function createCliAuthOptions(verificationUri?: string) {
                 }
                 // CLI renewal can issue signed cookies too. Check the session's
                 // origin so CLI credentials cannot grant a fresh approval lifetime.
-                if (session.session.cliExpiresAt != null) {
+                if (
+                  session.session.cliExpiresAt != null ||
+                  session.session.impersonatedBy
+                ) {
                   throw new APIError('FORBIDDEN', {
                     message: 'Sign in through your browser to approve CLI login'
                   })
@@ -129,15 +137,20 @@ export function createCliAuthOptions(verificationUri?: string) {
       session: {
         create: {
           before: async (session, context) => {
-            if (context?.path !== '/device/token') return
+            if (
+              context?.path !== '/device/token' &&
+              context?.path !== '/admin/impersonate-user'
+            )
+              return
             const user = await context.context.internalAdapter.findUserById(
               session.userId
             )
             if (!user || ('isAnonymous' in user && user.isAnonymous)) {
               throw new APIError('UNAUTHORIZED', {
-                message: 'Sign in to use the CLI'
+                message: 'A registered account is required'
               })
             }
+            if (context.path !== '/device/token') return
             const createdAt = session.createdAt.getTime()
             return {
               data: {
