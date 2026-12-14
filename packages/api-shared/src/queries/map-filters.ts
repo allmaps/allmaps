@@ -1,8 +1,10 @@
-import { sql } from 'drizzle-orm'
-import type { schema } from '@allmaps/db/schema'
+import { eq, inArray, sql } from 'drizzle-orm'
+import { schema } from '@allmaps/db/schema'
+import type { Db } from '@allmaps/db'
 import type { MapsQueryParams } from '../types.js'
 
-function spatialFilters(
+function mapPredicates(
+  db: Db,
   maps: typeof schema.maps,
   params: Partial<MapsQueryParams>
 ) {
@@ -25,15 +27,31 @@ function spatialFilters(
       sql`ST_Contains(ST_MakeEnvelope(${west}, ${south}, ${east}, ${north}, 4326), ${maps.geoMask})`
     )
   }
+  // With a specific canvas or manifest, keep all constraints on the same
+  // link in imageFilters. Otherwise match image IDs through the link tables
+  // without reading canvas rows or duplicating maps with multiple matches.
+  if (params.manifestDomain && !params.canvasId && !params.manifestId) {
+    const { manifests, manifestsToCanvases, canvasesToImages } = schema
+    const images = db
+      .select({ id: canvasesToImages.imageId })
+      .from(manifestsToCanvases)
+      .innerJoin(
+        canvasesToImages,
+        eq(canvasesToImages.canvasId, manifestsToCanvases.canvasId)
+      )
+      .innerJoin(manifests, eq(manifests.id, manifestsToCanvases.manifestId))
+      .where(eq(manifests.domain, params.manifestDomain))
+    predicates.push(inArray(maps.imageId, images))
+  }
   return predicates.length ? sql.join(predicates, sql` AND `) : sql`TRUE`
 }
 
-export function mapFilters(params: Partial<MapsQueryParams>) {
+export function mapFilters(db: Db, params: Partial<MapsQueryParams>) {
   return {
     area: { lt: params.maxArea, gt: params.minArea },
     scale: { lt: params.maxScale, gt: params.minScale },
     updatedAt: { gte: params.modifiedAfter, lte: params.modifiedBefore },
-    RAW: (maps: typeof schema.maps) => spatialFilters(maps, params)
+    RAW: (maps: typeof schema.maps) => mapPredicates(db, maps, params)
   }
 }
 
@@ -41,7 +59,7 @@ export function imageFilters(params: Partial<MapsQueryParams>) {
   return {
     domain: { eq: params.imageServiceDomain },
     canvases:
-      params.canvasId || params.manifestId || params.manifestDomain
+      params.canvasId || params.manifestId
         ? {
             id: { eq: params.canvasId },
             manifests:

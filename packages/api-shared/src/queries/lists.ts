@@ -247,7 +247,7 @@ async function queryListMapRows(
       }
     },
     where: {
-      AND: [mapFilters(params)],
+      AND: [mapFilters(db, params)],
       image: imageFilters(params),
       RAW: (map) =>
         inArray(
