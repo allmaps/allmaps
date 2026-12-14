@@ -98,3 +98,10 @@ export {
   backfillDailyStatistics,
   refreshDailyStatistics
 } from './queries/daily-domain-statistics.js'
+
+export {
+  queryStatistics,
+  queryStatisticsScopes,
+  queryStatisticsHistory,
+  queryStatisticsOrganizations
+} from './queries/statistics.js'

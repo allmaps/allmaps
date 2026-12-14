@@ -81,6 +81,8 @@ const routes = [
   ['rest', '/maps'],
   ['rest', '/maps?modifiedAfter=2026-01-01'],
   ['rest', '/users'],
+  ['rest', '/users?sort=email&dir=desc'],
+  ['rest', '/organizations?sort=plan&dir=desc&plan=supporter'],
   ['rest', '/organizations'],
   ['rest', '/organizations/org/images?georeferenced=false'],
   ['annotations', '/maps?intersects=52,4&maxarea=1000000'],
@@ -210,3 +212,38 @@ test.each(['0', '-1', '1.5'])(
     expect(queryMaps).not.toHaveBeenCalled()
   }
 )
+
+test.each(['/users', '/organizations'])(
+  '%s binds the cursor to the column and direction',
+  async (path) => {
+    const { app } = setup()
+    const first = await app.handle(
+      new Request(
+        `https://api.example${path}?sort=name&dir=asc&limit=2&cursor=*`
+      )
+    )
+    const link = first.headers.get('Link')!.match(/<([^>]+)>/)![1]
+    expect((await app.handle(new Request(link))).status).toBe(200)
+    for (const [field, value] of [
+      ['sort', 'createdAt'],
+      ['dir', 'desc']
+    ]) {
+      const next = new URL(link)
+      next.searchParams.set(field, value)
+      expect((await app.handle(new Request(next))).status).toBe(400)
+    }
+  }
+)
+
+test.each([
+  '/users?sort=plan',
+  '/organizations?sort=email',
+  '/users?dir=sideways',
+  '/organizations?dir=sideways'
+])('rejects invalid directory ordering %s', async (path) => {
+  const { app } = setup()
+  const response = await app.handle(
+    new Request(`https://api.example${path}&cursor=*`)
+  )
+  expect([400, 422]).toContain(response.status)
+})

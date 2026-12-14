@@ -12,7 +12,14 @@ import {
 } from '@allmaps/api-shared'
 import { t } from 'elysia'
 
-import { apiExamples } from '@allmaps/api-shared/elysia'
+import {
+  apiExamples,
+  directoryOrderingSchema
+} from '@allmaps/api-shared/elysia'
+import {
+  ORGANIZATION_SORT_FIELDS,
+  type OrganizationOrdering
+} from '@allmaps/api-shared/ordering'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import type { Db } from '@allmaps/db'
@@ -166,6 +173,7 @@ const organizationsQuerySchema = t.Object({
 
 async function listOrganizationsForRequest({
   cursor,
+  ordering,
   session,
   db,
   env,
@@ -173,13 +181,17 @@ async function listOrganizationsForRequest({
   set
 }: {
   cursor?: string
+  ordering: OrganizationOrdering | null
   session: BetterAuthContext['auth']['$Infer']['Session'] | null
   db: Db
   env: RestEnv
   request: Request
   set: { headers: Record<string, string | number> }
 }) {
-  const queryParams = normalizeOrganizationsQueryParams(request)
+  const queryParams = {
+    ...normalizeOrganizationsQueryParams(request),
+    ordering
+  }
   const userRole = getUserLimitRole(session?.user)
   const pagination =
     cursor === undefined
@@ -189,7 +201,7 @@ async function listOrganizationsForRequest({
           set,
           env.BETTER_AUTH_SECRET,
           userRole,
-          'organizations:name:v1',
+          'organizations:directory:v2',
           'public-medium'
         )
 
@@ -262,6 +274,7 @@ export function createOrganizationsRoutes(
       async ({ db, env, request, query, set, getCurrentSession }) =>
         listOrganizationsForRequest({
           cursor: query.cursor,
+          ordering: { sort: query.sort, dir: query.dir },
           session: await getCurrentSession(),
           db,
           env,
@@ -271,13 +284,14 @@ export function createOrganizationsRoutes(
       {
         query: t.Object({
           ...organizationsQuerySchema.properties,
+          ...directoryOrderingSchema(ORGANIZATION_SORT_FIELDS),
           ...paginationQueryProperties
         }),
         detail: {
           ...paginationDetail,
           summary: 'List organizations',
           description:
-            'List organizations in name order. Filter by ID, slug, plan, exact configured domain, or collection visibility. Repeat `plan` to match several plans. For example, `GET /organizations?plan=supporter&plan=innovator&limit=10`.',
+            'List organizations in name order by default. Filter by ID, slug, plan, exact configured domain, or collection visibility. Repeat `plan` to match several plans. For example, `GET /organizations?plan=supporter&plan=innovator&limit=10`.',
           tags: ['Organizations']
         }
       }
@@ -287,6 +301,7 @@ export function createOrganizationsRoutes(
       async ({ db, env, request, set, getCurrentSession }) =>
         organizationsToGeojson(
           await listOrganizationsForRequest({
+            ordering: null,
             session: await getCurrentSession(),
             db,
             env,
