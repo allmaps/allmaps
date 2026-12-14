@@ -48,8 +48,8 @@ in that environment.
 After committing a map edit, Live checks whether the image needs
 thumbnails and sends its ID to `POST /internal/thumbnails/:imageId` on REST.
 REST authenticates the request and returns `202` after its own queue accepts
-the job. Development uses `iiif-processing-dev` and production uses
-`iiif-processing`. Live logs a failed request and a later edit or IIIF
+the job. Development uses `iiif-live-dev` and production uses
+`iiif-live`. Live logs a failed request and a later edit or IIIF
 import can schedule the image again.
 
 ## Image classification

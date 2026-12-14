@@ -1,12 +1,24 @@
 # IIIF import Worker
 
-Each queue message starts a Cloudflare Workflow that fetches an image information document or manifest and writes it through Hyperdrive. After an Editor edit commits, Live supplies an expected canonical Allmaps ID and a parsed-resource checksum as a change hint. The worker checks for an existing match under the publisher lock, otherwise it fetches the publisher’s current document and verifies its identity. An explicit import without an expected ID can pin the submitted document with its raw checksum. For an organization-scoped import, supply `domains` to restrict the fetched URL, redirects and parsed IIIF identifiers.
+REST sends new imports, map uploads and Live edit requests to the live queue.
+Backfills keep using the existing processing queue. Each queue triggers its own
+Cloudflare Workflow in the same Worker. The Workflows share the database pool
+and processing code, with independent concurrency limits.
+
+| Environment | Live queue and Workflow | Limit | Backfill queue and Workflow | Limit |
+| ----------- | ----------------------- | ----- | --------------------------- | ----- |
+| Development | `iiif-live-dev`          | 2     | `iiif-processing-dev`       | 2     |
+| Production  | `iiif-live`              | 2     | `iiif-processing`           | 5     |
+
+Existing messages and Workflow instances finish where they started. Each
+Workflow sends parent manifests, thumbnails and colors to its own queue.
+Large manifest scans share an instance within the originating Workflow.
+The backfill CLI and GitHub Actions keep their existing `IIIF_QUEUE_ID`.
+
+An import fetches an image information document or manifest and writes it through Hyperdrive. After an Editor edit commits, Live supplies an expected canonical Allmaps ID and a parsed-resource checksum as a change hint. The worker checks for an existing match under the publisher lock, otherwise it fetches the publisher’s current document and verifies its identity. An explicit import without an expected ID can pin the submitted document with its raw checksum. For an organization-scoped import, supply `domains` to restrict the fetched URL, redirects and parsed IIIF identifiers.
 
 Except for analysis backfills, the queue uses the message ID as the Workflow instance ID so redeliveries can acknowledge an existing instance. The dead-letter queue receives messages that exhaust their retries while starting a Workflow. Once the instance starts, its step retries and final import result are visible in Cloudflare Workflows.
 
-Map uploads accepted by REST run in the same workflow. Up to five instances run
-concurrently in production and two in development. Map, manifest and thumbnail
-jobs share this limit.
 The map workflow resolves image services before saving to Live. It checkpoints
 the save before scheduling parent manifests, so retrying the scheduling step
 does not repeat the map replacement. Set the processing Worker's
@@ -71,10 +83,10 @@ at quality 82 with maximum long edges of 256, 512 and 1024 pixels.
 Each keeps the aspect ratio and available resolution of the source. Append `/{imageId}/{size}.webp` to
 the hostname for the environment.
 
-| Environment | Public hostname              | R2 bucket                | Queue                 |
-| ----------- | ---------------------------- | ------------------------ | --------------------- |
-| Development | `dev.thumbnails.allmaps.org` | `allmaps-thumbnails-dev` | `iiif-processing-dev` |
-| Production  | `thumbnails.allmaps.org`     | `allmaps-thumbnails`     | `iiif-processing`     |
+| Environment | Public hostname              | R2 bucket                |
+| ----------- | ---------------------------- | ------------------------ |
+| Development | `dev.thumbnails.allmaps.org` | `allmaps-thumbnails-dev` |
+| Production  | `thumbnails.allmaps.org`     | `allmaps-thumbnails`     |
 
 Concurrent thumbnail jobs for one image share a database lock so only one fetches and encodes the image.
 After all three R2 uploads succeed, the publisher records one image row of kind
@@ -92,7 +104,7 @@ Set `THUMBNAILS_ENABLED` to `true` or `false` in the root environment file.
 The API release reads `.env.dev` on `develop` and `.env.production` on `main`
 and applies the value to both the [Live publisher](../../apis/live/README.md#queue-image-thumbnails)
 on Railway and the processing Worker on Cloudflare. Each hosted Worker has
-its own `THUMBNAILS` R2 binding and `IIIF_QUEUE` producer.
+its own `THUMBNAILS` R2 binding and both queue producers.
 
 With generation disabled, Live skips thumbnail requests on edits, imports
 skip thumbnail scheduling, and the Worker skips thumbnail and prominent
@@ -189,25 +201,25 @@ A 204 response confirms the local queue accepted the batch. The API runner reads
 
 ## First deployment
 
-Provision both queues for the target environment before the first deployment.
-
-| Environment | Import queue        | Dead-letter queue        | Worker                  |
-| ----------- | ------------------- | ------------------------ | ----------------------- |
-| Development | iiif-processing-dev | iiif-processing-dev-dead | iiif-processing-develop |
-| Production  | iiif-processing     | iiif-processing-dead     | iiif-processing         |
+Create the live and backfill queues listed above for each environment.
+Wrangler deploys both Workflows on `iiif-processing-develop` for development
+or `iiif-processing` for production. It configures both consumers and creates
+the dead-letter queues named in `wrangler.jsonc` if missing (`-dead` suffix).
+The release deploys the processing Worker before switching REST to the live
+queue. Keep the existing queues and Workflows in place during rollout.
 
 The API release preflight verifies that every Worker already has its environment's Hyperdrive binding. After provisioning the queues, bootstrap the Worker once with `pnpm --filter @allmaps/iiif-processing run deploy:dev` for development or `pnpm --filter @allmaps/iiif-processing run deploy --env ''` for production.
 
 Subsequent API releases run `wrangler deploy` for the selected environment.
-This applies the Workflow configuration, including its concurrency limit, and
-the Queue consumer settings from `wrangler.jsonc`. The Worker version tag
-identifies the GitHub Actions run and attempt. The [release token](../../.github/API_RELEASES.md#one-time-configuration)
-must be able to update both resources.
+This applies both Workflow concurrency limits and the queue consumer settings
+from `wrangler.jsonc`. The Worker version tag identifies the GitHub Actions run
+and attempt. The [release token](../../.github/API_RELEASES.md#one-time-configuration)
+must be able to update Workflows and queue consumers.
 
 ## Prominent map colors
 
 After the 512 px thumbnail is published, the producer sends a map-colors message
-on the existing IIIF queue with a two-minute delivery delay. Live requests the
+on the originating queue with a two-minute delivery delay. Live requests the
 same processing path after saving a new or changed mask on an image with
 published thumbnails. The delay for each map processor is defined in
 `mapProcessors` in `@allmaps/api-shared/processing`.

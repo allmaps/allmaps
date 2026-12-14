@@ -1,10 +1,12 @@
 import { expect, it, vi } from 'vitest'
+import { enqueueMapColors } from '@allmaps/api-shared/map-processes'
 import {
   batchImportTasks,
   type ImportTask,
   type ProcessingTask
 } from '@allmaps/api-shared/processing'
 import worker, {
+  IiifLive,
   IiifProcessing
 } from '../../../workers/iiif-processing/src/worker.ts'
 import { IiifProcessing as LocalIiifProcessing } from '../../../workers/iiif-processing/src/local.ts'
@@ -19,7 +21,20 @@ vi.mock('cloudflare:workers', () => ({
 }))
 vi.mock('cloudflare:workflows', () => ({ NonRetryableError: Error }))
 
-it('acknowledges running workflows on redelivery and retries failed starts', async () => {
+vi.mock('@allmaps/api-shared/map-processes', () => ({
+  enqueueMapColors: vi.fn()
+}))
+vi.mock('@allmaps/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@allmaps/db')>()),
+  getPgContext: () => ({ db: {}, close: async () => {} })
+}))
+
+it.each([
+  ['iiif-live', 'LIVE_PROCESS'],
+  ['iiif-live-dev', 'LIVE_PROCESS'],
+  ['iiif-processing', 'PROCESS'],
+  ['iiif-processing-dev', 'PROCESS']
+])('routes %s to %s and retries failed starts', async (queue, binding) => {
   const messages = ['new', 'already-started', 'failed'].map((id) => ({
     id,
     body: {
@@ -37,8 +52,8 @@ it('acknowledges running workflows on redelivery and retries failed starts', asy
     ]
   }))
   await worker.queue(
-    { messages } as unknown as MessageBatch<ImportTask>,
-    { PROCESS: { createBatch } } as unknown as Env
+    { queue, messages } as unknown as MessageBatch<ImportTask>,
+    { [binding]: { createBatch } } as unknown as Env
   )
   expect(createBatch).toHaveBeenCalledExactlyOnceWith({
     instances: messages.map(({ id, body }) => ({ id, params: body }))
@@ -89,7 +104,10 @@ it('shares analysis backfills across deliveries and retries exhausted instances 
       retry: vi.fn()
     }))
     await worker.queue(
-      { messages } as unknown as MessageBatch<ProcessingTask>,
+      {
+        queue: 'iiif-processing',
+        messages
+      } as unknown as MessageBatch<ProcessingTask>,
       env
     )
     for (const message of messages) {
@@ -149,7 +167,10 @@ it('retries only the backfill whose existing Workflow could not be checked', asy
     }
   } as unknown as Env
   await worker.queue(
-    { messages } as unknown as MessageBatch<ProcessingTask>,
+    {
+      queue: 'iiif-processing',
+      messages
+    } as unknown as MessageBatch<ProcessingTask>,
     env
   )
   expect(messages[0].retry).toHaveBeenCalledOnce()
@@ -162,7 +183,7 @@ it('validates a local import batch before sending it to the queue', async () => 
   const local = (await import('../../../workers/iiif-processing/src/local.ts'))
     .default
   const sendBatch = vi.fn()
-  const env = { IIIF_QUEUE: { sendBatch } } as unknown as Cloudflare.DevEnv
+  const env = { LIVE_QUEUE: { sendBatch } } as unknown as Cloudflare.DevEnv
   const post = (body: unknown) =>
     local.fetch(
       new Request('http://127.0.0.1/__dev/iiif-queue', {
@@ -262,7 +283,10 @@ it.each(['false', undefined])(
   }
 )
 
-it('continues both imports to thumbnails while their shared manifest scan is queued', async () => {
+it.each([
+  [IiifProcessing, 'PROCESS'],
+  [IiifLive, 'LIVE_PROCESS']
+] as const)('shares manifest scans within %s', async (Workflow, binding) => {
   const manifestId = '0123456789abcdef'
   const checksum = '00abcdef01234567'
   const scanId = 'scan-' + manifestId + '-' + checksum
@@ -276,9 +300,9 @@ it('continues both imports to thumbnails while their shared manifest scan is que
   const status = vi.fn().mockResolvedValue({ status: 'queued' })
   const env = {
     THUMBNAILS_ENABLED: 'true',
-    PROCESS: { createBatch, get: async () => ({ status }) }
+    [binding]: { createBatch, get: async () => ({ status }) }
   } as unknown as Env
-  const workflow = new IiifProcessing({} as ExecutionContext, env)
+  const workflow = new Workflow({} as ExecutionContext, env)
   const step = {
     do: vi.fn(async (name: string, operation: () => Promise<unknown>) => {
       if (name === 'Verify and save source') return { id: manifestId }
@@ -312,6 +336,33 @@ it('continues both imports to thumbnails while their shared manifest scan is que
     )
   ).toHaveLength(2)
 })
+
+it.each([
+  [IiifProcessing, 'IIIF_QUEUE'],
+  [IiifLive, 'LIVE_QUEUE']
+] as const)(
+  'queues colors on the thumbnail queue for %s',
+  async (Workflow, binding) => {
+    const env = {
+      THUMBNAILS_ENABLED: 'true',
+      HYPERDRIVE: { connectionString: 'test' },
+      IIIF_QUEUE: { sendBatch: vi.fn() },
+      LIVE_QUEUE: { sendBatch: vi.fn() }
+    } as unknown as Env
+    const workflow = new Workflow({} as ExecutionContext, env)
+    const task = { type: 'thumbnail', imageId: '0123456789abcdef' } as const
+    const step = {
+      do: async (name: string, _options: unknown, run: () => Promise<void>) => {
+        if (name === 'Queue prominent colors') await run()
+      }
+    }
+    await workflow.run(
+      { payload: task } as Parameters<typeof workflow.run>[0],
+      step as unknown as Parameters<typeof workflow.run>[1]
+    )
+    expect(vi.mocked(enqueueMapColors).mock.lastCall?.[1]).toBe(env[binding])
+  }
+)
 
 it('processes the pages of a shared scan without starting another workflow', async () => {
   const checksum = '00abcdef01234567'

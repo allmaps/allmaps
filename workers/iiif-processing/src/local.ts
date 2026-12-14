@@ -4,7 +4,7 @@ import {
 } from '@allmaps/api-shared/processing'
 import worker from './worker.js'
 
-export { IiifProcessing } from './worker.js'
+export { IiifLive, IiifProcessing } from './worker.js'
 
 // Only the local dev command uses this entry point.
 export default {
@@ -35,7 +35,7 @@ export default {
           status: 400
         }
       )
-    await env.IIIF_QUEUE.sendBatch(messages)
+    await env.LIVE_QUEUE.sendBatch(messages)
     return new Response(null, { status: 204 })
   }
 } satisfies ExportedHandler<Cloudflare.DevEnv, ProcessingTask>

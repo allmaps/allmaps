@@ -102,8 +102,9 @@ listed above. This role covers the [Workflow update](https://developers.cloudfla
 on the IIIF processing Worker. Keep **Workers Metadata Read-Only** and
 **Hyperdrive Read** for discovery and verification.
 
-Wrangler also [updates the Queue consumer](https://developers.cloudflare.com/api/queues/consumers/methods/replace/)
-on every IIIF deployment. Grant **Queues Write** to the release token before
+Wrangler also [updates both Queue consumers](https://developers.cloudflare.com/api/queues/consumers/methods/replace/)
+on every IIIF deployment. [Create both queues](../workers/iiif-processing/README.md#first-deployment)
+before the first release in each environment. Grant **Queues Write** to the release token before
 enabling deployments. This permission covers all queues in the account,
 including production queues when development shares the same account.
 

@@ -71,7 +71,8 @@ Run `pnpm --filter @allmaps/iiif-processing dev` alongside the API runner.
 Both commands read `PUBLIC_LIVE_BASE_URL` from the same localhost configuration,
 including local file and shell overrides.
 For a Node runner targeting Neon development, set `CLOUDFLARE_ACCOUNT_ID`,
-`IIIF_QUEUE_ID` and `IIIF_QUEUE_TOKEN` to publish to the corresponding remote queue.
+`IIIF_QUEUE_ID` and `IIIF_QUEUE_TOKEN` to publish to `iiif-live-dev`.
+Use the ID of `iiif-processing-dev` when running the backfill CLI instead.
 
 Run `pnpm dev:apis --pglite-socket` to expose the runner’s database on
 `127.0.0.1:5432`. Other PostgreSQL clients can connect using

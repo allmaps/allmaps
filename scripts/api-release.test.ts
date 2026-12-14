@@ -286,20 +286,42 @@ test('preflight permits unrelated changes after the tested commit and rejects st
   )
 })
 
-test('both IIIF deployments configure a concurrency limit on their own Workflow', () => {
+test('REST targets the live queue and each queue has its own Workflow in both environments', () => {
   const config = readWorkerConfiguration(
     new URL('../workers/iiif-processing/wrangler.jsonc', import.meta.url)
   )
-  for (const [target, name] of [
-    [config, 'iiif-processing'],
-    [config.env?.dev, 'iiif-processing-dev']
+  const rest = readWorkerConfiguration(
+    new URL('../apis/rest/wrangler.jsonc', import.meta.url)
+  )
+  for (const [target, producer, suffix] of [
+    [config, rest, ''],
+    [config.env?.dev, rest.env?.dev, '-dev']
   ] as const) {
-    const workflow = target?.workflows?.find(
-      ({ binding }) => binding === 'PROCESS'
-    )
-    assert.equal(workflow?.name, name)
-    const limit = workflow?.concurrency?.limit
-    assert.ok(limit && Number.isSafeInteger(limit) && limit > 0)
+    const live = 'iiif-live' + suffix
+    const backfill = 'iiif-processing' + suffix
+    assert.deepEqual(producer?.queues?.producers, [
+      { binding: 'IIIF_QUEUE', queue: live }
+    ])
+    for (const [name, queueBinding, workflowBinding, className] of [
+      [live, 'LIVE_QUEUE', 'LIVE_PROCESS', 'IiifLive'],
+      [backfill, 'IIIF_QUEUE', 'PROCESS', 'IiifProcessing']
+    ]) {
+      const queue = target?.queues?.producers?.find(
+        ({ binding }) => binding === queueBinding
+      )
+      assert.equal(queue?.queue, name)
+      const consumer = target?.queues?.consumers?.find(
+        ({ queue }) => queue === name
+      )
+      assert.equal(consumer?.dead_letter_queue, name + '-dead')
+      const workflow = target?.workflows?.find(
+        ({ binding }) => binding === workflowBinding
+      )
+      assert.equal(workflow?.name, name)
+      assert.equal(workflow?.class_name, className)
+      const limit = workflow?.concurrency?.limit
+      assert.ok(limit && Number.isSafeInteger(limit) && limit > 0)
+    }
   }
 })
 

@@ -7,7 +7,7 @@ import { uploadedMapManifestTasks } from '@allmaps/api-shared/db'
 import type { ImportTask, ProcessingTask } from '@allmaps/api-shared/processing'
 import { deriveMetadata } from '../../../workers/iiif-processing/src/derive-metadata.ts'
 import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
-import { IiifProcessing } from '../../../workers/iiif-processing/src/worker.ts'
+import { IiifLive } from '../../../workers/iiif-processing/src/worker.ts'
 import { fixtureMap } from '../test/fixtures/map.ts'
 import { createTestContext, type TestContext } from '../test/helpers/context.ts'
 
@@ -151,12 +151,12 @@ it.for(['maps first', 'manifest first', 'overlapping', 'if-empty'] as const)(
           order === 'if-empty' ? 'save-maps-if-empty' : 'replace-maps'
         )
         expect(task?.maps).toEqual(maps)
-        const workflow = new IiifProcessing(
+        const workflow = new IiifLive(
           {} as ExecutionContext,
           {
             ...env,
             HYPERDRIVE: { connectionString: 'test' },
-            IIIF_QUEUE: {
+            LIVE_QUEUE: {
               sendBatch: async (batch: { body: ProcessingTask }[]) => {
                 messages.push(...batch.map((message) => message.body))
               }

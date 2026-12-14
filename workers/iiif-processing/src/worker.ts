@@ -34,6 +34,14 @@ import { importResource } from './import-resource.js'
 import { publishThumbnails } from '@allmaps/api-shared/thumbnails'
 
 export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
+  protected get processingQueue() {
+    return this.env.IIIF_QUEUE
+  }
+
+  protected get processingWorkflow() {
+    return this.env.PROCESS
+  }
+
   private get thumbnailsEnabled() {
     return this.env.THUMBNAILS_ENABLED === 'true'
   }
@@ -97,7 +105,7 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
     checksum: string,
     scanId: string
   ) {
-    const workflows = this.env.PROCESS
+    const workflows = this.processingWorkflow
     return step.do('Join manifest scan', async () => {
       const params = { type: 'scan-manifest', manifestId, checksum } as const
       const { errors } = await workflows.createBatch({
@@ -147,7 +155,7 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
       await this.databaseStep(step, 'Queue parent manifests', async (db) => {
         const tasks = await uploadedMapManifestTasks(db, savedMaps)
         for (const batch of batchImportTasks(tasks))
-          await this.env.IIIF_QUEUE.sendBatch(batch)
+          await this.processingQueue.sendBatch(batch)
       })
       return
     }
@@ -168,7 +176,7 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
         publishThumbnails(db, this.env.THUMBNAILS, codecs, task.imageId)
       )
       await this.databaseStep(step, 'Queue prominent colors', (db) =>
-        enqueueMapColors(db, this.env.IIIF_QUEUE, task.imageId)
+        enqueueMapColors(db, this.processingQueue, task.imageId)
       )
       return
     }
@@ -208,7 +216,7 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
               { after, limit: 100 }
             )
             if (images.length) {
-              await this.env.IIIF_QUEUE.sendBatch(
+              await this.processingQueue.sendBatch(
                 images.map(({ id }) => ({
                   body: { type: 'thumbnail', imageId: id },
                   contentType: 'json'
@@ -222,6 +230,17 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
       while (after) after = await enqueuePage(after)
     }
     return source
+  }
+}
+
+// Keep follow-up messages and shared manifest scans on the originating Workflow.
+export class IiifLive extends IiifProcessing {
+  protected override get processingQueue() {
+    return this.env.LIVE_QUEUE
+  }
+
+  protected override get processingWorkflow() {
+    return this.env.LIVE_PROCESS
   }
 }
 
@@ -258,11 +277,15 @@ function workflowId({ id, body }: Message<ProcessingTask>) {
 
 export default {
   async queue(batch: MessageBatch<ProcessingTask>, env: Env) {
+    const workflows =
+      batch.queue === 'iiif-live' || batch.queue === 'iiif-live-dev'
+        ? env.LIVE_PROCESS
+        : env.PROCESS
     const instances = batch.messages.map((message) => ({
       id: workflowId(message),
       params: message.body
     }))
-    const { errors } = await env.PROCESS.createBatch({ instances })
+    const { errors } = await workflows.createBatch({ instances })
     const failed = new Set<number>()
     await Promise.all(
       errors.map(async ({ index, code }) => {
@@ -275,7 +298,7 @@ export default {
         const { id, params } = instances[index]
         if (id === batch.messages[index].id) return // ordinary redelivery
         try {
-          await joinWorkflow(env.PROCESS, id, params)
+          await joinWorkflow(workflows, id, params)
         } catch (error) {
           console.error('Failed to join analysis Workflow', id, error)
           failed.add(index)
