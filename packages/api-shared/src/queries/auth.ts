@@ -2,6 +2,8 @@ import { eq, inArray, sql } from 'drizzle-orm'
 
 import * as authSchema from '@allmaps/db/schema/auth'
 
+import { DIRECTORY_ORDER, type UserOrdering } from '../ordering.js'
+import { ResponseError } from '../shared/errors.js'
 import { clampLimit } from '../shared/limits.js'
 
 import { paginationWhere, cursorTimestamp } from '../shared/pagination.js'
@@ -364,65 +366,82 @@ export async function queryUsers(
   limit?: number,
   includeOrganizations = false,
   userRole?: UserRole,
-  pagination?: Pagination
+  pagination?: Pagination,
+  { sort = DIRECTORY_ORDER.sort, dir = DIRECTORY_ORDER.dir }: UserOrdering = {}
 ) {
-  if (includeOrganizations) {
-    let users = await db.query.users.findMany({
-      extras: pagination
+  const field = sort === 'name' ? 'fullName' : sort
+  const orderKey = (users: typeof authSchema.users) =>
+    field === 'createdAt'
+      ? users.createdAt
+      : sql<string>`lower(${users[field]})`
+
+  // Cursors are signed but readable. Keep names and email addresses out of URLs.
+  let seek = pagination
+  if (pagination?.cursor && field !== 'createdAt') {
+    const [id] = pagination.cursor.boundary
+    if (typeof id !== 'string')
+      throw new ResponseError('Invalid user cursor', 400)
+    const boundary = await db.query.users.findFirst({
+      columns: { id: true },
+      extras: {
+        sortValue: (users) => sql<string>`${orderKey(users)}`.as('sortValue')
+      },
+      where: { id: { eq: id }, isAnonymous: { eq: false } }
+    })
+    if (!boundary)
+      throw new ResponseError('User cursor no longer available', 400)
+    seek = {
+      ...pagination,
+      cursor: { ...pagination.cursor, boundary: [boundary.sortValue, id] }
+    }
+  }
+  let users = await db.query.users.findMany({
+    extras:
+      pagination && field === 'createdAt'
         ? {
             cursorTimestamp: (users) =>
               sql<string>`${users.createdAt}::text`.as('cursorTimestamp')
           }
         : undefined,
-      with: {
-        members: {
-          columns: {
-            role: true,
-            createdAt: true
-          },
-          with: {
-            organization: {
-              columns: {
-                id: true,
-                name: true,
-                slug: true,
-                logo: true,
-                createdAt: true
+    with: includeOrganizations
+      ? {
+          members: {
+            columns: {
+              role: true,
+              createdAt: true
+            },
+            with: {
+              organization: {
+                columns: {
+                  id: true,
+                  name: true,
+                  slug: true,
+                  logo: true,
+                  createdAt: true
+                }
               }
             }
           }
         }
-      },
-      where: {
-        RAW: pagination?.cursor
-          ? (users) =>
-              paginationWhere(pagination, [users.createdAt, users.id], 'asc')!
-          : undefined,
-        isAnonymous: {
-          eq: false
-        }
-      },
-      orderBy: (users, { asc }) =>
-        pagination
-          ? [asc(users.createdAt), asc(users.id)]
-          : asc(users.createdAt),
-      limit: pagination?.fetchLimit ?? clampLimit(limit, userRole)
-    })
+      : undefined,
+    where: {
+      RAW: seek?.cursor
+        ? (users) => paginationWhere(seek, [orderKey(users), users.id], dir)!
+        : undefined,
+      isAnonymous: {
+        eq: false
+      }
+    },
+    orderBy: (users, operators) => {
+      const order = operators[dir]
+      return [order(orderKey(users)), order(users.id)]
+    },
+    limit: pagination?.fetchLimit ?? clampLimit(limit, userRole)
+  })
 
-    if (pagination)
-      users = await pagination.finish(users, (user) => [
-        cursorTimestamp(user),
-        user.id
-      ])
-    return users.map((user) => fromDbUser(restBaseUrl, user))
-  }
-
-  const users = await db
-    .select()
-    .from(authSchema.users)
-    .where(eq(authSchema.users.isAnonymous, false))
-    .orderBy(authSchema.users.createdAt)
-    .limit(clampLimit(limit, userRole))
-
+  if (pagination)
+    users = await pagination.finish(users, (user) =>
+      field === 'createdAt' ? [cursorTimestamp(user), user.id] : [user.id]
+    )
   return users.map((user) => fromDbUser(restBaseUrl, user))
 }

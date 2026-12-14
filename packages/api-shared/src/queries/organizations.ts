@@ -14,6 +14,8 @@ import { ResponseError } from '../shared/errors.js'
 import { clampLimit } from '../shared/limits.js'
 import { normalizeDomain } from '../shared/urls.js'
 
+import { DIRECTORY_ORDER, type OrganizationOrdering } from '../ordering.js'
+import { ORGANIZATION_PLANS } from '../shared/tiers.js'
 import { paginationWhere } from '../shared/pagination.js'
 import type { Pagination } from '../shared/pagination.js'
 
@@ -41,6 +43,8 @@ type DbOrganization = {
 }
 
 type ListOrganizationsOptions = Partial<OrganizationsQueryParams> & {
+  // The GeoJSON export opts out of directory ordering.
+  ordering?: OrganizationOrdering | null
   pagination?: Pagination
   userRole?: UserRole
 }
@@ -208,14 +212,30 @@ export function fromDbOrganizationWithUsers(
   }
 }
 
+function organizationOrderKey(
+  organizations: typeof authSchema.organizations,
+  sort: OrganizationOrdering['sort'] = DIRECTORY_ORDER.sort
+) {
+  if (sort === 'createdAt') return organizations.createdAt
+  if (sort !== 'plan') return sql<string>`lower(${organizations[sort]})`
+  // Match the tier order with unassigned plans below Contributor.
+  return sql<number>`coalesce(array_position(array[${sql.join(
+    ORGANIZATION_PLANS.map((plan) => sql`${plan}`),
+    sql`, `
+  )}]::text[], ${organizations.plan}), 0)`
+}
+
 function getOrganizationsWhere(options: ListOrganizationsOptions) {
   return {
     RAW: options.pagination?.cursor
       ? (organizations: typeof authSchema.organizations) =>
           paginationWhere(
             options.pagination!,
-            [organizations.name, organizations.id],
-            'asc'
+            [
+              organizationOrderKey(organizations, options.ordering?.sort),
+              organizations.id
+            ],
+            options.ordering?.dir ?? DIRECTORY_ORDER.dir
           )!
       : undefined,
     id:
@@ -281,17 +301,37 @@ async function queryOrganizationPage(
   const rows = await db.query.organizations.findMany({
     with: { urls: true },
     where: getOrganizationsWhere(options),
-    orderBy: (organizations, { asc }) =>
-      options.pagination
-        ? [asc(organizations.name), asc(organizations.id)]
-        : asc(organizations.name),
+    // Select the same key used for ordering and seeking. PostgreSQL handles
+    // case folding, plan ranks and full timestamp precision.
+    extras: options.pagination
+      ? {
+          cursorKey: (organizations) =>
+            sql<string>`(${organizationOrderKey(organizations, options.ordering?.sort)})::text`.as(
+              'cursorKey'
+            )
+        }
+      : undefined,
+    orderBy: (organizations, operators) => {
+      if (options.ordering === null) return operators.asc(organizations.name)
+      const order = operators[options.ordering?.dir ?? DIRECTORY_ORDER.dir]
+      return [
+        order(organizationOrderKey(organizations, options.ordering?.sort)),
+        order(organizations.id)
+      ]
+    },
     limit:
       options.pagination?.fetchLimit ??
       clampLimit(options.limit, options.userRole)
   })
-  return options.pagination
-    ? options.pagination.finish(rows, (row) => [row.name, row.id])
-    : rows
+  if (!options.pagination) return rows
+  return options.pagination.finish(rows, (row) => {
+    if (!('cursorKey' in row) || typeof row.cursorKey !== 'string')
+      throw new Error('Missing organization pagination key')
+    return [
+      options.ordering?.sort === 'plan' ? Number(row.cursorKey) : row.cursorKey,
+      row.id
+    ]
+  })
 }
 
 export async function listOrganizations(

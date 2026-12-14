@@ -260,6 +260,26 @@ describe('Connected demo seed data', () => {
     }
   })
 
+  it.each(['/users', '/organizations'])(
+    '%s serves the same ascending names with and without a cursor',
+    async (path) => {
+      const headers = await login('local-admin')
+      const names = async (url: string) => {
+        const response = await rest(url, { headers })
+        expect(response.status).toBe(200)
+        const rows: { name: string }[] = await response.json()
+        return rows.map(({ name }) => name)
+      }
+      const ordinary = await names(path)
+      expect(ordinary.length).toBeGreaterThan(1)
+      expect(ordinary).toEqual([...ordinary].sort())
+      expect(await names(path + '?cursor=*&limit=1')).toEqual(
+        ordinary.slice(0, 1)
+      )
+      expect(await names(path + '?dir=desc')).toEqual([...ordinary].reverse())
+    }
+  )
+
   it('filters organizations by exact domain and returns API URL IDs', async () => {
     const [paid, unpaid] = catalog.organizations
     const lookup = async (domain: string, plan?: string) => {
