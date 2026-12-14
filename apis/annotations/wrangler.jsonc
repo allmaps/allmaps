@@ -18,6 +18,18 @@
         "PUBLIC_DOCS_BASE_URL": "https://dev.docs.allmaps.org",
         "PUBLIC_HOMEPAGE_BASE_URL": "https://dev.allmaps.org"
       },
+      "ratelimits": [
+        {
+          "name": "API_READ_LIMIT",
+          "namespace_id": "2001",
+          "simple": { "limit": 120, "period": 60 }
+        },
+        {
+          "name": "IIIF_URL_LIMIT",
+          "namespace_id": "2002",
+          "simple": { "limit": 20, "period": 60 }
+        }
+      ],
       "hyperdrive": [
         {
           "binding": "HYPERDRIVE",
@@ -32,6 +44,18 @@
     "PUBLIC_DOCS_BASE_URL": "https://docs.allmaps.org",
     "PUBLIC_HOMEPAGE_BASE_URL": "https://allmaps.org"
   },
+  "ratelimits": [
+    {
+      "name": "API_READ_LIMIT",
+      "namespace_id": "1001",
+      "simple": { "limit": 120, "period": 60 }
+    },
+    {
+      "name": "IIIF_URL_LIMIT",
+      "namespace_id": "1002",
+      "simple": { "limit": 20, "period": 60 }
+    }
+  ],
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
