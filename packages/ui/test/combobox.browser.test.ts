@@ -86,6 +86,19 @@ test('filters keywords and skips disabled options on Enter', async () => {
   assert.equal(document.activeElement, input)
 })
 
+test('only pads the empty message when there are no matches', async () => {
+  const input = await setup()
+  await search(input, 'archive')
+  const empty = document.querySelector('[data-slot="combobox-empty"]')
+  assert.ok(empty)
+  assert.equal(empty.classList.contains('py-2'), false)
+  assert.equal(empty.childElementCount, 0)
+  await search(input, 'missing')
+  assert.ok(empty.firstElementChild?.classList.contains('py-2'))
+  await search(input, 'archive')
+  assert.equal(empty.childElementCount, 0)
+})
+
 test('shows an empty message and restores the current selection on Escape', async () => {
   const input = await setup()
   await search(input, 'missing')
