@@ -33,14 +33,12 @@ import { deriveMetadata, type MetadataPage } from './derive-metadata.js'
 import { importResource } from './import-resource.js'
 import { publishThumbnails } from '@allmaps/api-shared/thumbnails'
 
-export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
-  protected get processingQueue() {
-    return this.env.IIIF_QUEUE
-  }
-
-  protected get processingWorkflow() {
-    return this.env.PROCESS
-  }
+abstract class ProcessingWorkflow extends WorkflowEntrypoint<
+  Env,
+  ProcessingTask
+> {
+  protected abstract get processingQueue(): Queue
+  protected abstract get processingWorkflow(): Env['BULK_WORKFLOW']
 
   private get thumbnailsEnabled() {
     return this.env.THUMBNAILS_ENABLED === 'true'
@@ -120,7 +118,7 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
   async run(event: WorkflowEvent<ProcessingTask>, step: WorkflowStep) {
     const parsed = processingTaskSchema.safeParse(event.payload)
     if (!parsed.success)
-      throw new NonRetryableError('Invalid IIIF processing message')
+      throw new NonRetryableError('Invalid processing message')
     const task = parsed.data
     if (task.type === 'map-analysis') {
       const { analyzeMap } = await import('./map-analysis.js')
@@ -234,20 +232,30 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
 }
 
 // Keep follow-up messages and shared manifest scans on the originating Workflow.
-export class IiifLive extends IiifProcessing {
-  protected override get processingQueue() {
-    return this.env.LIVE_QUEUE
+export class BulkProcessing extends ProcessingWorkflow {
+  protected get processingQueue() {
+    return this.env.BULK_QUEUE
   }
 
-  protected override get processingWorkflow() {
-    return this.env.LIVE_PROCESS
+  protected get processingWorkflow() {
+    return this.env.BULK_WORKFLOW
+  }
+}
+
+export class InteractiveProcessing extends ProcessingWorkflow {
+  protected get processingQueue() {
+    return this.env.INTERACTIVE_QUEUE
+  }
+
+  protected get processingWorkflow() {
+    return this.env.INTERACTIVE_WORKFLOW
   }
 }
 
 // A later submission can retry an exhausted Workflow. Concurrent callers
 // choose the same successor and Cloudflare admits only one instance.
 async function joinWorkflow(
-  workflows: Env['PROCESS'],
+  workflows: Env['BULK_WORKFLOW'],
   baseId: string,
   params: ProcessingTask
 ) {
@@ -278,9 +286,10 @@ function workflowId({ id, body }: Message<ProcessingTask>) {
 export default {
   async queue(batch: MessageBatch<ProcessingTask>, env: Env) {
     const workflows =
-      batch.queue === 'iiif-live' || batch.queue === 'iiif-live-dev'
-        ? env.LIVE_PROCESS
-        : env.PROCESS
+      batch.queue === 'processing-interactive' ||
+      batch.queue === 'processing-interactive-dev'
+        ? env.INTERACTIVE_WORKFLOW
+        : env.BULK_WORKFLOW
     const instances = batch.messages.map((message) => ({
       id: workflowId(message),
       params: message.body

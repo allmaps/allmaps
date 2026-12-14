@@ -16,12 +16,12 @@ type Environment = Record<string, string | undefined>
 type Command = (args: string[], environment: Environment) => Promise<string>
 type Request = typeof fetch
 type WorkerConfigReader = (
-  api: 'rest' | 'annotations' | 'iiif-processing'
+  api: 'rest' | 'annotations' | 'processing'
 ) => ReturnType<typeof readWorkerConfiguration>
 const readConfig: WorkerConfigReader = (api) =>
   readWorkerConfiguration(
     new URL(
-      `../${api === 'iiif-processing' ? 'workers' : 'apis'}/${api}/wrangler.jsonc`,
+      `../${api === 'processing' ? 'workers' : 'apis'}/${api}/wrangler.jsonc`,
       import.meta.url
     )
   )
@@ -49,8 +49,8 @@ export function releaseTarget(environment: Environment) {
     branch: development ? 'develop' : 'main',
     sha,
     workers: development
-      ? ['rest-develop', 'annotations-develop', 'iiif-processing-develop']
-      : ['rest', 'annotations', 'iiif-processing'],
+      ? ['rest-develop', 'annotations-develop', 'processing-develop']
+      : ['rest', 'annotations', 'processing'],
     wranglerArguments: ['--env', development ? 'dev' : ''],
     healthUrls: [
       `https://${development ? 'dev.' : ''}api.allmaps.org/`,
@@ -72,7 +72,7 @@ function releaseConfiguration(
   if (thumbnailsEnabled !== 'true' && thumbnailsEnabled !== 'false')
     throw new Error('Set THUMBNAILS_ENABLED to true or false in ' + profile)
 
-  const workers = (['rest', 'annotations', 'iiif-processing'] as const).map(
+  const workers = (['rest', 'annotations', 'processing'] as const).map(
     (api, index) => {
       const worker = hyperdriveTarget(
         configuration(api),
@@ -379,7 +379,7 @@ export async function deploy(
   const attempt = required(environment, 'GITHUB_RUN_ATTEMPT')
   const tag = `ci-${runId}-${attempt}`
   // A version-only release skips Workflow settings and Queue consumer updates.
-  await deployWorker('@allmaps/iiif-processing', [
+  await deployWorker('@allmaps/processing', [
     '--tag',
     tag,
     '--var',

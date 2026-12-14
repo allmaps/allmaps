@@ -5,9 +5,9 @@ import { schema } from '@allmaps/db'
 import { generateId } from '../../../packages/id/src/sync.ts'
 import { uploadedMapManifestTasks } from '@allmaps/api-shared/db'
 import type { ImportTask, ProcessingTask } from '@allmaps/api-shared/processing'
-import { deriveMetadata } from '../../../workers/iiif-processing/src/derive-metadata.ts'
-import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
-import { IiifLive } from '../../../workers/iiif-processing/src/worker.ts'
+import { deriveMetadata } from '../../../workers/processing/src/derive-metadata.ts'
+import { importResource } from '../../../workers/processing/src/import-resource.ts'
+import { BulkProcessing } from '../../../workers/processing/src/worker.ts'
 import { fixtureMap } from '../test/fixtures/map.ts'
 import { createTestContext, type TestContext } from '../test/helpers/context.ts'
 
@@ -31,9 +31,12 @@ const messages: ProcessingTask[] = []
 beforeAll(async () => {
   context = await createTestContext({
     seed: 'demo',
-    processingQueue: {
-      async sendBatch(batch) {
-        messages.push(...batch.map(({ body }) => body))
+    processingQueues: {
+      interactive: { sendBatch: vi.fn() },
+      bulk: {
+        async sendBatch(batch) {
+          messages.push(...batch.map(({ body }) => body))
+        }
       }
     }
   })
@@ -151,12 +154,12 @@ it.for(['maps first', 'manifest first', 'overlapping', 'if-empty'] as const)(
           order === 'if-empty' ? 'save-maps-if-empty' : 'replace-maps'
         )
         expect(task?.maps).toEqual(maps)
-        const workflow = new IiifLive(
+        const workflow = new BulkProcessing(
           {} as ExecutionContext,
           {
             ...env,
             HYPERDRIVE: { connectionString: 'test' },
-            LIVE_QUEUE: {
+            BULK_QUEUE: {
               sendBatch: async (batch: { body: ProcessingTask }[]) => {
                 messages.push(...batch.map((message) => message.body))
               }

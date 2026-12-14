@@ -1,3 +1,4 @@
+import type { ProcessingLane } from '@allmaps/api-shared/processing'
 import { serviceBaseUrl } from '@allmaps/api-shared/service-auth'
 import type { LiveEnv } from '@allmaps/env/live'
 
@@ -27,12 +28,15 @@ function createPublisher(
   if (!url) throw new Error('Map processing requires HTTPS or local HTTP')
   const base = url.href.replace(/\/+$/, '')
 
-  return async (imageId: string) => {
+  return async (imageId: string, lane: ProcessingLane = 'interactive') => {
     const response = await fetch(
       `${base}/internal/${process}/${encodeURIComponent(imageId)}`,
       {
         method: 'POST',
-        headers: { Authorization: `Bearer ${secret}` },
+        headers: {
+          'X-Allmaps-Processing': lane,
+          Authorization: `Bearer ${secret}`
+        },
         redirect: 'error',
         signal: AbortSignal.timeout(30_000)
       }

@@ -90,12 +90,12 @@ test('processing changes also cover API behavior that consumes Worker results', 
     'test/image-contains-maps.test.ts'
   ]
   const jobs = selectChecks(
-    ['workers/iiif-processing/src/worker.ts'],
+    ['workers/processing/src/worker.ts'],
     [...suites, ...affected]
   )
   assert.deepEqual(files(jobs), affected.sort())
   assert.deepEqual(jobs.find((job) => job.name === 'static').targets, [
-    'iiif-processing'
+    'processing'
   ])
 })
 

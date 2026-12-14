@@ -26,7 +26,8 @@ import {
 
 import {
   batchImportTasks,
-  type ProcessingQueue
+  type ProcessingQueue,
+  type ProcessingQueues
 } from '@allmaps/api-shared/processing'
 import { validateGeoreferencedMap } from '@allmaps/annotation'
 import type { Db } from '@allmaps/db'
@@ -115,7 +116,7 @@ async function updateMap(
   try {
     const tasks = await uploadedMapManifestTasks(db, maps)
     for (const batch of batchImportTasks(tasks)) {
-      if (!queue) throw new Error('IIIF queue is unavailable')
+      if (!queue) throw new Error('Processing queue is unavailable')
       await queue.sendBatch(batch)
     }
   } catch (cause) {
@@ -138,7 +139,7 @@ const manifestProcessingDescription =
 export function createMapsRoutes(
   betterAuth: BetterAuthContext,
   schemasBaseUrl: string,
-  queue?: ProcessingQueue
+  queues?: ProcessingQueues
 ) {
   const mapSchemas = [2, 1].map((version) => ({
     $ref: new URL(`/map/${version}/schema.json`, schemasBaseUrl).href
@@ -164,6 +165,7 @@ export function createMapsRoutes(
     // The Live API accepts a maximum JSON request body of 100 KiB.
     if (new TextEncoder().encode(JSON.stringify(maps)).byteLength > 100 * 1024)
       throw new ResponseError('Map upload exceeds 100 KiB', 413)
+    const queue = queues?.bulk
     if (!queue) throw new ResponseError('Map import queue is unavailable', 503)
     const [batch] = batchImportTasks([{ type, maps }])
     try {
@@ -396,7 +398,13 @@ export function createMapsRoutes(
       async ({ env, db, params, body, set }) => {
         setCacheControl(set, 'private-no-store')
         try {
-          return await updateMap(db, env, body, queue, params.mapId)
+          return await updateMap(
+            db,
+            env,
+            body,
+            queues?.interactive,
+            params.mapId
+          )
         } catch (cause) {
           if (cause instanceof LiveImportError)
             return error(cause.status, cause.message)

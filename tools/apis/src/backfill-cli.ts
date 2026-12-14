@@ -101,10 +101,10 @@ export function backfillCommand() {
           return
         }
 
-        const queue = httpProcessingQueue(environment)
+        const queue = httpProcessingQueue(environment, 'bulk')
         if (!queue)
           throw new Error(
-            'Set CLOUDFLARE_ACCOUNT_ID, IIIF_QUEUE_ID and IIIF_QUEUE_TOKEN for the selected environment'
+            'Set CLOUDFLARE_ACCOUNT_ID, BULK_QUEUE_ID and IIIF_QUEUE_TOKEN for the selected environment'
           )
 
         if (job === 'map-analysis') {

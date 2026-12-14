@@ -3,7 +3,7 @@
 The `APIs` workflow checks API-related changes on pull requests, including
 stacked PRs, and on pushes to `develop` and `main`.
 After checks pass, an enabled release validates the target database's migration
-history, applies pending SQL, and deploys IIIF processing, REST, Annotations,
+history, applies pending SQL, and deploys processing, REST, Annotations,
 and Live from the checked-out commit. A migration failure prevents all deployments.
 
 Releases run only when the corresponding repository enable switch is exactly
@@ -12,8 +12,8 @@ triggers migrations and deployment. Tests and Worker dry runs do not deploy.
 
 | Git branch | GitHub environment | Neon branch | Cloudflare Workers                                               | Railway environment |
 | ---------- | ------------------ | ----------- | ---------------------------------------------------------------- | ------------------- |
-| `develop`  | `development`      | `develop`   | `iiif-processing-develop`, `rest-develop`, `annotations-develop` | `develop`           |
-| `main`     | `production`       | `main`      | `iiif-processing`, `rest`, `annotations`                         | `main`              |
+| `develop`  | `development`      | `develop`   | `processing-develop`, `rest-develop`, `annotations-develop` | `develop`           |
+| `main`     | `production`       | `main`      | `processing`, `rest`, `annotations`                         | `main`              |
 
 ## Everyday schema changes
 
@@ -36,7 +36,7 @@ pending SQL. Feature branches run validation through pull requests.
 ## What CI checks
 
 Validation uses Node 24 and the pinned pnpm version to install the root tools,
-API test workspace, Editor and IIIF processing Worker with their dependencies
+API test workspace, Editor and processing Worker with their dependencies
 from the frozen lockfile. The old workflow that rewrote and pushed the
 lockfile is replaced by this validation. Update and commit the lockfile locally
 when dependencies change.
@@ -47,7 +47,7 @@ pnpm test:apis
 pnpm test:release
 pnpm types:apis
 pnpm types:release
-pnpm --filter @allmaps/iiif-processing exec wrangler deploy --env dev --dry-run
+pnpm --filter @allmaps/processing exec wrangler deploy --env dev --dry-run
 pnpm --filter @allmaps/api-rest exec wrangler deploy --dry-run
 pnpm --filter @allmaps/api-annotations exec wrangler deploy --dry-run
 ```
@@ -56,7 +56,7 @@ For pull requests the planner compares GitHub's test merge with its first
 parent. Edits to a test run that file. Isolated production changes run their
 affected suites. For example, a response-cache change runs the Worker cache
 contract. Email templates run the rendering test without a database. Changes
-to the per-mailbox send limit run the database-backed email OTP suite. The IIIF
+to the per-mailbox send limit run the database-backed email OTP suite. The
 processing Worker also has cross-API coverage in the image alias and
 classification suites. Mixed changes take the union. Shared infrastructure,
 deleted suites and unknown inputs select the broad suite. The rules are in
@@ -99,11 +99,11 @@ Set these secrets separately in each GitHub environment:
 
 For each environment, scope **Individual Workers Editor** to the three Workers
 listed above. This role covers the [Workflow update](https://developers.cloudflare.com/api/workflows/methods/update/)
-on the IIIF processing Worker. Keep **Workers Metadata Read-Only** and
+on the processing Worker. Keep **Workers Metadata Read-Only** and
 **Hyperdrive Read** for discovery and verification.
 
 Wrangler also [updates both Queue consumers](https://developers.cloudflare.com/api/queues/consumers/methods/replace/)
-on every IIIF deployment. [Create both queues](../workers/iiif-processing/README.md#first-deployment)
+on every processing deployment. [Create both queues](../workers/processing/README.md#first-deployment)
 before the first release in each environment. Grant **Queues Write** to the release token before
 enabling deployments. This permission covers all queues in the account,
 including production queues when development shares the same account.
@@ -116,6 +116,9 @@ Set these variables in each GitHub environment:
 | `RAILWAY_PROJECT_ID`     | Allmaps Live project            |
 | `RAILWAY_ENVIRONMENT_ID` | Matching Railway environment    |
 | `RAILWAY_SERVICE_ID`     | Live service                    |
+
+For production backfills, also set the GitHub environment variable
+`BULK_QUEUE_ID` to the Cloudflare queue ID of `processing-bulk`.
 
 The existing Railway targets were verified during preparation:
 
@@ -226,7 +229,7 @@ pending SQL all run on the same connection in one transaction. The advisory lock
 is released only when that transaction ends; a disconnect aborts the migration.
 There is no automatic down migration.
 
-The release runs `wrangler deploy` for the IIIF processing Worker first. If a
+The release runs `wrangler deploy` for the processing Worker first. If a
 Workflow or Queue consumer update fails, the Worker code may already be live.
 The release stops before deploying REST, Annotations or Live.
 

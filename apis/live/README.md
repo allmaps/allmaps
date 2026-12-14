@@ -14,13 +14,13 @@ under the same database lock as the ShareDB write. It returns the submitted
 image URIs whose maps are saved, including identical uploads on retry. The
 Worker uses these URIs to schedule parent manifests.
 
-Before deploying, set the same `LIVE_IMPORT_SECRET` on REST, Live and the IIIF processing Worker in each
+Before deploying, set the same `LIVE_IMPORT_SECRET` on REST, Live and the processing Worker in each
 environment. Generate a separate random value per environment, for example
 with `openssl rand -hex 32`. Use at least 32 printable ASCII characters without spaces.
 
 - For the REST Worker, use `pnpm --filter @allmaps/api-rest exec wrangler secret put LIVE_IMPORT_SECRET`.
   Add `--env dev` for the development Worker.
-- For the processing Worker, run `pnpm --filter @allmaps/iiif-processing exec wrangler secret put LIVE_IMPORT_SECRET` with the same environment selection.
+- For the processing Worker, run `pnpm --filter @allmaps/processing exec wrangler secret put LIVE_IMPORT_SECRET` with the same environment selection.
 - For Live, set the variable on the matching Railway service.
 - For the local API runner, set the variable once in `.env.localhost.local`.
 
@@ -39,8 +39,8 @@ Source processing runs independently of the edit acknowledgment.
 
 ## Queue image thumbnails
 
-The [thumbnail setting](../../workers/iiif-processing/README.md#image-thumbnails)
-controls both Live and the IIIF processing Worker. The API release sets
+The [thumbnail setting](../../workers/processing/README.md#image-thumbnails)
+controls both Live and the processing Worker. The API release sets
 `THUMBNAILS_ENABLED` on Railway from the selected environment file.
 Live uses `PUBLIC_REST_BASE_URL` and the same `LIVE_IMPORT_SECRET` as REST
 in that environment.
@@ -48,8 +48,10 @@ in that environment.
 After committing a map edit, Live checks whether the image needs
 thumbnails and sends its ID to `POST /internal/thumbnails/:imageId` on REST.
 REST authenticates the request and returns `202` after its own queue accepts
-the job. Development uses `iiif-live-dev` and production uses
-`iiif-live`. Live logs a failed request and a later edit or IIIF
+the job. Live sends the last write's source with both the thumbnail and
+analysis requests. Editor edits and PATCH use `processing-interactive`.
+Map uploads use `processing-bulk`. Development adds `-dev` to both names.
+Live logs a failed request and a later edit or IIIF
 import can schedule the image again.
 
 ## Image classification

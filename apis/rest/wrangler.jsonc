@@ -2,7 +2,10 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "rest",
   "queues": {
-    "producers": [{ "binding": "IIIF_QUEUE", "queue": "iiif-live" }]
+    "producers": [
+      { "binding": "INTERACTIVE_QUEUE", "queue": "processing-interactive" },
+      { "binding": "BULK_QUEUE", "queue": "processing-bulk" }
+    ]
   },
   "main": "./src/worker.ts",
   "compatibility_date": "2025-06-01",
@@ -14,7 +17,13 @@
     "dev": {
       "name": "rest-develop",
       "queues": {
-        "producers": [{ "binding": "IIIF_QUEUE", "queue": "iiif-live-dev" }]
+        "producers": [
+          {
+            "binding": "INTERACTIVE_QUEUE",
+            "queue": "processing-interactive-dev"
+          },
+          { "binding": "BULK_QUEUE", "queue": "processing-bulk-dev" }
+        ]
       },
       "vars": {
         "OAUTH_PROXY_ENABLED": "true",

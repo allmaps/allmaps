@@ -31,6 +31,7 @@ import {
   getImageDocumentContainsMaps
 } from '@allmaps/db/maps'
 
+import type { ProcessingLane } from '@allmaps/api-shared/processing'
 import type { Polygon } from 'geojson'
 import type { PublishEdit } from '../saved-edit.ts'
 import type { WebSocket } from 'ws'
@@ -42,6 +43,11 @@ import type { Db, DbMaps, DbMaps3 } from '@allmaps/db'
 ShareDB.types.register(json1.type)
 
 const debug = debuglog('allmaps:sharedb')
+
+type PublishProcessing = (
+  imageId: string,
+  lane: ProcessingLane
+) => Promise<void>
 
 type PersistEntry = {
   debouncedPersist: DebouncedFunc<() => Promise<void>>
@@ -60,11 +66,15 @@ function isEditedImage(snapshot: ShareDB.Snapshot) {
 
 export default class AllmapsShareDB {
   db: Db
-  private readonly queueAnalysis?: (imageId: string) => Promise<void>
-  private readonly queueThumbnail?: (imageId: string) => Promise<void>
+  private readonly queueAnalysis?: PublishProcessing
+  private readonly queueThumbnail?: PublishProcessing
   shareDb: ShareDB
   connection: ReturnType<ShareDB['connect']>
-  latestSnapshotByImageId = new Map<string, ShareDB.Snapshot>()
+  private readonly importConnection: ReturnType<ShareDB['connect']>
+  latestSnapshotByImageId = new Map<
+    string,
+    { snapshot: ShareDB.Snapshot; lane: ProcessingLane }
+  >()
   persistEntries = new Map<string, PersistEntry>()
   private readonly pendingImports = new Set<Promise<void>>()
   private readonly pendingPublications = new Set<Promise<void>>()
@@ -89,9 +99,9 @@ export default class AllmapsShareDB {
 
   constructor(
     postgresContext: { db: Db },
-    queueThumbnail?: (imageId: string) => Promise<void>,
+    queueThumbnail?: PublishProcessing,
     publishEdit?: PublishEdit,
-    queueAnalysis?: (imageId: string) => Promise<void>
+    queueAnalysis?: PublishProcessing
   ) {
     this.db = postgresContext.db
     this.queueAnalysis = queueAnalysis
@@ -101,6 +111,9 @@ export default class AllmapsShareDB {
 
     this.shareDb = new ShareDB({ db: shareDbPostgresDb })
     this.connection = this.shareDb.connect()
+    // Keep POST imports isolated from simultaneous PATCH and Editor writes.
+    this.importConnection = this.shareDb.connect()
+    this.importConnection.agent!.custom.bulkImport = true
 
     this.shareDb.use('submit', (context, callback) => {
       if (context.agent.custom.onlyIfEmpty)
@@ -134,7 +147,10 @@ export default class AllmapsShareDB {
             Object.keys(snapshot.data ?? {}).length === 0
           )
         ) {
-          this.onWrite(snapshot)
+          this.onWrite(
+            snapshot,
+            agent.custom.bulkImport ? 'bulk' : 'interactive'
+          )
         }
         // ShareDB has committed the edit. Document creates and automatic schema
         // upgrades carry no Editor source and do not request an import.
@@ -182,7 +198,7 @@ export default class AllmapsShareDB {
     }
   }
 
-  private onWrite(snapshot: ShareDB.Snapshot | null) {
+  private onWrite(snapshot: ShareDB.Snapshot | null, lane: ProcessingLane) {
     console.log(
       'Received ShareDB commit for document',
       snapshot ? snapshot.id : null
@@ -192,7 +208,10 @@ export default class AllmapsShareDB {
     }
 
     this.commitsReceived += 1
-    this.latestSnapshotByImageId.set(snapshot.id, structuredClone(snapshot))
+    this.latestSnapshotByImageId.set(snapshot.id, {
+      snapshot: structuredClone(snapshot),
+      lane
+    })
 
     const persistEntry = this.getOrCreatePersistEntry(snapshot.id)
     persistEntry.debouncedPersist()
@@ -217,7 +236,10 @@ export default class AllmapsShareDB {
             // Serialize projections so an older transaction cannot finish last.
             entry.persisting = entry.persisting.then(async () => {
               try {
-                await this.processSnapshot(latestSnapshot)
+                await this.processSnapshot(
+                  latestSnapshot.snapshot,
+                  latestSnapshot.lane
+                )
                 this.persistExecutions += 1
               } catch (err) {
                 this.persistErrors += 1
@@ -338,7 +360,10 @@ export default class AllmapsShareDB {
     })
   }
 
-  private async processSnapshot(snapshot: ShareDB.Snapshot | null) {
+  private async processSnapshot(
+    snapshot: ShareDB.Snapshot | null,
+    lane: ProcessingLane
+  ) {
     if (!snapshot) {
       return
     }
@@ -472,12 +497,13 @@ export default class AllmapsShareDB {
     // shutdown still wait for all publications started by the saved snapshots.
     const { queueAnalysis, queueThumbnail } = this
     if (queueAnalysis) {
-      this.publish(imageId, 'map analysis', () => queueAnalysis(imageId))
+      this.publish(imageId, 'map analysis', () => queueAnalysis(imageId, lane))
     }
     if (queueThumbnail) {
       this.publish(imageId, 'thumbnails', async () => {
         const missing = await missingThumbnails(this.db, 'image', imageId)
-        if (missing.length || saved.colorsChanged) await queueThumbnail(imageId)
+        if (missing.length || saved.colorsChanged)
+          await queueThumbnail(imageId, lane)
       })
     }
   }
@@ -499,7 +525,7 @@ export default class AllmapsShareDB {
 
   private saveDoc(imageId: string, dbMaps: DbMaps3) {
     return new Promise((resolve, reject) => {
-      const doc = this.connection.get('images', imageId)
+      const doc = this.importConnection.get('images', imageId)
       doc.on('error', reject)
 
       doc.fetch(() => {
@@ -527,6 +553,7 @@ export default class AllmapsShareDB {
     // Each import needs its own acknowledged snapshot, independent of concurrent
     // imports' optimistic edits to a cached ShareDB client document.
     const connection = this.shareDb.connect()
+    connection.agent!.custom.bulkImport = true
     connection.agent!.custom.onlyIfEmpty = true
     const doc = connection.get('images', imageId)
     try {

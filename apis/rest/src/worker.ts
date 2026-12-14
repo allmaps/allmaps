@@ -38,7 +38,12 @@ const app = new Elysia({ adapter: CloudflareAdapter })
   .decorate('env', env)
   .derive(() => ({ db: database.db }))
   .onError(handleApiError)
-  .use(createApp(env, betterAuth, cfEnv.IIIF_QUEUE))
+  .use(
+    createApp(env, betterAuth, {
+      interactive: cfEnv.INTERACTIVE_QUEUE,
+      bulk: cfEnv.BULK_QUEUE
+    })
+  )
   .compile()
 
 export default {
