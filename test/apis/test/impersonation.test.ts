@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createElysia } from '@allmaps/api-shared/elysia'
 import { createApp } from '@allmaps/api-rest'
+import { parseRestEnv } from '@allmaps/env/rest'
 import { createAuth } from '@allmaps/db/auth'
 import { loginSeedUser } from '../../../tools/apis/src/local-auth.ts'
 import { createTestContext, type TestContext } from './helpers/context.ts'
@@ -17,14 +18,20 @@ describe('Console impersonation', () => {
   })
   afterAll(async () => context?.close())
 
-  function browser(api: string, origin: string, cookiePrefix: string) {
-    const env = {
+  function browser(
+    api: string,
+    origin: string,
+    cookiePrefix: string,
+    configuredOrigin?: string
+  ) {
+    const env = parseRestEnv({
       ...context.env,
+      PUBLIC_IMPERSONATION_ORIGIN: configuredOrigin,
       PUBLIC_REST_BASE_URL: api,
       BETTER_AUTH_URL: api,
       BETTER_AUTH_COOKIE_PREFIX: cookiePrefix,
       BETTER_AUTH_DEVICE_VERIFICATION_URL: origin + '/cli/login'
-    }
+    })
     const betterAuth = createAuth(env, context.db)
     const rest = createElysia<typeof env>()
       .decorate('env', env)
@@ -82,7 +89,7 @@ describe('Console impersonation', () => {
   ])(
     'switches and restores the admin session on %s',
     async (api, origin, prefix) => {
-      const { request, login, session } = browser(api, origin, prefix)
+      const { request, login, session } = browser(api, origin, prefix, origin)
       const userId = await login('local-member')
       expect((await request(start, { userId })).status).toBe(403)
       const adminId = await login('local-admin')
@@ -124,20 +131,60 @@ describe('Console impersonation', () => {
     }
   )
 
-  it.each([
-    ['https://api.allmaps.org', 'allmaps'],
-    ['https://api.allmaps.org', 'allmaps-dev'],
-    ['https://dev.api.allmaps.org', 'allmaps'],
-    ['https://pr-test.preview.api.allmaps.org', 'allmaps-preview']
-  ])('disables both endpoints for %s with %s cookies', async (api, prefix) => {
+  it('respects a changed local Console port and rejects the previous origin', async () => {
+    const alternate = 'http://localhost:5520'
     const { request, login } = browser(
-      api,
-      'https://console.allmaps.org',
-      prefix
+      'http://localhost:5499',
+      alternate,
+      'allmaps-local-test',
+      alternate
     )
     const userId = await login('local-member')
     await login('local-admin')
-    expect((await request(start, { userId })).status).toBe(404)
-    expect((await request(stop, {})).status).toBe(404)
+    expect((await request(start, { userId }, local)).status).toBe(403)
+    expect((await request(start, { userId })).status).toBe(200)
+    expect((await request(stop, {})).status).toBe(200)
+  })
+
+  it.each([
+    ['http://localhost:5499', 'allmaps-local-test', undefined],
+    ['https://dev.api.allmaps.org', 'allmaps-dev', undefined],
+    ['https://dev.api.allmaps.org', 'allmaps-dev', ''],
+    ['https://api.allmaps.org', 'allmaps', dev],
+    ['https://api.allmaps.org', 'allmaps-dev', dev],
+    ['https://dev.api.allmaps.org', 'allmaps', dev],
+    ['https://pr-test.preview.api.allmaps.org', 'allmaps-preview', dev],
+    [
+      'https://dev.api.allmaps.org',
+      'allmaps-dev',
+      'https://console.allmaps.org'
+    ],
+    ['https://dev.api.allmaps.org', 'allmaps-dev', local]
+  ])(
+    'disables both endpoints for %s with %s cookies and origin %s',
+    async (api, prefix, configuredOrigin) => {
+      const { request, login } = browser(
+        api,
+        'https://console.allmaps.org',
+        prefix,
+        configuredOrigin
+      )
+      const userId = await login('local-member')
+      await login('local-admin')
+      expect((await request(start, { userId })).status).toBe(404)
+      expect((await request(stop, {})).status).toBe(404)
+    }
+  )
+
+  it.each([
+    'invalid',
+    dev + '/path',
+    dev + '?query',
+    'https://*.allmaps.org',
+    'https://user@dev.console.allmaps.org'
+  ])('rejects invalid origin %s', (value) => {
+    expect(() =>
+      parseRestEnv({ ...context.env, PUBLIC_IMPERSONATION_ORIGIN: value })
+    ).toThrow('PUBLIC_IMPERSONATION_ORIGIN')
   })
 })

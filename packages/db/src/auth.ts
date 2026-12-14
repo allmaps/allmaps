@@ -73,7 +73,7 @@ export function createAuth(
   const impersonationOrigin =
     env.BETTER_AUTH_COOKIE_PREFIX === 'allmaps'
       ? null
-      : impersonationConsoleOrigin(baseURL)
+      : impersonationConsoleOrigin(baseURL, env.PUBLIC_IMPERSONATION_ORIGIN)
   const impersonationPaths = [
     '/admin/impersonate-user',
     '/admin/stop-impersonating'

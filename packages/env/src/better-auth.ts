@@ -11,14 +11,16 @@ export function parseBetterAuthEnv(value: unknown): BetterAuthEnv {
   return parseEnvSchema(betterAuthEnvSchema, value, 'better-auth env vars')
 }
 
-// Pair each test Console with its own API. Production and previews have no match.
-export function impersonationConsoleOrigin(apiUrl: string) {
-  switch (apiUrl) {
-    case 'http://localhost:5499':
-      return 'http://localhost:5519'
-    case 'https://dev.api.allmaps.org':
-      return 'https://dev.console.allmaps.org'
-    default:
-      return null
-  }
+// A production or preview deployment must stay disabled even if it inherits
+// the development setting. The configured origin is matched exactly at runtime.
+export function impersonationConsoleOrigin(apiUrl: string, origin?: string) {
+  if (!origin) return null
+  const api = new URL(apiUrl)
+  const consoleUrl = new URL(origin)
+  if (api.hostname === 'localhost' && consoleUrl.hostname === 'localhost')
+    return origin
+
+  const isDevelopment = (url: URL) =>
+    url.protocol === 'https:' && url.hostname.startsWith('dev.')
+  return isDevelopment(api) && isDevelopment(consoleUrl) ? origin : null
 }

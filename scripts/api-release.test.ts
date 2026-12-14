@@ -330,9 +330,11 @@ for (const branch of ['develop', 'main']) {
     )
     const envArgs = ['--env', branch === 'develop' ? 'dev' : '']
     const profile = branch === 'develop' ? '.env.dev' : '.env.production'
-    const { THUMBNAILS_ENABLED } = parseEnv(
+    const { THUMBNAILS_ENABLED, PUBLIC_IMPERSONATION_ORIGIN } = parseEnv(
       readFileSync(new URL('../' + profile, import.meta.url), 'utf8')
     )
+    if (branch === 'develop') assert.ok(PUBLIC_IMPERSONATION_ORIGIN)
+    else assert.equal(PUBLIC_IMPERSONATION_ORIGIN, undefined)
     assert.deepEqual(commands.slice(0, -2), [
       [
         '--filter',
@@ -354,6 +356,12 @@ for (const branch of ['develop', 'main']) {
         'wrangler',
         'deploy',
         '--keep-vars',
+        ...(workspace === '@allmaps/api-rest' && branch === 'develop'
+          ? [
+              '--var',
+              'PUBLIC_IMPERSONATION_ORIGIN:' + PUBLIC_IMPERSONATION_ORIGIN
+            ]
+          : []),
         ...envArgs
       ])
     ])
