@@ -16,6 +16,8 @@ const { default: Toggle } =
 const { default: StarToggle } =
   await import('../src/lib/components/ui/star-toggle/star-toggle.svelte')
 const { default: MenuCheckbox } = await import('./fixtures/MenuCheckbox.svelte')
+const { default: CatalogCombobox } =
+  await import('./fixtures/CatalogCombobox.svelte')
 const { default: CatalogSelect } =
   await import('./fixtures/CatalogSelect.svelte')
 const { default: OpenDialog } = await import('./fixtures/OpenDialog.svelte')
@@ -162,6 +164,13 @@ test('toggle buttons expose their controlled state and accessible name', () => {
   assert.match(toggle.body, /aria-label="Map labels"/)
   assert.match(star.body, /aria-label="Star map"/)
   assert.match(star.body, /<button[^>]*disabled/)
+})
+
+test('a combobox renders its selected label and form value before hydration', () => {
+  const { body } = render(CatalogCombobox)
+  assert.match(body, /role="combobox"/)
+  assert.match(body, /value="West Library"/)
+  assert.match(body, /name="collection"[^>]*>west<\/textarea>/)
 })
 
 test('a multiple select renders its selected label and submits its value before hydration', () => {
