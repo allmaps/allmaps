@@ -61,12 +61,13 @@ type EmbeddedManifestType =
 
 const CollectionTypeString = 'collection'
 
+const defaultFetch = globalThis.fetch
+
 const defaulfFetchNextOptions = {
   maxDepth: Number.POSITIVE_INFINITY,
   fetchCollections: true,
   fetchManifests: true,
-  fetchImages: false,
-  fetchFn: globalThis.fetch
+  fetchImages: false
 }
 
 export class EmbeddedCollection {
@@ -425,10 +426,7 @@ export class Collection extends EmbeddedCollection {
       options.fetchManifests = defaulfFetchNextOptions.fetchManifests
     }
 
-    let fetchFn = defaulfFetchNextOptions.fetchFn
-    if (options.fetchFn) {
-      fetchFn = options.fetchFn
-    }
+    const fetchFn = options.fetchFn || defaultFetch
 
     if (depth >= options.maxDepth) {
       return
@@ -444,7 +442,10 @@ export class Collection extends EmbeddedCollection {
         item.embedded === true &&
         options.fetchManifests
       ) {
-        const newParsedManifest = await this.fetchItemWithIndex(index, fetchFn)
+        const newParsedManifest = await this.fetchItemWithIndex(
+          index,
+          options.fetchFn || fetch
+        )
 
         if (newParsedManifest instanceof Manifest) {
           yield {
@@ -467,7 +468,7 @@ export class Collection extends EmbeddedCollection {
       ) {
         const newParsedCollection = await this.fetchItemWithIndex(
           index,
-          fetchFn
+          options.fetchFn || fetch
         )
 
         if (newParsedCollection instanceof Collection) {

@@ -77,4 +77,50 @@ describe('Test fetching embedded collections and manifests', () => {
     expect(items[0]).toBeInstanceOf(Manifest)
     expect(items[1]).toBeInstanceOf(Collection)
   })
+
+  test('uses the current global fetch for embedded items when no fetchFn is provided', async () => {
+    const requested: string[] = []
+    const globalFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      requested.push(url)
+      return new Response(
+        JSON.stringify({
+          '@context': 'http://iiif.io/api/presentation/3/context.json',
+          id: url,
+          type: 'Manifest',
+          label: { en: ['Manifest'] },
+          items: []
+        }),
+        { headers: { 'content-type': 'application/json' } }
+      )
+    })
+    vi.stubGlobal('fetch', globalFetch)
+
+    const collection = Collection.parse({
+      '@context': 'http://iiif.io/api/presentation/3/context.json',
+      id: 'https://example.org/collection',
+      type: 'Collection',
+      label: { en: ['Collection'] },
+      items: [
+        {
+          id: 'https://example.org/manifest',
+          type: 'Manifest',
+          label: { en: ['Manifest'] }
+        }
+      ]
+    })
+
+    const items: unknown[] = []
+    for await (const next of collection.fetchNextItem({
+      maxDepth: 1,
+      fetchManifests: true
+    })) {
+      items.push(next.item)
+    }
+
+    expect(requested).toEqual(['https://example.org/manifest'])
+    expect(globalFetch).toHaveBeenCalledTimes(1)
+    expect(items).toHaveLength(1)
+    expect(items[0]).toBeInstanceOf(Manifest)
+  })
 })
