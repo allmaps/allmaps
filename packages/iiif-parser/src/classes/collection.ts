@@ -444,7 +444,7 @@ export class Collection extends EmbeddedCollection {
         item.embedded === true &&
         options.fetchManifests
       ) {
-        const newParsedManifest = await this.fetchItemWithIndex(index)
+        const newParsedManifest = await this.fetchItemWithIndex(index, fetchFn)
 
         if (newParsedManifest instanceof Manifest) {
           yield {
@@ -465,7 +465,10 @@ export class Collection extends EmbeddedCollection {
         item.embedded === true &&
         options.fetchCollections
       ) {
-        const newParsedCollection = await this.fetchItemWithIndex(index)
+        const newParsedCollection = await this.fetchItemWithIndex(
+          index,
+          fetchFn
+        )
 
         if (newParsedCollection instanceof Collection) {
           yield {
