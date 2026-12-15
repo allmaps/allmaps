@@ -9,11 +9,21 @@ functions as the API:
 - `generateFeature()` from `@allmaps/api-shared`
 - `generateAnnotation()` from `@allmaps/annotation`
 
+The full export uses the API’s Drizzle expressions for the year, thumbnail
+metadata, analysis summary and prominent colors. The API and streaming query
+share a `DbRow` type. These fields must be selected but can be null. The
+serializer omits unavailable metadata from `_allmaps` just as the API does.
+
+The global and organization downloads include these fields in `maps.json`,
+`maps.ndjson`, `maps.geojson` and `maps.geojsonl`. The flattened GeoJSON,
+Georeference Annotations and PMTiles retain their existing formats.
+
 ## Environment
 
 - `DATABASE_URL`: Postgres connection string for this export job
 - `ANNOTATIONS_BASE_URL`: base URL for annotation/map links, defaults to
   `https://annotations.allmaps.org`
+- `PUBLIC_THUMBNAILS_BASE_URL` defaults to `https://thumbnails.allmaps.org`.
 - `DATA_EXPORT_MODE` selects `full` (default) or `pmtiles` for export and upload.
 - `DATA_EXPORT_OUTPUT_DIR`: output directory, defaults to `./data`
 - `DATA_EXPORT_BATCH_SIZE`: cursor batch size, defaults to `500`
@@ -30,6 +40,11 @@ pnpm --filter @allmaps/data-export run export localhost
 pnpm --filter @allmaps/data-export run export production
 pnpm --filter @allmaps/data-export run pmtiles
 ```
+
+The `run` script exports from the production profile, generates PMTiles and
+uploads the selected files. It passes the resolved mode, directory and
+destination to the scripts. When invoking separate commands, set these values
+in the shell so the upload uses the same settings as the export.
 
 ## GitHub Actions
 
