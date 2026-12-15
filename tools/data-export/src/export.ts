@@ -30,7 +30,11 @@ export async function exportData(env: DataExportEnv) {
       databaseUrl: env.DATABASE_URL,
       async onRow(row) {
         try {
-          const map = fromDbRow(row, env.ANNOTATIONS_BASE_URL)
+          const map = fromDbRow(
+            row,
+            env.ANNOTATIONS_BASE_URL,
+            env.PUBLIC_THUMBNAILS_BASE_URL
+          )
 
           await writers.writeMap(map)
 

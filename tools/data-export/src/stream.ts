@@ -1,17 +1,31 @@
 import postgres from 'postgres'
+import { sql } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
+
+import { getPostgresDb, schema } from '@allmaps/db'
+import {
+  currentMapAnalysis,
+  currentMapColors,
+  currentThumbnailMetadata,
+  mapYear
+} from '@allmaps/api-shared/db'
 
 import type { DbRow } from '@allmaps/api-shared/types'
 
 export type RawExportRow = {
   checksum: string
   image_checksum: string
-  created_at: Date
-  updated_at: Date
+  created_at: string
+  updated_at: string
   map: DbRow['map']
   geo_mask: DbRow['geoMask']
   scale: number | null
   area: number | null
-  image: DbRow['image']
+  image: Omit<NonNullable<DbRow['image']>, 'thumbnails'> | null
+  thumbnails: NonNullable<DbRow['image']>['thumbnails']
+  analysis: DbRow['analysis']
+  prominent_colors: DbRow['prominentColors']
+  year: DbRow['year']
 }
 
 export type StreamMapsOptions = {
@@ -27,16 +41,25 @@ export async function streamMaps({
   databaseUrl,
   onRow
 }: StreamMapsOptions) {
-  const sql = postgres(databaseUrl, {
+  const client = postgres(databaseUrl, {
     max: 1
   })
 
   try {
+    // Use the API's metadata expressions with the export's streaming cursor.
+    const db = getPostgresDb(client)
+    const metadata = includeImageMetadata
+      ? sql`
+          ${currentMapAnalysis(db, schema.maps)} as analysis,
+          ${currentMapColors(db, schema.maps)} as prominent_colors,
+          (${mapYear(db, schema.maps.imageId)}) as year,
+          ${currentThumbnailMetadata(db, schema.images)} as thumbnails
+        `
+      : sql`null as analysis, null as prominent_colors, null as year, null as thumbnails`
     const image = sql`
         jsonb_build_object(
           'id', images.id,
           'uri', images.uri,
-          'data', images.data,
           'embedded', images.embedded,
           'organizationUrl', case
             when organization_urls.url is null then null
@@ -91,7 +114,7 @@ export async function streamMaps({
         where canvases_to_images.image_id = images.id
       ) canvases_agg on true
     `
-    const cursor = sql<RawExportRow[]>`
+    const query = new PgDialect().sqlToQuery(sql`
       select
         maps.checksum,
         maps.image_checksum,
@@ -101,13 +124,20 @@ export async function streamMaps({
         ST_AsGeoJSON(maps.geo_mask)::json as geo_mask,
         maps.scale,
         maps.area,
+        ${metadata},
         ${includeImageMetadata ? image : sql`null`} as image
       from maps
       ${includeImageMetadata ? imageJoins : sql``}
       where maps.latest = true
         and maps.geo_mask is not null
       order by maps.updated_at desc
-    `.cursor(batchSize)
+    `)
+    const cursor = client
+      .unsafe<RawExportRow[]>(
+        query.sql,
+        query.params as postgres.ParameterOrJSON<never>[]
+      )
+      .cursor(batchSize)
 
     for await (const rows of cursor) {
       for (const row of rows) {
@@ -115,7 +145,7 @@ export async function streamMaps({
       }
     }
   } finally {
-    await sql.end()
+    await client.end()
   }
 }
 
@@ -123,11 +153,15 @@ function normalizeExportRow(row: RawExportRow): DbRow {
   return {
     map: row.map,
     geoMask: row.geo_mask,
-    image: row.image,
+    image: row.image && { ...row.image, thumbnails: row.thumbnails },
+    analysis: row.analysis,
+    prominentColors: row.prominent_colors,
+    year: row.year,
     checksum: row.checksum,
     imageChecksum: row.image_checksum,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    // Drizzle configures the shared postgres.js client to return timestamps as text.
+    createdAt: new Date(row.created_at),
+    updatedAt: new Date(row.updated_at),
     scale: row.scale,
     area: row.area
   }

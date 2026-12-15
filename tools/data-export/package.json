@@ -25,11 +25,14 @@
   "dependencies": {
     "@allmaps/annotation": "workspace:^",
     "@allmaps/api-shared": "workspace:^",
+    "@allmaps/db": "workspace:^",
     "@allmaps/env": "workspace:^",
     "@allmaps/iiif-parser": "workspace:^",
+    "drizzle-orm": "catalog:",
     "postgres": "catalog:"
   },
   "devDependencies": {
+    "@allmaps/iiif-inspector": "workspace:^",
     "@electric-sql/pglite": "catalog:",
     "@electric-sql/pglite-postgis": "catalog:",
     "@electric-sql/pglite-socket": "catalog:",
