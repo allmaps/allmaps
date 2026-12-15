@@ -1,5 +1,5 @@
 import { toolIdentities } from './tool-identities.js'
-import { PUBLIC_DOCS_BASE_URL } from '$env/static/public'
+import { PUBLIC_DOCS_BASE_URL } from '$app/env/public'
 import type { ScreenshotOptions } from '@allmaps/ui/screenshots'
 
 const docsBaseUrl = PUBLIC_DOCS_BASE_URL.replace(/\/$/, '')

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { browser } from '$app/environment'
+  import { browser } from '$app/env'
   import { page } from '$app/state'
   import { onNavigate, afterNavigate } from '$app/navigation'
 
@@ -24,7 +24,7 @@
 
   let { data, children }: LayoutProps = $props()
 
-  const urlState = setUrlState(page.url, searchParams)
+  const urlState = setUrlState(new URL(page.url.href), searchParams)
   setUiState()
 
   const session = authClient.useSession()
@@ -59,7 +59,7 @@
   })
 
   afterNavigate(() => {
-    urlState.updateUrl(page.url)
+    urlState.updateUrl(new URL(page.url.href))
     currentUrlParam = urlState.params.url
   })
 </script>

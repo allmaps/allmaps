@@ -2,7 +2,7 @@
   import { Screenshot } from '@allmaps/ui'
   import { CodeBlock } from '@allmaps/ui/code'
   import { blue, orange, purple, green } from '@allmaps/tailwind'
-  import { PUBLIC_DOCS_BASE_URL } from '$env/static/public'
+  import { PUBLIC_DOCS_BASE_URL } from '$app/env/public'
   import PluginPreview from './PluginPreview.svelte'
   import { getScreenshotImage } from '$lib/data/screenshot-images.js'
   import { transformExample } from '$lib/data/homepage-code-examples.js'

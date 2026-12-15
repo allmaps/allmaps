@@ -1,4 +1,4 @@
-import type { HandleFetch } from '@sveltejs/kit'
+import type { HandleFetch } from '@sveltejs/kit/hooks'
 
 const allmapsViewerUserAgent = 'AllmapsViewer (+https://viewer.allmaps.org/)'
 

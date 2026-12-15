@@ -152,10 +152,7 @@ test('collects registrations across independent prerender workers', async () => 
     defineScreenshot({ ...options, slug: 'editor' })
   ]
   const registration = registrationModule(directory)
-    .replace(
-      "import { building } from '$app/environment'",
-      'const building = true'
-    )
+    .replace("import { building } from '$app/env'", 'const building = true')
     .replace('export function', 'function')
   await Promise.all(
     [...definitions, definitions[0]].map(
@@ -184,10 +181,7 @@ test('collects registrations across independent prerender workers', async () => 
 test('registration is inert outside the build', async () => {
   const directory = path.join(await temporaryDirectory(), 'does-not-exist')
   const registration = registrationModule(directory)
-    .replace(
-      "import { building } from '$app/environment'",
-      'const building = false'
-    )
+    .replace("import { building } from '$app/env'", 'const building = false')
     .replace('export function', 'function')
   const run = new Function(`${registration}; return registerScreenshot`)
   expect(run()(defineScreenshot(options))).toEqual(defineScreenshot(options))

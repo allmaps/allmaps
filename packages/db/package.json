@@ -36,7 +36,7 @@
     "@allmaps/id": "workspace:^",
     "@allmaps/iiif-parser": "workspace:^",
     "better-auth": "catalog:",
-    "better-call": "1.4.0",
+    "better-call": "1.4.6",
     "pg": "catalog:",
     "postgres": "catalog:",
     "zod": "catalog:"

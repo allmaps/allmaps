@@ -282,9 +282,19 @@
     {...updateOrganizationForm.enhance(submitRemoteFormWithoutReset)}
     class="bg-white rounded-lg shadow p-6"
   >
-    <input type="hidden" name="organizationId" value={organizationId} />
+    <input
+      {...updateOrganizationForm.fields.organizationId.as(
+        'hidden',
+        organizationId
+      )}
+    />
     {#if data.permissions.canChangeDomains}
-      <input type="hidden" name="domains" value={editDomains.join('\n')} />
+      <input
+        {...updateOrganizationForm.fields.domains.as(
+          'hidden',
+          editDomains.join('\n')
+        )}
+      />
     {/if}
     <div class="space-y-6">
       <div>
@@ -296,8 +306,7 @@
         </label>
         <input
           id="orgName"
-          type="text"
-          name="name"
+          {...updateOrganizationForm.fields.name.as('text')}
           disabled={!data.permissions.canUpdate}
           bind:value={editOrgName}
           required
@@ -315,8 +324,7 @@
         </label>
         <input
           id="orgSlug"
-          type="text"
-          name="slug"
+          {...updateOrganizationForm.fields.slug.as('text')}
           disabled={!data.permissions.canChangeSlug}
           bind:value={editOrgSlug}
           required
@@ -335,8 +343,7 @@
         </label>
         <input
           id="orgHomepage"
-          type="url"
-          name="homepage"
+          {...updateOrganizationForm.fields.homepage.as('url')}
           disabled={!data.permissions.canUpdate}
           bind:value={editHomepage}
           class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -353,8 +360,7 @@
         </label>
         <input
           id="orgLogo"
-          type="url"
-          name="logo"
+          {...updateOrganizationForm.fields.logo.as('url')}
           disabled={!data.permissions.canUpdate}
           bind:value={editLogo}
           pattern="https?://.*"
@@ -395,7 +401,9 @@
         </label>
         {#if data.permissions.canChangePlan}
           <AppSelect bind:value={editPlan} items={organizationPlanItems} />
-          <input type="hidden" name="plan" value={editPlan} />
+          <input
+            {...updateOrganizationForm.fields.plan.as('hidden', editPlan)}
+          />
         {:else}
           <p>
             {organizationPlanItems.find((item) => item.value === editPlan)
@@ -406,9 +414,10 @@
 
       {#if data.permissions.canChangeDisplayCollections}
         <input
-          type="hidden"
-          name="displayCollections"
-          value={String(editDisplayCollections)}
+          {...updateOrganizationForm.fields.displayCollections.as(
+            'hidden',
+            editDisplayCollections ? 'true' : 'false'
+          )}
         />
       {/if}
       <label class="flex items-start gap-3">
@@ -437,9 +446,8 @@
         </label>
         <input
           id="orgLocation"
-          type="text"
+          {...updateOrganizationForm.fields.location.as('text')}
           inputmode="decimal"
-          name="location"
           disabled={!data.permissions.canUpdate}
           bind:value={editLocation}
           class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"

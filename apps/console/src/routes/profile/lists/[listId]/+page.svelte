@@ -146,11 +146,9 @@
     <div class="bg-white rounded-lg shadow p-6 mb-6">
       <h2 class="text-xl font-semibold mb-3">List Name</h2>
       <form {...renameListForm} class="space-y-3">
-        <input type="hidden" name="listId" value={listId} />
+        <input {...renameListForm.fields.listId.as('hidden', listId)} />
         <input
-          type="text"
-          name="name"
-          value={list.name}
+          {...renameListForm.fields.name.as('text', list.name)}
           required
           class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
@@ -186,10 +184,9 @@
       })}
       class="flex gap-2"
     >
-      <input type="hidden" name="listId" value={listId} />
+      <input {...addListItemByUrlForm.fields.listId.as('hidden', listId)} />
       <input
-        type="url"
-        name="url"
+        {...addListItemByUrlForm.fields.url.as('url')}
         required
         placeholder="https://annotations.allmaps.org/maps/d9474a8524a4309d"
         class="flex-1 px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-sm"

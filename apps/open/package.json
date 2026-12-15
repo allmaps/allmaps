@@ -14,8 +14,8 @@
     "types": "tsc --noEmit",
     "lint": "prettier --ignore-path ../../.gitignore --ignore-path ../../.prettierignore --check . && eslint .",
     "test": "node --test test/*.test.ts",
-    "deploy": "node ../../scripts/wrangler-deploy.ts --cwd . --dotenv-file ../../.env.production --dotenv-file ../../.env.production.local",
-    "deploy:dev": "node ../../scripts/wrangler-deploy.ts --cwd . --wrangler-env dev --dotenv-file ../../.env.dev --dotenv-file ../../.env.dev.local"
+    "deploy": "vite build && node ../../scripts/wrangler-deploy.ts --cwd . --dotenv-file ../../.env.production --dotenv-file ../../.env.production.local",
+    "deploy:dev": "CLOUDFLARE_ENV=dev vite build --mode dev && node ../../scripts/wrangler-deploy.ts --cwd . --dotenv-file ../../.env.dev --dotenv-file ../../.env.dev.local"
   },
   "dependencies": {
     "@allmaps/annotation": "workspace:^",

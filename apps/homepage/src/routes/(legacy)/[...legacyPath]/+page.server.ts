@@ -1,4 +1,4 @@
-import { PUBLIC_DOCS_BASE_URL } from '$env/static/public'
+import { PUBLIC_DOCS_BASE_URL } from '$app/env/public'
 import { error, redirect } from '@sveltejs/kit'
 import { getLegacyRedirect, legacyPathnames } from '$lib/legacy-redirects.js'
 
@@ -11,5 +11,7 @@ export const load: PageServerLoad = ({ url }) => {
   const destination = getLegacyRedirect(url.pathname, PUBLIC_DOCS_BASE_URL)
   if (!destination) error(404, 'Not Found')
 
-  redirect(308, destination)
+  redirect(308, destination, {
+    external: [new URL(PUBLIC_DOCS_BASE_URL).origin]
+  })
 }

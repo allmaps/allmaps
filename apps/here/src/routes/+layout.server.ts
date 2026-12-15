@@ -1,6 +1,6 @@
 import { isGeojsonPoint, isGeojsonLineString } from '@allmaps/stdlib'
 
-import { env as publicEnv } from '$env/dynamic/public'
+import * as publicEnv from '$app/env/public'
 
 import { parseHerePublicEnv } from '@allmaps/env/here'
 

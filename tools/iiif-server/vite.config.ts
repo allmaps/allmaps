@@ -1,3 +1,5 @@
+import adapter from '@sveltejs/adapter-node'
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte'
 import { sveltekit } from '@sveltejs/kit/vite'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
@@ -21,11 +23,21 @@ function disableViteCors(): Plugin {
 }
 
 export default defineConfig({
+  // Kit 3.5.2's verbose adapter logger uses an unsupported Node color (grey).
+  logLevel: 'warn',
   server: {
     cors: false
   },
   preview: {
     cors: false
   },
-  plugins: [tailwindcss(), sveltekit(), disableViteCors()]
+  plugins: [
+    tailwindcss(),
+    sveltekit({
+      preprocess: vitePreprocess(),
+      adapter: adapter(),
+      alias: { $lib: './src/lib' }
+    }),
+    disableViteCors()
+  ]
 })

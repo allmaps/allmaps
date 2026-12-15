@@ -4,7 +4,7 @@
   import {
     PUBLIC_DOCS_BASE_URL,
     PUBLIC_HOMEPAGE_BASE_URL
-  } from '$env/static/public'
+  } from '$app/env/public'
 
   import { homepageScreenshots } from '$lib/data/homepage-screenshots.js'
   import { toolIdentities } from '$lib/data/tool-identities.js'

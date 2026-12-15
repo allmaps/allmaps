@@ -1,10 +1,11 @@
 import { resolve } from '$app/paths'
+import type { ReadonlyURL } from '$app/state'
 
 export type SearchField<T extends string> = 'all' | T
 export type SortDirection = 'asc' | 'desc'
 
 export function getSearchField<T extends string>(
-  url: URL,
+  url: ReadonlyURL,
   allowedFields: readonly T[],
   fallback: SearchField<T> = 'all'
 ): SearchField<T> {
@@ -18,14 +19,14 @@ export function getSearchField<T extends string>(
 }
 
 export function getSortDirection(
-  url: URL,
+  url: ReadonlyURL,
   fallback: SortDirection
 ): SortDirection {
   return url.searchParams.get('dir') === 'asc' ? 'asc' : fallback
 }
 
 export function getSortField<T extends string>(
-  url: URL,
+  url: ReadonlyURL,
   allowedFields: readonly T[],
   fallback: T
 ): T {
@@ -33,7 +34,7 @@ export function getSortField<T extends string>(
   return allowedFields.includes(sort as T) ? (sort as T) : fallback
 }
 
-export function getOffset(url: URL) {
+export function getOffset(url: ReadonlyURL) {
   const offset = Number(url.searchParams.get('offset') ?? 0)
   return Number.isFinite(offset) && offset > 0 ? offset : 0
 }

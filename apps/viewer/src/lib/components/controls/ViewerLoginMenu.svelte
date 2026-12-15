@@ -62,7 +62,7 @@
     }
 
     const list = starred.list
-    const viewerPath = resolve('/')
+    const viewerPath = resolve('/(app)')
     return {
       status: 'ready',
       items: getStarredDialogItems(list?.items ?? [], viewerPath),

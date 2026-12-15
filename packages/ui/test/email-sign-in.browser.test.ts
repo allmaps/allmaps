@@ -135,7 +135,7 @@ test('the login menu keeps an email code through a background session refresh', 
       signInProviders: [],
       emailSignIn: {
         async sendCode() {},
-        async verifyCode(email, otp) {
+        async verifyCode(email: string, otp: string) {
           verified.push([email, otp])
         }
       },
@@ -180,10 +180,10 @@ test('an agent can send and submit a code through the real named controls', asyn
     target: document.body,
     props: {
       actions: {
-        async sendCode(email) {
+        async sendCode(email: string) {
           sent.push(email)
         },
-        async verifyCode(email, otp) {
+        async verifyCode(email: string, otp: string) {
           verified.push([email, otp])
         }
       }
@@ -268,7 +268,7 @@ test('switching email resets the code step and duplicate sends stay blocked', as
     target: document.body,
     props: {
       actions: {
-        async sendCode(email) {
+        async sendCode(email: string) {
           sent.push(email)
         },
         async verifyCode() {}

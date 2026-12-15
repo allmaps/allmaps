@@ -7,6 +7,7 @@ export const dom = new JSDOM('<!doctype html><html><body></body></html>', {
 for (const name of [
   'window',
   'document',
+  'customElements',
   'navigator',
   'Node',
   'Element',

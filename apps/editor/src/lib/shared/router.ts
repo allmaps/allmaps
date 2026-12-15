@@ -1,6 +1,6 @@
 import { goto } from '$app/navigation'
 
-import type { Page } from '@sveltejs/kit'
+import type { Page } from '$app/state'
 
 import type { View, MaybeView } from '$lib/types/shared.js'
 
@@ -26,8 +26,8 @@ export function getNewParamsFromUrl(url: string) {
 export function gotoRoute(url: string) {
   // eslint-disable-next-line svelte/no-navigation-without-resolve
   goto(url, {
-    replaceState: false,
-    keepFocus: true
+    replace: false,
+    reset: false
   })
 }
 

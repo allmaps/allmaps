@@ -1,4 +1,4 @@
-import { env } from '$env/dynamic/public'
+import * as env from '$app/env/public'
 import { parseViewerPublicEnv } from '@allmaps/env/viewer'
 import { createAllmapsAuthClient } from '@allmaps/ui/auth-client'
 

@@ -5,7 +5,7 @@
     PUBLIC_ANNOTATIONS_BASE_URL,
     PUBLIC_DATA_FILES_BASE_URL,
     PUBLIC_DOCS_BASE_URL
-  } from '$env/static/public'
+  } from '$app/env/public'
   import DataTable from './DataTable.svelte'
   import MapDataPreview from './MapDataPreview.svelte'
   import { getScreenshotImage } from '$lib/data/screenshot-images.js'

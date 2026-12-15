@@ -16,7 +16,7 @@
   }
 
   function hrefForLocale(locale: string) {
-    const url = new URL(page.url)
+    const url = new URL(page.url.href)
     url.searchParams.set('lang', locale)
 
     return `${url.pathname}?${url.searchParams.toString()}${url.hash}`

@@ -1,7 +1,7 @@
 import { createAllmapsAuthClient } from '@allmaps/ui/auth-client'
 import { adminClient, organizationClient } from 'better-auth/client/plugins'
 import { defaultRoles, userAc } from 'better-auth/plugins/admin/access'
-import { env as publicEnv } from '$env/dynamic/public'
+import * as publicEnv from '$app/env/public'
 
 import { parseConsolePublicEnv } from '@allmaps/env/console'
 

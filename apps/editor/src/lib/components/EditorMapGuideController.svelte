@@ -28,7 +28,7 @@
   const uiState = getUiState()
   const urlState = getUrlState()
 
-  const locale = $derived(getLocaleForUrl(page.url))
+  const locale = $derived(getLocaleForUrl(new URL(page.url.href)))
   let pendingMapId = $state<string>()
 
   const progress = $derived(

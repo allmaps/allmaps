@@ -79,7 +79,10 @@ test('a stalled API lookup returns a timeout instead of blocking the page', asyn
 
   await assert.rejects(lookup, {
     status: 504,
-    body: { message: 'Organization lookup timed out. Please try again.' }
+    body: {
+      status: 504,
+      message: 'Organization lookup timed out. Please try again.'
+    }
   })
 })
 

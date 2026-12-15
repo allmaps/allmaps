@@ -27,7 +27,7 @@
   setVarsState<EditorPublicEnv>(data.env)
 
   setErrorState()
-  const urlState = setUrlState(page.url, searchParams)
+  const urlState = setUrlState(new URL(page.url.href), searchParams)
 
   // svelte-ignore state_referenced_locally
   setExamplesState(data.env.PUBLIC_REST_BASE_URL)
@@ -47,7 +47,7 @@
     })
   })
 
-  afterNavigate(() => urlState.updateUrl(page.url))
+  afterNavigate(() => urlState.updateUrl(new URL(page.url.href)))
 </script>
 
 <Stats statsWebsiteId={data.env.PUBLIC_STATS_WEBSITE_ID} />

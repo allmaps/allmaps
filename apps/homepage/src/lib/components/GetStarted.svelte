@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Screenshot } from '@allmaps/ui'
   import { orange, blue, green, pink } from '@allmaps/tailwind'
-  import { PUBLIC_DOCS_BASE_URL } from '$env/static/public'
+  import { PUBLIC_DOCS_BASE_URL } from '$app/env/public'
   import ArrowLabel from '$lib/components/ArrowLabel.svelte'
   import { faqGeoreferencingScreenshot } from '$lib/data/faq-screenshots.js'
   import { toolIdentities } from '$lib/data/tool-identities.js'

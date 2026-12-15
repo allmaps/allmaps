@@ -19,7 +19,7 @@ export function registrationModule(
   // getBuiltinModule keeps Node filesystem imports out of deployment bundles.
   // This code runs only inside the Node-based build/prerender worker.
   return `
-${framework === 'sveltekit' ? "import { building } from '$app/environment'" : ''}
+${framework === 'sveltekit' ? "import { building } from '$app/env'" : ''}
 export function registerScreenshot(definition) {
   if (${framework === 'sveltekit' ? 'building' : 'true'}) {
     const { writeFileSync } = process.getBuiltinModule('node:fs')

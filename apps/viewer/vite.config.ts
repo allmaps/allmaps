@@ -1,3 +1,5 @@
+import adapter from '@sveltejs/adapter-cloudflare'
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig, searchForWorkspaceRoot, type UserConfig } from 'vite'
 
 import devtoolsJson from 'vite-plugin-devtools-json'
@@ -24,7 +26,19 @@ export default defineConfig({
   },
   plugins: [
     tailwindcss(),
-    sveltekit(),
+    sveltekit({
+      preprocess: vitePreprocess(),
+      compilerOptions: {
+        experimental: {
+          async: true
+        }
+      },
+      adapter: adapter(),
+      env: {
+        dir: '../..'
+      },
+      alias: { $lib: './src/lib' }
+    }),
     sveltePhosphorOptimize(),
     devtoolsJson()
   ]

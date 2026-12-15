@@ -23,9 +23,7 @@ export const load: LayoutLoad = async ({ params, fetch, parent }) => {
     const maps = parseAnnotation(annotation)
     map = maps[0]
   } catch {
-    error(404, {
-      message: 'Map not found'
-    })
+    error(404, 'Map not found')
   }
 
   const imageId = map.resource.id
@@ -45,9 +43,7 @@ export const load: LayoutLoad = async ({ params, fetch, parent }) => {
       imageInfo['@id'] = imageInfo['@id'].replace('https, https://', 'https://')
     }
   } catch {
-    error(404, {
-      message: 'Failed to fetch IIIF Image'
-    })
+    error(404, 'Failed to fetch IIIF Image')
   }
 
   const labels = getMapLabels(map)

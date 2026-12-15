@@ -33,8 +33,7 @@
         </label>
         <input
           id="orgName"
-          type="text"
-          name="name"
+          {...createOrganizationForm.fields.name.as('text')}
           required
           class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder="New Organization"
@@ -49,8 +48,7 @@
         </label>
         <input
           id="orgSlug"
-          type="text"
-          name="slug"
+          {...createOrganizationForm.fields.slug.as('text')}
           required
           pattern={slugPattern}
           class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"

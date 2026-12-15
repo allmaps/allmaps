@@ -2,7 +2,7 @@ import { fetchConsoleSession } from '$lib/server/session.js'
 
 import { error, redirect } from '@sveltejs/kit'
 
-import type { Handle } from '@sveltejs/kit'
+import type { Handle } from '@sveltejs/kit/hooks'
 
 export const handle: Handle = async ({ event, resolve }) => {
   let sessionPromise: ReturnType<typeof fetchConsoleSession> | undefined

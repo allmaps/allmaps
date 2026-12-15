@@ -1,10 +1,12 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "viewer",
-  "main": ".svelte-kit/cloudflare/_worker.js",
   "compatibility_date": "2026-02-18",
   "compatibility_flags": ["nodejs_compat"],
-  "assets": { "directory": ".svelte-kit/cloudflare", "binding": "ASSETS" },
+  "assets": {
+    "directory": ".svelte-kit/cloudflare/client",
+    "binding": "ASSETS"
+  },
   "vars": {
     "PUBLIC_STATS_WEBSITE_ID": "2e422970-a7c2-4f9b-ab3b-0454e8b051d5"
   },

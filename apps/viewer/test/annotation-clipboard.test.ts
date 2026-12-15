@@ -2,6 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import { copyPublishedAnnotation } from '../src/lib/shared/map-actions.js'
 
+vi.mock('$app/env/public', () => ({
+  PUBLIC_ANNOTATIONS_BASE_URL: 'https://annotations.allmaps.org'
+}))
+
 afterEach(() => vi.unstubAllGlobals())
 
 const url = 'https://annotations.allmaps.org/manifests/example'

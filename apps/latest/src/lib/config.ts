@@ -1,4 +1,4 @@
-import * as publicEnv from '$env/static/public'
+import * as publicEnv from '$app/env/public'
 
 const environment = publicEnv as Partial<Record<string, string>>
 

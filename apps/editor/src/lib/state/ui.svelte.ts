@@ -1,5 +1,5 @@
 import { setContext, getContext } from 'svelte'
-import { browser } from '$app/environment'
+import { browser } from '$app/env'
 
 import { UiEvents, UiEventTarget } from '$lib/shared/ui-events.js'
 

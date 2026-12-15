@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state'
-  import { PUBLIC_HOMEPAGE_BASE_URL } from '$env/static/public'
+  import { PUBLIC_HOMEPAGE_BASE_URL } from '$app/env/public'
 
   import { defaultPageMetadata } from '$lib/page-metadata.js'
 

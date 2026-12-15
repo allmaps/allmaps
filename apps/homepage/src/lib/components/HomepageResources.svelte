@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Screenshot } from '@allmaps/ui'
   import { orange, pink, green } from '@allmaps/tailwind'
-  import { PUBLIC_DOCS_BASE_URL } from '$env/static/public'
+  import { PUBLIC_DOCS_BASE_URL } from '$app/env/public'
   import { CodeBlock } from '@allmaps/ui/code'
   import ArrowLabel from './ArrowLabel.svelte'
   import HomepageResourceCard from './HomepageResourceCard.svelte'

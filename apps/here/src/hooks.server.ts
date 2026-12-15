@@ -1,4 +1,4 @@
-import type { HandleFetch } from '@sveltejs/kit'
+import type { HandleFetch } from '@sveltejs/kit/hooks'
 
 export const handleFetch: HandleFetch = ({ event, request, fetch }) => {
   const requestUrl = new URL(request.url)

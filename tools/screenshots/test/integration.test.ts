@@ -74,14 +74,14 @@ test('the explicit integration works from any importer and isolates build regist
     ).toBeUndefined()
     const server = String(call('load', serverId))
     const client = String(call('load', clientId))
-    expect(client).not.toContain('$app/environment')
+    expect(client).not.toContain('$app/env')
     expect(client).not.toContain('node:fs')
     expect(client).not.toContain(directory)
     const load = (source: string) =>
       new Function(
         source
           .replace(
-            "import { building } from '$app/environment'",
+            "import { building } from '$app/env'",
             'const building = true'
           )
           .replaceAll('export function', 'function') +
@@ -91,9 +91,10 @@ test('the explicit integration works from any importer and isolates build regist
       slug: 'editor',
       url: 'https://editor.allmaps.org'
     })
+    await call('buildEnd')
     expect(load(server).registerScreenshot(definition)).toEqual(definition)
     load(client).registerScreenshot({ ...definition, slug: 'client-only' })
-    await call('writeBundle')
+    await call('buildApp', { environments: { ssr: context.environment } })
     expect(
       (await readManifest(path.join(directory, '.screenshots/manifest.json')))
         .screenshots
@@ -114,7 +115,7 @@ test('the explicit integration works from any importer and isolates build regist
       '/docs/__allmaps/screenshots/editor/v1.webp?fallback=https%3A%2F%2Fexample.org%2Fimage.webp'
     )
   } finally {
-    await call('closeBundle')
+    await call('buildEnd', new Error('Test cleanup'))
     await rm(directory, { recursive: true, force: true })
   }
 })

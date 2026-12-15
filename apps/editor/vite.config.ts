@@ -1,3 +1,5 @@
+import adapter from '@sveltejs/adapter-cloudflare'
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte'
 import devtoolsJson from 'vite-plugin-devtools-json'
 import tailwindcss from '@tailwindcss/vite'
 import { sveltekit } from '@sveltejs/kit/vite'
@@ -22,7 +24,14 @@ export default defineConfig({
   },
   plugins: [
     tailwindcss(),
-    sveltekit(),
+    sveltekit({
+      preprocess: vitePreprocess(),
+      adapter: adapter(),
+      env: {
+        dir: '../..'
+      },
+      alias: { $lib: './src/lib' }
+    }),
     sveltePhosphorOptimize(),
     paraglideVitePlugin(paraglideOptions),
     devtoolsJson()

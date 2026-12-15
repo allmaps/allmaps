@@ -1,6 +1,6 @@
 import { goto } from '$app/navigation'
 
-import type { Page } from '@sveltejs/kit'
+import type { Page } from '$app/state'
 
 import type { Params } from '$lib/shared/types.js'
 
@@ -11,7 +11,7 @@ export function createRouteUrl(
   id: string,
   params?: Partial<Params>
 ) {
-  const searchParams = new URLSearchParams(page.url.searchParams)
+  const searchParams = new URLSearchParams(page.url.search)
   // TODO: consider only setting valid URL params
   for (const [param, value] of Object.entries(params || {})) {
     if (value !== undefined) {
@@ -29,8 +29,8 @@ export function createRouteUrl(
 
 export function gotoRoute(url: string) {
   goto(url, {
-    replaceState: false,
-    keepFocus: true
+    replace: false,
+    reset: false
   })
 }
 

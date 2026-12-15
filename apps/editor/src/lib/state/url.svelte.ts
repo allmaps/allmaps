@@ -97,8 +97,8 @@ export class UrlState<T extends SearchParams> {
 
           // Navigate to the new URL
           goto(`${page.url.pathname}?${newSearchParams.toString()}`, {
-            replaceState: false,
-            keepFocus: true
+            replace: false,
+            reset: false
           })
 
           return true

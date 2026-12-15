@@ -19,7 +19,7 @@
 
   import type { MapGeoJSONFeature } from 'maplibre-gl'
 
-  import { PUBLIC_GEOCODE_EARTH_API_KEY } from '$env/static/public'
+  import { PUBLIC_GEOCODE_EARTH_KEY } from '$app/env/public'
 
   import { formatTimeAgo } from '$lib/shared/format.js'
   import {
@@ -211,7 +211,7 @@
       <div class="w-full max-w-xl">
         <Geocoder
           providers={[
-            new GeocodeEarthGeocoderProvider(PUBLIC_GEOCODE_EARTH_API_KEY),
+            new GeocodeEarthGeocoderProvider(PUBLIC_GEOCODE_EARTH_KEY),
             new WorldHistoricalGazetteerGeocoderProvider()
           ]}
           onselect={handleGeocoderSelect}

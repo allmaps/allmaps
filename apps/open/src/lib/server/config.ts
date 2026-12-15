@@ -1,6 +1,6 @@
-import { env } from '$env/dynamic/public'
+import * as env from '$app/env/public'
 
-function publicUrl(name: `PUBLIC_${string}`) {
+function publicUrl(name: keyof typeof env) {
   const value = env[name]
   if (!value) throw new Error('Missing Open in Allmaps configuration: ' + name)
   return new URL(value).href

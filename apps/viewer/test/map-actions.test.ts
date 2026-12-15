@@ -5,8 +5,8 @@ import {
   getMapAnnotationUrl
 } from '../src/lib/shared/map-actions.js'
 
-vi.mock('$env/dynamic/public', () => ({
-  env: { PUBLIC_ANNOTATIONS_BASE_URL: 'https://dev.annotations.allmaps.org' }
+vi.mock('$app/env/public', () => ({
+  PUBLIC_ANNOTATIONS_BASE_URL: 'https://dev.annotations.allmaps.org'
 }))
 
 const path = 'maps/853de8684bcadb24'

@@ -20,7 +20,7 @@
 
   const keys = ['url'] as const
 
-  const urlState = setUrlState(page.url, keys)
+  const urlState = setUrlState(new URL(page.url.href), keys)
 
   setUiState()
 
@@ -38,7 +38,7 @@
   })
 
   afterNavigate(() => {
-    urlState.updateUrl(page.url)
+    urlState.updateUrl(new URL(page.url.href))
   })
 </script>
 

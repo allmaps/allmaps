@@ -6,7 +6,7 @@ import {
   PUBLIC_HERE_BASE_URL,
   PUBLIC_LATEST_BASE_URL,
   PUBLIC_VIEWER_BASE_URL
-} from '$env/static/public'
+} from '$app/env/public'
 
 const docsBaseUrl = PUBLIC_DOCS_BASE_URL.replace(/\/$/, '')
 

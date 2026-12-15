@@ -43,24 +43,24 @@ catalog:
   remark-api: ^1.1.0
   remark-cli: ^12.0.1
   turbo: ^2.5.5
-  vite: 8.0.16
+  vite: 8.4.2
   vite-plugin-devtools-json: ^1.0.0
   vite-plugin-dts: ^3.8.3
   vite-plugin-no-bundle: ^4.0.0
   vitest: ^4.1.8
 
   # Svelte and UI
-  '@sveltejs/adapter-auto': ^7.0.1
-  '@sveltejs/adapter-cloudflare': ^7.2.8
-  '@sveltejs/adapter-node': ^5.3.3
-  '@sveltejs/adapter-static': ^3.0.10
-  '@sveltejs/kit': ^2.63.0
-  '@sveltejs/vite-plugin-svelte': ^7.1.2
+  '@sveltejs/adapter-auto': ^10.0.0
+  '@sveltejs/adapter-cloudflare': ^9.1.0
+  '@sveltejs/adapter-node': ^6.0.7
+  '@sveltejs/adapter-static': ^4.0.1
+  '@sveltejs/kit': ^3.5.2
+  '@sveltejs/vite-plugin-svelte': ^7.3.3
   '@tailwindcss/typography': ^0.5.19
   '@tailwindcss/vite': ^4.3.0
   bits-ui: ^2.15
   phosphor-svelte: ^3.1.0
-  svelte: ^5.56.1
+  svelte: ^5.61.0
   svelte-check: ^4.6.0
   tailwindcss: ^4.3.0
 
@@ -76,7 +76,7 @@ catalog:
   '@sinclair/typebox': ^0.34.52
   '@types/diff-match-patch': ^1.0.36
   '@types/sharedb': ^3.3.12
-  better-auth: 1.7.7
+  better-auth: 1.7.30
   '@electric-sql/pglite': 0.5.8
   '@electric-sql/pglite-postgis': 0.2.8
   '@electric-sql/pglite-socket': 0.2.11

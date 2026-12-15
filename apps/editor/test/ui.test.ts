@@ -17,7 +17,7 @@ const hooks = registerHooks({
       return { url: rootUrl.href, shortCircuit: true }
     }
     if (context.parentURL === stateUrl.href) {
-      if (specifier === '$app/environment') {
+      if (specifier === '$app/env') {
         return {
           url: 'data:text/javascript,export const browser = false',
           shortCircuit: true

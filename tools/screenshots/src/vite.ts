@@ -39,33 +39,33 @@ export function screenshots(
       // A failed build must not leave a previous build's registry looking current.
       await rm(collection.manifest, { force: true })
     },
-    writeBundle: {
-      order: 'post',
-      sequential: true,
-      async handler() {
-        // SvelteKit completes prerendering in its writeBundle hook. Its nested
-        // client build has no collection and must not publish an empty manifest.
-        const collection = collections.get(this.environment)
-        if (!collection) return
-        // SvelteKit loads this plugin during sync, before @allmaps/ui is built.
-        const { writeManifest } = await import('./manifest.ts')
-        const manifest = await writeManifest(
-          collection.directory,
-          collection.manifest
-        )
-        this.environment.logger.info(
-          `Collected ${manifest.screenshots.length} screenshots in ${collection.manifest}`
-        )
+    async buildEnd(error) {
+      if (!error) return
+      const collection = collections.get(this.environment)
+      if (collection) {
+        collections.delete(this.environment)
+        await rm(collection.directory, { recursive: true, force: true })
       }
     },
-    closeBundle: {
+    // Kit 3 prerenders after the SSR and client bundles have both closed.
+    buildApp: {
       order: 'post',
-      sequential: true,
-      async handler() {
-        const collection = collections.get(this.environment)
-        if (collection) {
+      async handler({ environments }) {
+        const collection = collections.get(environments.ssr)
+        if (!collection) return
+        try {
+          // Kit loads this plugin during sync, before @allmaps/ui is built.
+          const { writeManifest } = await import('./manifest.ts')
+          const manifest = await writeManifest(
+            collection.directory,
+            collection.manifest
+          )
+          environments.ssr.logger.info(
+            `Collected ${manifest.screenshots.length} screenshots in ${collection.manifest}`
+          )
+        } finally {
+          collections.delete(environments.ssr)
           await rm(collection.directory, { recursive: true, force: true })
-          collections.delete(this.environment)
         }
       }
     }

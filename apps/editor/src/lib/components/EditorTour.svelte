@@ -297,8 +297,7 @@
 
           if ('view' in target && getView(page) !== target.view) {
             await goto(getTourUrl(target.view), {
-              keepFocus: true,
-              noScroll: true
+              reset: false
             })
           }
 

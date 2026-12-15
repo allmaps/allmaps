@@ -1,4 +1,4 @@
-import { PUBLIC_DOCS_BASE_URL } from '$env/static/public'
+import { PUBLIC_DOCS_BASE_URL } from '$app/env/public'
 import { toolIdentities } from './tool-identities.js'
 
 export type NavigationLink = {

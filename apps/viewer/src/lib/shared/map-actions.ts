@@ -1,7 +1,7 @@
 import { generateAnnotation } from '@allmaps/annotation'
 import { fetchJson } from '@allmaps/stdlib'
 
-import { env } from '$env/dynamic/public'
+import * as env from '$app/env/public'
 import { getEditorUrl } from '$lib/shared/editor-url.js'
 import { getCanonicalManifest } from '$lib/shared/iiif.js'
 

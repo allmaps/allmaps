@@ -51,7 +51,7 @@
   const socialImageAlt =
     'Open in Allmaps with the Allmaps logo on a pink dotted tunnel'
   const socialImageUrl = $derived(
-    new URL('/open-in-allmaps.jpg', page.url).href
+    new URL('/open-in-allmaps.jpg', page.url.href).href
   )
 
   const redirectDelay = 4000

@@ -1,3 +1,5 @@
+import adapter from '@sveltejs/adapter-auto'
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte'
 import devtoolsJson from 'vite-plugin-devtools-json'
 import tailwindcss from '@tailwindcss/vite'
 import { sveltekit } from '@sveltejs/kit/vite'
@@ -15,7 +17,17 @@ export default defineConfig({
       allow: [searchForWorkspaceRoot(process.cwd())]
     }
   },
-  plugins: [tailwindcss(), sveltekit(), devtoolsJson(), ViteYaml()],
+  plugins: [
+    tailwindcss(),
+    sveltekit({
+      preprocess: vitePreprocess(),
+
+      adapter: adapter(),
+      alias: { $lib: './src/lib' }
+    }),
+    devtoolsJson(),
+    ViteYaml()
+  ],
   ssr: {
     noExternal: ['maplibre-gl']
   }

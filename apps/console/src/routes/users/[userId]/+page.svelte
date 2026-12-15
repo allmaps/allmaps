@@ -201,7 +201,7 @@
     {...updateUserForm.enhance(submitRemoteFormWithoutReset)}
     class="bg-white rounded-lg shadow p-6"
   >
-    <input type="hidden" name="userId" value={userId} />
+    <input {...updateUserForm.fields.userId.as('hidden', userId)} />
     <div class="space-y-6">
       <div>
         <label
@@ -212,8 +212,7 @@
         </label>
         <input
           id="userName"
-          type="text"
-          name="name"
+          {...updateUserForm.fields.name.as('text')}
           bind:value={editUserName}
           class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder="John Doe"
@@ -229,8 +228,7 @@
         </label>
         <input
           id="userEmail"
-          type="email"
-          name="email"
+          {...updateUserForm.fields.email.as('email')}
           bind:value={editUserEmail}
           required
           class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -247,8 +245,7 @@
         </label>
         <input
           id="userSlug"
-          type="text"
-          name="slug"
+          {...updateUserForm.fields.slug.as('text')}
           bind:value={editUserSlug}
           disabled={!data.isAdmin}
           pattern={slugPattern}
@@ -288,8 +285,8 @@
       <div class="flex items-center">
         <input
           id="userBanned"
+          {...updateUserForm.fields.banned.as('checkbox')}
           type="checkbox"
-          name="banned"
           bind:checked={editUserBanned}
           disabled={!data.isAdmin}
           class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500 cursor-pointer"

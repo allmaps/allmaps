@@ -122,7 +122,7 @@ test('collects prerender workers after bundling and writes a manifest only when 
   await expect(access(filename)).rejects.toThrow()
 
   const prerender = source('prerender')
-  expect(prerender).not.toContain('$app/environment')
+  expect(prerender).not.toContain('$app/env')
   for (const environment of ['client', 'ssr']) {
     const inert = source(environment)
     expect(inert).not.toContain('node:fs')

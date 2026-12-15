@@ -184,8 +184,8 @@ export class UrlState<T extends SearchParams> {
     this.#url.href = new URL(url, this.#url).href
 
     goto(url, {
-      replaceState: true,
-      keepFocus: true
+      replace: true,
+      reset: false
     })
   }
 

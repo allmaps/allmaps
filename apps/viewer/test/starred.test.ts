@@ -14,8 +14,8 @@ import {
   getStarredDialogItems
 } from '../src/lib/shared/starred-dialog.js'
 
-vi.mock('$env/dynamic/public', () => ({
-  env: { PUBLIC_EDITOR_BASE_URL: 'https://dev.editor.allmaps.org' }
+vi.mock('$app/env/public', () => ({
+  PUBLIC_EDITOR_BASE_URL: 'https://dev.editor.allmaps.org'
 }))
 
 const urls = {
