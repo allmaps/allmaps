@@ -62,6 +62,8 @@ type WasmModule = {
     transform_type: string,
     transform_args: Float64Array,
     source_points: Float64Array,
+    source_mid_point: Float64Array,
+    destination_mid_point: Float64Array,
     mask_polygon: Float64Array,
     canvas_to_geo: Float64Array,
     output_width: number,
@@ -96,6 +98,8 @@ type WasmModule = {
     transform_type: string,
     transform_args: Float64Array,
     source_points: Float64Array,
+    source_mid_point: Float64Array,
+    destination_mid_point: Float64Array,
     mask_polygon: Float64Array,
     canvas_to_geo: Float64Array,
     output_width: number,
@@ -114,6 +118,8 @@ type WasmModule = {
     transform_type: string,
     transform_args: Float64Array,
     source_points: Float64Array,
+    source_mid_point: Float64Array,
+    destination_mid_point: Float64Array,
     mask_polygon: Float64Array,
     canvas_to_geo: Float64Array,
     output_width: number,
@@ -132,6 +138,8 @@ type WasmModule = {
     transform_type: string,
     transform_args: Float64Array,
     source_points: Float64Array,
+    source_mid_point: Float64Array,
+    destination_mid_point: Float64Array,
     mask_polygon: Float64Array,
     canvas_to_geo: Float64Array,
     output_width: number,
@@ -150,6 +158,8 @@ type WasmModule = {
     transform_type: string,
     transform_args: Float64Array,
     source_points: Float64Array,
+    source_mid_point: Float64Array,
+    destination_mid_point: Float64Array,
     mask_polygon: Float64Array,
     canvas_to_geo: Float64Array,
     output_width: number,
@@ -173,6 +183,8 @@ type WasmRenderContext = {
     transform_type: string,
     transform_args: Float64Array,
     source_points: Float64Array,
+    source_mid_point: Float64Array,
+    destination_mid_point: Float64Array,
     mask_polygon: Float64Array,
     canvas_to_geo: Float64Array,
     render_min_x: number,
@@ -467,7 +479,7 @@ export class WasmRenderer
     // Extract transformation
     const transformer = warpedMap.projectedTransformer
     const transformation = transformer.getToResourceTransformation()
-    const { weights, sourcePoints } =
+    const { weights, sourcePoints, sourceMidPoint, destinationMidPoint } =
       transformation.getTransformationDataAsFloat64Array()
     const transformType = transformation.type
 
@@ -491,6 +503,8 @@ export class WasmRenderer
       transformType,
       weights,
       sourcePoints,
+      sourceMidPoint,
+      destinationMidPoint,
       maskPolygon,
       canvasToGeo,
       outputWidth,
@@ -523,7 +537,7 @@ export class WasmRenderer
 
     const transformer = warpedMap.projectedTransformer
     const transformation = transformer.getToResourceTransformation()
-    const { weights, sourcePoints } =
+    const { weights, sourcePoints, sourceMidPoint, destinationMidPoint } =
       transformation.getTransformationDataAsFloat64Array()
     const transformType = transformation.type
 
@@ -544,6 +558,8 @@ export class WasmRenderer
       transformType,
       weights,
       sourcePoints,
+      sourceMidPoint,
+      destinationMidPoint,
       maskPolygon,
       canvasToProjectedGeoAffineTransform,
       renderBounds.minX,

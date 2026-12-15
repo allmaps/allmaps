@@ -1,3 +1,5 @@
+import { translatePoint } from '@allmaps/stdlib'
+
 import { BasePolynomialTransformation } from './BasePolynomialTransformation.js'
 
 import type { AffineTransform, Point } from '@allmaps/types'
@@ -24,8 +26,10 @@ export class Polynomial1 extends BasePolynomialTransformation {
     }
   }
 
-  getSourcePointCoefsArray(sourcePoint: Point): number[] {
-    return Polynomial1.getPolynomial1SourcePointCoefsArray(sourcePoint)
+  getTranslatedSourcePointCoefsArray(translatedSourcePoint: Point): number[] {
+    return Polynomial1.getPolynomial1TranslatedSourcePointCoefsArray(
+      translatedSourcePoint
+    )
   }
 
   /**
@@ -35,29 +39,38 @@ export class Polynomial1 extends BasePolynomialTransformation {
    * 1 x2 y2
    * ...
    *
-   * @param sourcePoint
+   * @param translatedSourcePoint
    */
-  static getPolynomial1SourcePointCoefsArray(sourcePoint: Point): number[] {
-    return [1, sourcePoint[0], sourcePoint[1]]
+  static getPolynomial1TranslatedSourcePointCoefsArray(
+    translatedSourcePoint: Point
+  ): number[] {
+    return [1, translatedSourcePoint[0], translatedSourcePoint[1]]
   }
 
-  getAffineTransform(): AffineTransform | undefined {
-    const weightsArrays = this.getWeightsArrays()
+  getAffineTransform(): AffineTransform {
+    const [wx, wy] = this.getWeightsArrays()
+    const [sx, sy] = this.sourceMidPoint
+    const [dx, dy] = this.destinationMidPoint
+    const [a, b, c, d] = [wx[1], wy[1], wx[2], wy[2]]
 
     return [
-      weightsArrays[0][1],
-      weightsArrays[1][1],
-      weightsArrays[0][2],
-      weightsArrays[1][2],
-      weightsArrays[0][0],
-      weightsArrays[1][0]
+      a,
+      b,
+      c,
+      d,
+      dx + wx[0] - a * sx - c * sy,
+      dy + wy[0] - b * sx - d * sy
     ]
   }
 
   setWeightsArraysFromAffineTransform(affineTransform: AffineTransform): void {
+    const [a, b, c, d, e, f] = affineTransform
+    const [sx, sy] = this.sourceMidPoint
+    const [dx, dy] = this.destinationMidPoint
+
     this.weightsArrays = [
-      [affineTransform[4], affineTransform[0], affineTransform[2]],
-      [affineTransform[5], affineTransform[1], affineTransform[3]]
+      [e + a * sx + c * sy - dx, a, c],
+      [f + b * sx + d * sy - dy, b, d]
     ]
     this.measures = undefined
   }
@@ -68,7 +81,8 @@ export class Polynomial1 extends BasePolynomialTransformation {
 
       // From: https://stackoverflow.com/questions/12469770/get-skew-or-rotation-value-from-affine-transformation-matrix
 
-      const translation = [weightsArrays[0][0], weightsArrays[1][0]] as Point
+      const affineTransform = this.getAffineTransform()
+      const translation = [affineTransform[4], affineTransform[5]] as Point
 
       const a = weightsArrays[0][1]
       const b = weightsArrays[1][1]
@@ -99,21 +113,30 @@ export class Polynomial1 extends BasePolynomialTransformation {
     return this.measures
   }
 
-  evaluateFunction(newSourcePoint: Point): Point {
+  evaluateTransformation(sourceNewPoint: Point): Point {
+    const translatedSourceNewPoint = translatePoint(
+      sourceNewPoint,
+      this.sourceMidPoint,
+      'subtract'
+    )
+
     const weightsArrays = this.getWeightsArrays()
 
-    const newDestinationPoint: Point = [0, 0]
+    const translatedDestinationNewPoint: Point = [0, 0]
     for (let i = 0; i < 2; i++) {
-      newDestinationPoint[i] +=
+      translatedDestinationNewPoint[i] +=
         weightsArrays[i][0] +
-        weightsArrays[i][1] * newSourcePoint[0] +
-        weightsArrays[i][2] * newSourcePoint[1]
+        weightsArrays[i][1] * translatedSourceNewPoint[0] +
+        weightsArrays[i][2] * translatedSourceNewPoint[1]
     }
 
-    return newDestinationPoint
+    return translatePoint(
+      translatedDestinationNewPoint,
+      this.destinationMidPoint
+    )
   }
 
-  evaluatePartialDerivativeX(_newSourcePoint: Point): Point {
+  evaluatePartialDerivativeX(_sourceNewPoint: Point): Point {
     const weightsArrays = this.getWeightsArrays()
 
     const newDestinationPointPartDerX: Point = [0, 0]
@@ -124,7 +147,7 @@ export class Polynomial1 extends BasePolynomialTransformation {
     return newDestinationPointPartDerX
   }
 
-  evaluatePartialDerivativeY(_newSourcePoint: Point): Point {
+  evaluatePartialDerivativeY(_sourceNewPoint: Point): Point {
     const weightsArrays = this.getWeightsArrays()
 
     const newDestinationPointPartDerY: Point = [0, 0]
@@ -133,5 +156,29 @@ export class Polynomial1 extends BasePolynomialTransformation {
     }
 
     return newDestinationPointPartDerY
+  }
+
+  getInverseTransformation(): Polynomial1 {
+    return new Polynomial1(
+      this.destinationPoints,
+      this.sourcePoints,
+      Polynomial1.invertWeightsArrays(this.getWeightsArrays())
+    )
+  }
+
+  static invertWeightsArrays(w: [number[], number[]]): [number[], number[]] {
+    const denominator = w[0][1] * w[1][2] - w[1][1] * w[0][2]
+    return [
+      [
+        (-w[0][0] * w[1][2] + w[1][0] * w[0][2]) / denominator,
+        w[1][2] / denominator,
+        -w[0][2] / denominator
+      ],
+      [
+        (w[0][0] * w[1][1] - w[1][0] * w[0][1]) / denominator,
+        -w[1][1] / denominator,
+        w[0][1] / denominator
+      ]
+    ]
   }
 }

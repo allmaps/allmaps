@@ -1,7 +1,8 @@
 import {
   newArrayMatrix,
   pasteArrayMatrixInPlace,
-  arrayMatrixSize
+  arrayMatrixSize,
+  translatePoint
 } from '@allmaps/stdlib'
 
 import { BaseLinearWeightsTransformation } from './BaseLinearWeightsTransformation.js'
@@ -9,7 +10,10 @@ import { solveJointlyPseudoInverse } from '../shared/solve-functions.js'
 
 import type { Point, Size } from '@allmaps/types'
 
-import type { HelmertMeasures } from '../shared/types.js'
+import type {
+  HelmertMeasures,
+  TransformationDataAsFloat64Array
+} from '../shared/types.js'
 
 /**
  * 2D Helmert transformation (= similarity transformation)
@@ -50,10 +54,10 @@ export class Helmert extends BaseLinearWeightsTransformation {
     this.measures = undefined
   }
 
-  getDestinationPointsArrays(): [number[], number[]] {
+  getTranslatedDestinationPointsArrays(): [number[], number[]] {
     return [
-      this.destinationPoints.map((value) => value[0]),
-      this.destinationPoints.map((value) => value[1])
+      this.translatedDestinationPoints.map((point) => point[0]),
+      this.translatedDestinationPoints.map((point) => point[1])
     ]
   }
 
@@ -61,8 +65,8 @@ export class Helmert extends BaseLinearWeightsTransformation {
     const coefsArrayMatrix0 = newArrayMatrix(this.pointCount, 4, 0)
     const coefsArrayMatrix1 = newArrayMatrix(this.pointCount, 4, 0)
     for (let i = 0; i < this.pointCount; i++) {
-      const sourcePointCoefsArrays = this.getSourcePointCoefsArrays(
-        this.sourcePoints[i]
+      const sourcePointCoefsArrays = this.getTranslatedSourcePointCoefsArrays(
+        this.translatedSourcePoints[i]
       )
       pasteArrayMatrixInPlace(coefsArrayMatrix0, i, 0, [
         sourcePointCoefsArrays[0]
@@ -86,7 +90,9 @@ export class Helmert extends BaseLinearWeightsTransformation {
    *
    * @param sourcePoint
    */
-  getSourcePointCoefsArrays(sourcePoint: Point): [number[], number[]] {
+  getTranslatedSourcePointCoefsArrays(
+    sourcePoint: Point
+  ): [number[], number[]] {
     return [
       [1, 0, sourcePoint[0], -sourcePoint[1]],
       [0, 1, sourcePoint[1], sourcePoint[0]]
@@ -97,7 +103,7 @@ export class Helmert extends BaseLinearWeightsTransformation {
     const coefsArrayMatrices = this.getCoefsArrayMatrices()
     this.weightsArray = solveJointlyPseudoInverse(
       coefsArrayMatrices,
-      this.destinationPointsArrays
+      this.translatedDestinationPointsArrays
     )
     this.weightsArrays = [this.weightsArray, this.weightsArray]
   }
@@ -106,10 +112,17 @@ export class Helmert extends BaseLinearWeightsTransformation {
     if (!this.measures) {
       const weightsArrays = this.getWeightsArrays()
       const weightsArray = weightsArrays[0]
+      const [tx, ty, a, b] = weightsArray
 
-      const scale = Math.sqrt(weightsArray[2] ** 2 + weightsArray[3] ** 2)
-      const rotation = Math.atan2(weightsArray[3], weightsArray[2])
-      const translation = [weightsArray[0], weightsArray[1]] as Point
+      const [sx, sy] = this.sourceMidPoint
+      const [dx, dy] = this.destinationMidPoint
+
+      const scale = Math.sqrt(a ** 2 + b ** 2)
+      const rotation = Math.atan2(b, a)
+      const translation = [
+        dx + tx - a * sx + b * sy,
+        dy + ty - a * sy - b * sx
+      ] as Point
 
       this.measures = { scale, rotation, translation }
     }
@@ -117,30 +130,39 @@ export class Helmert extends BaseLinearWeightsTransformation {
     return this.measures
   }
 
-  evaluateFunction(newSourcePoint: Point): Point {
+  evaluateTransformation(sourceNewPoint: Point): Point {
+    const translatedSourceNewPoint = translatePoint(
+      sourceNewPoint,
+      this.sourceMidPoint,
+      'subtract'
+    )
+
     const weightsArrays = this.getWeightsArrays()
     const weightsArray = weightsArrays[0]
 
-    const newDestinationPoint: Point = [
+    const translatedDestinationNewPoint: Point = [
       weightsArray[0] +
-        weightsArray[2] * newSourcePoint[0] -
-        weightsArray[3] * newSourcePoint[1],
+        weightsArray[2] * translatedSourceNewPoint[0] -
+        weightsArray[3] * translatedSourceNewPoint[1],
       weightsArray[1] +
-        weightsArray[2] * newSourcePoint[1] +
-        weightsArray[3] * newSourcePoint[0]
+        weightsArray[2] * translatedSourceNewPoint[1] +
+        weightsArray[3] * translatedSourceNewPoint[0]
     ]
     // Alternatively, using derived helmert measures
     // this.translation[0] +
-    //   this.scale * Math.cos(rotation) * newSourcePoint[0] -
-    //   this.scale * Math.sin(rotation) * newSourcePoint[1],
+    //   this.scale * Math.cos(rotation) * translatedSourceNewPoint[0] -
+    //   this.scale * Math.sin(rotation) * translatedSourceNewPoint[1],
     // this.translation[1] +
-    //   this.scale * Math.cos(rotation) * newSourcePoint[1] +
-    //   this.scale * Math.sin(rotation) * newSourcePoint[0]
+    //   this.scale * Math.cos(rotation) * translatedSourceNewPoint[1] +
+    //   this.scale * Math.sin(rotation) * translatedSourceNewPoint[0]
 
-    return newDestinationPoint
+    return translatePoint(
+      translatedDestinationNewPoint,
+      this.destinationMidPoint
+    )
   }
 
-  evaluatePartialDerivativeX(_newSourcePoint: Point): Point {
+  evaluatePartialDerivativeX(_sourceNewPoint: Point): Point {
     const weightsArrays = this.getWeightsArrays()
     const weightsArray = weightsArrays[0]
 
@@ -152,7 +174,7 @@ export class Helmert extends BaseLinearWeightsTransformation {
     return newDestinationPointPartDerX
   }
 
-  evaluatePartialDerivativeY(_newSourcePoint: Point): Point {
+  evaluatePartialDerivativeY(_sourceNewPoint: Point): Point {
     const weightsArrays = this.getWeightsArrays()
     const weightsArray = weightsArrays[0]
 
@@ -164,17 +186,33 @@ export class Helmert extends BaseLinearWeightsTransformation {
     return newDestinationPointPartDerY
   }
 
-  getTransformationDataAsFloat64Array(): {
-    weights: Float64Array
-    sourcePoints: Float64Array
-  } {
+  getTransformationDataAsFloat64Array(): TransformationDataAsFloat64Array {
     const weightsArrays = this.getWeightsArrays()
     const weightsArray = weightsArrays[0]
 
     // Helmert: [w0, w1, w2, w3]
     return {
       weights: new Float64Array(weightsArray),
-      sourcePoints: new Float64Array(0)
+      sourcePoints: new Float64Array(0),
+      ...this.getMidPointsAsFloat64Arrays()
     }
+  }
+
+  getInverseTransformation(): Helmert {
+    return new Helmert(
+      this.destinationPoints,
+      this.sourcePoints,
+      Helmert.invertWeightsArray(this.getWeightsArrays()[0])
+    )
+  }
+
+  static invertWeightsArray(w: number[]): number[] {
+    const denominator = w[2] ** 2 + w[3] ** 2
+    return [
+      -(w[0] * w[2] + w[1] * w[3]) / denominator,
+      (w[0] * w[3] - w[1] * w[2]) / denominator,
+      w[2] / denominator,
+      -w[3] / denominator
+    ]
   }
 }

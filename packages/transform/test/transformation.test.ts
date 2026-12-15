@@ -3,12 +3,19 @@ import { describe, expect, test } from 'vitest'
 // TODO: move to test helper file in /test/
 import { expectToBeCloseToArray } from '../../stdlib/test/helper-functions.js'
 
-import { GcpTransformer, GeneralGcpTransformer } from '../src/index.js'
+import {
+  GcpTransformer,
+  GeneralGcpTransformer,
+  Helmert,
+  Polynomial1
+} from '../src/index.js'
 
 import {
-  gcps3,
   generalGcps2Identity,
+  generalGcps3Identity,
   generalGcps3Polynomial,
+  generalGcps9Polynomial2,
+  gcps3,
   gcps6,
   gcps10
 } from './input/gcps.js'
@@ -131,6 +138,24 @@ describe('Polynomial Backward transformation', async () => {
   })
 })
 
+describe('Polynomial numerical stability', async () => {
+  const generalTransformer = new GeneralGcpTransformer(
+    generalGcps9Polynomial2,
+    'polynomial2'
+  )
+  const rmse = generalTransformer
+    .getBackwardTransformation()
+    .getDestinationRmse()
+
+  // This test will only succeed if the algorithm is numerically stable,
+  // i.e. the matrix to be inverted is well conditionned.
+  // This can be acchieved by shifting the points to their midpoint.
+  // (Which is ok because since polynomial least-squares fitting is invariant to translating the source origin).
+  test(`should have zero RSME because the source points lie on an exact second order polynomial from a 3x3 grid in destination space`, () => {
+    expect(rmse).to.be.approximately(0, 0.0001)
+  })
+})
+
 describe('Polynomial transformation, order 1', async () => {
   const transformer = new GcpTransformer(gcps3, 'polynomial')
   const resourcePoint: Point = [100, 100]
@@ -198,7 +223,7 @@ describe('Polynomial transformation, order 3', async () => {
 describe('Projective transformation', async () => {
   const transformer = new GcpTransformer(gcps6, 'projective')
   const resourcePoint: Point = [1000, 1000]
-  const geoPoint = [4.3996721825549265, 51.957630080558445] // TODO: Check this in a reference implementation
+  const geoPoint = [4.389806859409369, 51.964765824004495] // TODO: Check this in a reference implementation
 
   test(`should have the same output as (TODO: check reference)`, () => {
     expectToBeCloseToArray(transformer.transformToGeo(resourcePoint), geoPoint)
@@ -228,7 +253,7 @@ describe('Thin plate spline transformation distortion', async () => {
 
   const transformer = new GcpTransformer(gcps6, 'thinPlateSpline')
   const resourcePoint: Point = [1000, 1000]
-  const distortion = -0.21409071451286568
+  const distortion = -0.2140907142583906
 
   test(`should be able to compute distortion`, () => {
     expect(
@@ -240,6 +265,66 @@ describe('Thin plate spline transformation distortion', async () => {
         },
         (gcpAndDistortions) => gcpAndDistortions.distortions?.get('log2sigma')
       )
-    ).to.equal(distortion)
+    ).to.be.approximately(distortion, 0.000000001)
+  })
+})
+
+describe('Identity transformation measures', async () => {
+  const identityTransformer = new GeneralGcpTransformer(
+    generalGcps3Identity,
+    'polynomial'
+  )
+  const ForwardPolynomialTransformation =
+    identityTransformer.getForwardTransformation() as Polynomial1
+
+  const measures = ForwardPolynomialTransformation.getMeasures()
+
+  test(`should compute the correct measures`, () => {
+    expectToBeCloseToArray(measures.translation, [0, 0])
+    expectToBeCloseToArray(measures.scales, [1, 1])
+    expectToBeCloseToArray(measures.shears, [0, 0])
+  })
+})
+
+describe('Polynomial transformation measures', async () => {
+  const polynomialTransformer = new GcpTransformer(gcps6, 'polynomial')
+  const toGeoPolynomialTransformation =
+    polynomialTransformer.getToGeoTransformation() as Polynomial1
+
+  const measures = toGeoPolynomialTransformation.getMeasures()
+
+  test(`should compute the correct measures`, () => {
+    expectToBeCloseToArray(
+      measures.translation,
+      [4.363217511058456, 51.97835197886394]
+    )
+    expectToBeCloseToArray(
+      measures.scales,
+      [0.0000302399275081691, 0.000018882223480842257]
+    )
+    expectToBeCloseToArray(measures.shears, [-0.04617195566746767, 0])
+  })
+})
+
+describe('Helmert transformation measures', async () => {
+  const helmertTransformer = new GcpTransformer(gcps6, 'helmert')
+  const toGeoHelmertTransformation =
+    helmertTransformer.getToGeoTransformation() as Helmert
+
+  const measures = toGeoHelmertTransformation.getMeasures()
+
+  test(`should compute the correct measures`, () => {
+    expectToBeCloseToArray(
+      measures.translation,
+      [4.375982045749428, 52.001056055345224]
+    )
+    expect(measures.rotation).to.be.approximately(
+      0.05512348344763389,
+      0.000000001
+    )
+    expect(measures.scale).to.be.approximately(
+      0.000026305737399091346,
+      0.000000001
+    )
   })
 })
