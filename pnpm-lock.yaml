@@ -3700,16 +3700,34 @@ importers:
       '@allmaps/api-shared':
         specifier: workspace:^
         version: link:../../packages/api-shared
+      '@allmaps/db':
+        specifier: workspace:^
+        version: link:../../packages/db
       '@allmaps/env':
         specifier: workspace:^
         version: link:../../packages/env
       '@allmaps/iiif-parser':
         specifier: workspace:^
         version: link:../../packages/iiif-parser
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 1.0.0-rc.4-5d5b77c(@cloudflare/workers-types@4.20260702.1)(@electric-sql/pglite@0.5.8)(@sinclair/typebox@0.34.52)(@types/pg@8.23.1)(bun-types@1.4.2)(pg@8.23.1)(postgres@3.4.9)(zod@4.6.7)
       postgres:
         specifier: 'catalog:'
         version: 3.4.9
     devDependencies:
+      '@allmaps/iiif-inspector':
+        specifier: workspace:^
+        version: link:../../packages/iiif-inspector
+      '@electric-sql/pglite':
+        specifier: 'catalog:'
+        version: 0.5.8
+      '@electric-sql/pglite-postgis':
+        specifier: 'catalog:'
+        version: 0.2.8(@electric-sql/pglite@0.5.8)
+      '@electric-sql/pglite-socket':
+        specifier: 'catalog:'
+        version: 0.2.11(@electric-sql/pglite-age@0.0.9(@electric-sql/pglite@0.5.8))(@electric-sql/pglite-pg_hashids@0.0.9(@electric-sql/pglite@0.5.8))(@electric-sql/pglite-pg_ivm@0.0.9(@electric-sql/pglite@0.5.8))(@electric-sql/pglite-pg_textsearch@0.0.10(@electric-sql/pglite@0.5.8))(@electric-sql/pglite-pg_uuidv7@0.0.9(@electric-sql/pglite@0.5.8))(@electric-sql/pglite-pgtap@0.0.9(@electric-sql/pglite@0.5.8))(@electric-sql/pglite-pgvector@0.0.9(@electric-sql/pglite@0.5.8))(@electric-sql/pglite@0.5.8)
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3

@@ -11,6 +11,7 @@
   "references": [
     { "path": "../../packages/annotation" },
     { "path": "../../packages/api-shared" },
+    { "path": "../../packages/db" },
     { "path": "../../packages/env" },
     { "path": "../../packages/iiif-parser" }
   ],
