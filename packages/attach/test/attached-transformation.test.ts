@@ -3,8 +3,6 @@ import path from 'path'
 
 import { describe, expect, test } from 'vitest'
 
-import type { Rcp } from '../src/types.js'
-
 // TODO: move to test helper file in /test/
 import {
   expectToBeCloseToArrayArray,
@@ -14,8 +12,6 @@ import {
 import { rcps0, rcps0Extra, rcps1, rcps2, rcps11, rcps } from './input/rcps.js'
 
 import { AttachedTransformation } from '../src/AttachedTransformation.js'
-
-import { lonLatProjection } from '@allmaps/project'
 
 // import { generateAnnotation } from '@allmaps/annotation'
 

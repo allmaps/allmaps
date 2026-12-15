@@ -265,7 +265,7 @@ describe('Thin plate spline transformation distortion', async () => {
         },
         (gcpAndDistortions) => gcpAndDistortions.distortions?.get('log2sigma')
       )
-    ).to.be.approximately(distortion, 0.000000001)
+    ).to.be.approximately(distortion, 1e-9)
   })
 })
 
@@ -300,7 +300,8 @@ describe('Polynomial transformation measures', async () => {
     )
     expectToBeCloseToArray(
       measures.scales,
-      [0.0000302399275081691, 0.000018882223480842257]
+      [0.0000302399275081691, 0.000018882223480842257],
+      1e-9
     )
     expectToBeCloseToArray(measures.shears, [-0.04617195566746767, 0])
   })
@@ -318,13 +319,7 @@ describe('Helmert transformation measures', async () => {
       measures.translation,
       [4.375982045749428, 52.001056055345224]
     )
-    expect(measures.rotation).to.be.approximately(
-      0.05512348344763389,
-      0.000000001
-    )
-    expect(measures.scale).to.be.approximately(
-      0.000026305737399091346,
-      0.000000001
-    )
+    expect(measures.rotation).to.be.approximately(0.05512348344763389, 1e-9)
+    expect(measures.scale).to.be.approximately(0.000026305737399091346, 1e-9)
   })
 })

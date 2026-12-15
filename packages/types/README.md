@@ -80,6 +80,27 @@ export type SvgGeometry =
 
 ## API
 
+### `AffineTransform`
+
+Weights array of a 2D Affine Transform Matrix
+
+These coefficients are used in the same order in multiple places
+
+* CSS Transform defined by a 2D matrix. Use `toString()` before using this as input for a CSS `matrix()` function.
+* WebGL 2D transform matrices.
+* OpenLayers' transform class.
+
+See: <https://developer.mozilla.org/en-US/docs/Web/CSS/transform-function/matrix>
+See: <https://openlayers.org/en/latest/apidoc/module-ol_transform.html>
+
+Note: The weights array of a Polynomial1 Transformation has a different order. See the corresponding conversion functions.
+
+###### Type
+
+```ts
+[number, number, number, number, number, number]
+```
+
 ### `Bbox`
 
 Bbox (`[number, number, number, number]`). Defined as \[xMin, yMin, xMax, yMax]
@@ -120,7 +141,7 @@ Bbox (`[number, number, number, number]`). Defined as \[xMin, yMin, xMax, yMax]
 
 ### `Fit`
 
-Ways two rectangles (or shapes in general) can overlap: (`'cover' | 'contain' | 'equal'`).
+Ways two rectangles (or shapes in general) can overlap: (`'contain' | 'cover' | 'equal'`).
 
 * 'contain': The first contains the second
 * 'cover': The first is covered by the second
@@ -137,12 +158,12 @@ Ways two rectangles (or shapes in general) can overlap: (`'cover' | 'contain' | 
 
 ###### Fields
 
-* `geometry` (`  | GeojsonPoint
-    | GeojsonLineString
-    | GeojsonPolygon
-    | GeojsonMultiPoint
+* `geometry` (`  | GeojsonLineString
     | GeojsonMultiLineString
-    | GeojsonMultiPolygon`)
+    | GeojsonMultiPoint
+    | GeojsonMultiPolygon
+    | GeojsonPoint
+    | GeojsonPolygon`)
 * `properties` (`unknown`)
 * `type` (`'Feature'`)
 
@@ -158,12 +179,12 @@ Ways two rectangles (or shapes in general) can overlap: (`'cover' | 'contain' | 
 ###### Type
 
 ```ts
-  | GeojsonPoint
   | GeojsonLineString
-  | GeojsonPolygon
-  | GeojsonMultiPoint
   | GeojsonMultiLineString
+  | GeojsonMultiPoint
   | GeojsonMultiPolygon
+  | GeojsonPoint
+  | GeojsonPolygon
 ```
 
 ### `GeojsonGeometryType`
@@ -171,12 +192,12 @@ Ways two rectangles (or shapes in general) can overlap: (`'cover' | 'contain' | 
 ###### Type
 
 ```ts
-  | 'Point'
   | 'LineString'
-  | 'Polygon'
-  | 'MultiPoint'
   | 'MultiLineString'
+  | 'MultiPoint'
   | 'MultiPolygon'
+  | 'Point'
+  | 'Polygon'
 ```
 
 ### `GeojsonLineString`
@@ -191,7 +212,7 @@ Ways two rectangles (or shapes in general) can overlap: (`'cover' | 'contain' | 
 ###### Type
 
 ```ts
-GeojsonMultiPoint | GeojsonMultiLineString | GeojsonMultiPolygon
+GeojsonMultiLineString | GeojsonMultiPoint | GeojsonMultiPolygon
 ```
 
 ### `GeojsonMultiLineString`
@@ -234,7 +255,7 @@ GeojsonMultiPoint | GeojsonMultiLineString | GeojsonMultiPolygon
 ###### Type
 
 ```ts
-  Point | LineString | Polygon | MultiPoint | MultiLineString | MultiPolygon
+  LineString | MultiLineString | MultiPoint | MultiPolygon | Point | Polygon
 ```
 
 ### `Histogram`
@@ -242,27 +263,6 @@ GeojsonMultiPoint | GeojsonMultiLineString | GeojsonMultiPolygon
 ###### Fields
 
 * `[bin: string]` (`{count: number; color: Color}`)
-
-### `HomogeneousTransform`
-
-Weights array of a 2D Homogeneous Transform Matrix
-
-These coefficients are used in the same order in multiple places
-
-* CSS Transform defined by a 2D matrix. Use `toString()` before using this as input for a CSS `matrix()` function.
-* WebGL 2D transform matrices.
-* OpenLayers' transform class.
-
-See: <https://developer.mozilla.org/en-US/docs/Web/CSS/transform-function/matrix>
-See: <https://openlayers.org/en/latest/apidoc/module-ol_transform.html>
-
-Note: The weights array of a Polynomial1 Transformation has a different order. See the corresponding conversion functions.
-
-###### Type
-
-```ts
-[number, number, number, number, number, number]
-```
 
 ### `ImageRequest`
 
@@ -508,7 +508,7 @@ Winding order of points is free.
 ###### Type
 
 ```ts
-P | TypedLineString<P> | TypedPolygon<P> | TypedMultiPoint<P> | TypedMultiLineString<P> | TypedMultiPolygon<...>
+P | TypedLineString<P> | TypedMultiLineString<P> | TypedMultiPoint<P> | TypedMultiPolygon<P> | TypedPolygon<...>
 ```
 
 ### `TypedLine`
