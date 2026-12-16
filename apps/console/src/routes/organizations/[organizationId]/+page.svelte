@@ -192,7 +192,7 @@
 
   function openAddMemberModal() {
     showAddMemberModal = true
-    if (data.canViewUsers) void loadUsers()
+    if (data.isAdmin) void loadUsers()
   }
 
   function resetAddMemberModal() {
@@ -604,7 +604,7 @@
               {#each members as member (member.user.id)}
                 <tr class="hover:bg-gray-50">
                   <td class="px-4 py-3 text-sm">
-                    {#if data.canViewUsers}
+                    {#if data.isAdmin}
                       <a
                         href={routes.user(getUserId(member.user.id))}
                         class="text-blue-600 hover:underline"
@@ -732,7 +732,7 @@
           >
             User
           </label>
-          {#if data.canViewUsers}
+          {#if data.isAdmin}
             <Combobox.Root
               type="single"
               bind:value={newMemberEmail}

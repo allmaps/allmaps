@@ -6,7 +6,7 @@ import type { OrganizationPermissions } from '@allmaps/api-shared'
 import type { Organization } from '$lib/types.js'
 import type { PageServerLoad } from './$types'
 
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const load: PageServerLoad = async ({ params }) => {
   const organizationId = parseResourceId(params.organizationId, 'Organization')
   const permissions = await restFetch<OrganizationPermissions>(
     `/organizations/${encodeURIComponent(organizationId)}/permissions`
@@ -18,7 +18,6 @@ export const load: PageServerLoad = async ({ locals, params }) => {
   return {
     organizationId,
     permissions,
-    canViewUsers: (await locals.getConsoleSession())?.user?.role === 'admin',
     organization: await restFetch<Organization>(
       `/organizations/${encodeURIComponent(organizationId)}`
     )

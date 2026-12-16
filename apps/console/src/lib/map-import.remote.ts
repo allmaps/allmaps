@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { validateGeoreferencedMap } from '@allmaps/annotation'
 import { generateId } from '@allmaps/id'
 
+import { getConsoleAccess } from '$lib/server/access.js'
 import { restFetch } from '$lib/server/rest.js'
 import {
   importedImageResult,
@@ -36,7 +37,7 @@ const freshRead = { headers: { 'Cache-Control': 'no-cache, no-store' } }
 
 async function requireAdmin() {
   const session = await getRequestEvent().locals.getConsoleSession()
-  if (session?.user?.role !== 'admin') {
+  if (!getConsoleAccess(session?.user?.role).isAdmin) {
     error(403, 'Administrator access required')
   }
 }

@@ -1,27 +1,20 @@
 import { restFetch } from '$lib/server/rest.js'
 import { CONSOLE_LIST_LIMIT } from '$lib/limits.js'
-import { getOrganizationId, getUserId } from '$lib/organizations.js'
+import { getOrganizationId } from '$lib/organizations.js'
 
-import type { ConsoleUser, Organization } from '$lib/types.js'
+import type { Organization } from '$lib/types.js'
 import type { PageServerLoad } from './$types'
 
-export const load: PageServerLoad = async ({ locals }) => {
-  const session = await locals.getConsoleSession()
-  const isAllmapsAdmin = session?.user?.role === 'admin'
-  const canViewUsers = isAllmapsAdmin
-  if (isAllmapsAdmin || session?.user?.role === 'collaborator') {
+export const load: PageServerLoad = async ({ parent }) => {
+  const { canViewAllOrganizations, profile } = await parent()
+  if (canViewAllOrganizations) {
     return {
-      isAllmapsAdmin,
-      canViewUsers,
       organizations: await restFetch<Organization[]>(
         `/organizations?limit=${CONSOLE_LIST_LIMIT}`
       )
     }
   }
-  const user = await restFetch<ConsoleUser>(
-    `/users/${encodeURIComponent(getUserId(session!.user!.id))}`
-  )
-  const memberships = user.organizations ?? []
+  const memberships = profile?.organizations ?? []
   const organizationRequests: Promise<Organization[]>[] = []
   for (
     let offset = 0;
@@ -40,8 +33,6 @@ export const load: PageServerLoad = async ({ locals }) => {
     )
   }
   return {
-    isAllmapsAdmin,
-    canViewUsers,
     organizations: (await Promise.all(organizationRequests)).flat()
   }
 }

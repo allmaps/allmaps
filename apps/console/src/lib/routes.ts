@@ -2,6 +2,7 @@ import { resolve } from '$app/paths'
 
 export const routes = {
   home: () => resolve('/'),
+  profile: () => resolve('/profile'),
   users: () => resolve('/users'),
   user: (userId: string) => resolve('/users/[userId]', { userId }),
   organizations: () => resolve('/organizations'),

@@ -173,7 +173,9 @@
 
 <div class="max-w-7xl mx-auto px-4 py-8">
   <div class="mb-8">
-    <h1 class="text-2xl font-sans font-medium text-black">Manage Users</h1>
+    <h1 class="text-2xl font-sans font-medium text-black">
+      {data.isAdmin ? 'Manage Users' : 'Users'}
+    </h1>
   </div>
 
   <div class="mb-4">
@@ -260,12 +262,16 @@
           {#each displayedUsers as user (user.id)}
             <tr class="hover:bg-gray-50 transition">
               <td class="px-3 py-2 @lg:px-4 @lg:py-3 whitespace-nowrap">
-                <a
-                  href={routes.user(getUserId(user.id))}
-                  class="font-sans text-sm font-medium hover:text-pink"
-                >
+                {#if data.isAdmin}
+                  <a
+                    href={routes.user(getUserId(user.id))}
+                    class="font-sans text-sm font-medium hover:text-pink"
+                  >
+                    {user.name || 'N/A'}
+                  </a>
+                {:else}
                   {user.name || 'N/A'}
-                </a>
+                {/if}
               </td>
               <td
                 class="px-3 py-2 @lg:px-4 @lg:py-3 whitespace-nowrap font-sans text-sm text-gray-500"

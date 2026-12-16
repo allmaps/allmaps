@@ -12,6 +12,7 @@
 </script>
 
 <LoginMenu
+  class="p-1.5 pointer-coarse:p-1 [&_svg]:size-full"
   user={page.data.session?.user}
   apiBaseUrl={page.data.env.PUBLIC_REST_BASE_URL}
   onSignOut={signOut}
