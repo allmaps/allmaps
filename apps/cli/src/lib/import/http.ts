@@ -35,11 +35,11 @@ function retryAfterMilliseconds(value: string | null) {
   return Number.isFinite(milliseconds) ? Math.max(0, milliseconds) : undefined
 }
 
-export async function requestJson(
+export async function requestText(
   url: string,
   init: RequestInit = {},
   options: HttpOptions = {}
-): Promise<unknown> {
+): Promise<string | undefined> {
   const token = new Headers(init.headers)
     .get('Authorization')
     ?.replace(/^Bearer /, '')
@@ -88,10 +88,20 @@ export async function requestJson(
 
     if (init.method === 'POST' && response.status === 202 && !text)
       return undefined
-    try {
-      return JSON.parse(text)
-    } catch {
-      throw new Error(`Invalid JSON from ${url}`)
-    }
+    return text
+  }
+}
+
+export async function requestJson(
+  url: string,
+  init: RequestInit = {},
+  options: HttpOptions = {}
+): Promise<unknown> {
+  const text = await requestText(url, init, options)
+  if (text === undefined) return
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error(`Invalid JSON from ${url}`)
   }
 }

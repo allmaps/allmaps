@@ -504,7 +504,7 @@ number
 
 ###### Parameters
 
-* `parsedCollection` (`{ '@id': string; '@type': "sc:Collection"; manifests?: Array<{ '@id': string; '@type': "sc:Collection"; manifests?: Array<... | { '@id': string; '@type': "sc:Manifest"; label?: string | Array<string> | { '@value': string | Array<string>; '@language'?: string | undefined; } | Array<{ '@value': string | Array<string>;...`)
+* `parsedCollection` (`{ first?: string | undefined; next?: string | undefined; '@id': string; '@type': "sc:Collection"; manifests?: Array<{ '@id': string; '@type': "sc:Manifest"; label?: string | Array<string> | Array<{ '@value': string | Array<string>; '@language'?: string | undefined; }> | { '@value': string | Array<string>; '@language...`)
 * `options?` (`Partial<ConstructorOptions> | undefined`)
 
 ###### Returns
@@ -541,13 +541,18 @@ false
 
 ### `Collection#fetchAllItems(options)`
 
+Fetch linked items in depth-first order. Use `fetchManifests: false` to
+load collections and their pages without downloading individual manifests.
+Read the resulting references from `collection.manifests`.
+
 ###### Parameters
 
 * `options?` (`Partial<FetchNextItemOptions> | undefined`)
+  * Choose which resources to fetch, the maximum depth and a custom fetch function.
 
 ###### Returns
 
-`Promise<Array<FetchNextItemResults<Image | Manifest | Collection>>>`.
+Fetched items with their depth and parent (`Promise<Array<FetchNextItemResults<Collection | Image | Manifest>>>`).
 
 ### `Collection#fetchItemWithId(id, fetchFn)`
 
@@ -642,6 +647,10 @@ Array<Image | EmbeddedImage>
 ```ts
 Array<never>
 ```
+
+### `Collection#manifests`
+
+Distinct manifests in document order, including references in loaded subcollections (`Array<EmbeddedManifest | Manifest>`).
 
 ### `Collection#rendering?`
 
