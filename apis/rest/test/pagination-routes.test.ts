@@ -2,6 +2,8 @@ import { Elysia } from 'elysia'
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { Db } from '@allmaps/db'
 import {
+  listOrganizationsWithUsers,
+  queryUsers,
   queryImages,
   queryMaps,
   queryOrganizationIdsByUserId
@@ -236,6 +238,76 @@ test('member counts can only order organizations with visible member lists', asy
     expect(response.status).toBe(filter === '&id=a&id=b' ? 200 : 403)
   }
 })
+
+test.each([
+  ['/users', 'admin'],
+  ['/users', 'collaborator'],
+  ['/organizations', 'admin'],
+  ['/organizations', 'collaborator']
+] as const)(
+  '%s passes %s limit=-1 through without cursor pagination',
+  async (path, role) => {
+    const { app } = setup('rest', role)
+    const response = await app.handle(
+      new Request(`https://api.example${path}?limit=-1&sort=name&dir=desc`)
+    )
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(response.headers.has('Link')).toBe(false)
+    const ordering = { sort: 'name', dir: 'desc' }
+    if (path === '/users') {
+      expect(vi.mocked(queryUsers).mock.calls[0].slice(2)).toEqual([
+        -1,
+        true,
+        role,
+        undefined,
+        ordering
+      ])
+    } else {
+      expect(
+        vi.mocked(listOrganizationsWithUsers).mock.calls[0][2]
+      ).toMatchObject({
+        limit: -1,
+        userRole: role,
+        pagination: undefined,
+        ordering
+      })
+    }
+    const invalid = await app.handle(
+      new Request(`https://api.example${path}?limit=-1&cursor=*`)
+    )
+    expect(invalid.status).toBe(400)
+  }
+)
+
+test('collaborators can browse users but cannot open another account', async () => {
+  const { app } = setup('rest', 'collaborator')
+  const page = await app.handle(
+    new Request('https://api.example/users?cursor=*&limit=2')
+  )
+  expect(page.status).toBe(200)
+  expect(page.headers.get('Cache-Control')).toBe('private, no-store')
+  expect(vi.mocked(queryUsers).mock.calls[0][4]).toBe('collaborator')
+  const detail = await app.handle(
+    new Request('https://api.example/users/another-account')
+  )
+  expect(detail.status).toBe(401)
+})
+
+test.each([null, 'user'])(
+  'role %s cannot request unlimited directories',
+  async (role) => {
+    const { app } = setup('rest', role)
+    for (const path of ['/users', '/organizations']) {
+      const response = await app.handle(
+        new Request(`https://api.example${path}?limit=-1`)
+      )
+      expect([401, 403]).toContain(response.status)
+    }
+    expect(queryUsers).not.toHaveBeenCalled()
+    expect(listOrganizationsWithUsers).not.toHaveBeenCalled()
+  }
+)
 
 test.each(['/users', '/organizations'])(
   '%s binds the cursor to the column and direction',

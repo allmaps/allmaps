@@ -1,5 +1,6 @@
 import {
   createPagination,
+  getUserLimitRole,
   paginationQueryProperties,
   paginationDetail,
   setCacheControl
@@ -14,10 +15,10 @@ import { USER_SORT_FIELDS } from '@allmaps/api-shared/ordering'
 import type { BetterAuthContext } from '@allmaps/db/auth'
 import { createElysia, createBetterAuthPlugin, error } from '../elysia.js'
 import {
-  adminDetail,
+  sessionSecurity,
   authenticatedDetail,
   organizationOwnerDetail,
-  resourceLimitSchema
+  directoryLimitSchema
 } from '../openapi.js'
 import {
   queryAdminOrganizationById,
@@ -40,7 +41,8 @@ export function createAuthRoutes(env: RestEnv, betterAuth: BetterAuthContext) {
     .use(createBetterAuthPlugin(betterAuth))
     .get(
       '/users',
-      async ({ request, db, env, query, set }) => {
+      async ({ request, db, env, query, set, user }) => {
+        const userRole = getUserLimitRole(user)
         setCacheControl(set, 'private-no-store')
         const pagination =
           query.cursor === undefined
@@ -49,7 +51,7 @@ export function createAuthRoutes(env: RestEnv, betterAuth: BetterAuthContext) {
                 request,
                 set,
                 env.BETTER_AUTH_SECRET,
-                'admin',
+                userRole,
                 'users:directory:v2'
               )
         return queryUsers(
@@ -57,24 +59,24 @@ export function createAuthRoutes(env: RestEnv, betterAuth: BetterAuthContext) {
           env.PUBLIC_REST_BASE_URL,
           query.limit,
           true,
-          'admin',
+          userRole,
           pagination,
           { sort: query.sort, dir: query.dir }
         )
       },
       {
-        admin: true,
+        organizationManager: true,
         query: t.Object({
-          limit: resourceLimitSchema,
+          limit: directoryLimitSchema,
           ...directoryOrderingSchema(USER_SORT_FIELDS),
           ...paginationQueryProperties
         }),
         detail: {
           ...paginationDetail,
-          ...adminDetail,
+          security: sessionSecurity,
           summary: 'List user accounts',
           description:
-            'List Allmaps user accounts in name order by default, including account details and organization memberships. Sort by `role` alphabetically or by `organizations` for membership count. Use `limit` to bound the number of records. Allmaps admins only. For example, `GET /users?limit=10`.',
+            'List Allmaps user accounts in name order by default, including account details and organization memberships. Sort by `role` alphabetically or by `organizations` for membership count. Use `limit` to bound the number of records. Allmaps admins and collaborators only. For example, `GET /users?limit=10`.',
           tags: ['Authentication']
         }
       }

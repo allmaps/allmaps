@@ -318,6 +318,67 @@ test('ordinary directory requests use the same name order as cursor requests', a
   )
 })
 
+test.each(['admin', 'collaborator'] as const)(
+  '%s directories can exceed the normal cap and retain memberships',
+  async (userRole) => {
+    await client.exec(`
+    INSERT INTO organizations (id, name, slug, created_at)
+    SELECT 'bulk-' || i, 'Bulk ' || i, 'bulk-' || i, now() FROM generate_series(1,501) i;
+    INSERT INTO users (id, full_name, email, created_at)
+    SELECT 'bulk-' || i, 'Bulk ' || i, 'bulk-' || i || '@example.test', now() FROM generate_series(1,501) i;
+  `)
+    try {
+      const organizations = await listOrganizationsWithUsers(db, base, {
+        userRole,
+        limit: -1,
+        ordering: { sort: 'name' }
+      })
+      const users = await queryUsers(db, base, -1, true, userRole)
+      expect(
+        organizations.filter((row) => row.name.startsWith('Bulk '))
+      ).toHaveLength(501)
+      expect(users.filter((row) => row.name?.startsWith('Bulk '))).toHaveLength(
+        501
+      )
+      expect(organizations.some((row) => row.users.length > 0)).toBe(true)
+      expect(users.some((row) => row.organizations?.length)).toBe(true)
+      expect(await queryUsers(db, base, 501, true, userRole)).toHaveLength(500)
+      const filtered = await listOrganizationsWithUsers(db, base, {
+        userRole,
+        limit: -1,
+        organizationIds: ids.slice(0, 2)
+      })
+      expect(resourceIds(filtered)).toEqual(ids.slice(0, 2))
+    } finally {
+      await client.exec(`
+      DELETE FROM users WHERE id LIKE 'bulk-%';
+      DELETE FROM organizations WHERE id LIKE 'bulk-%';
+    `)
+    }
+  }
+)
+
+test('negative directory limits remain invalid outside privileged lists', async () => {
+  for (const limit of [-2, 0, 1.5]) {
+    await expect(queryUsers(db, base, limit, true, 'admin')).rejects.toThrow(
+      'positive integer'
+    )
+  }
+  await expect(queryUsers(db, base, -1, true, 'user')).rejects.toThrow(
+    'positive integer'
+  )
+  await expect(
+    listOrganizations(db, base, { limit: -1, userRole: 'user' })
+  ).rejects.toThrow('positive integer')
+  await expect(
+    listOrganizations(db, base, {
+      limit: -1,
+      userRole: 'admin',
+      ordering: null
+    })
+  ).rejects.toThrow('positive integer')
+})
+
 test('the GeoJSON export retains the original database name order', async () => {
   const expected = await client.query<{ name: string }>(
     'SELECT name FROM organizations WHERE id = ANY($1) ORDER BY name',

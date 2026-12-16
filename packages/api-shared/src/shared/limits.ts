@@ -1,4 +1,5 @@
 import { ResponseError } from './errors.js'
+import { isOrganizationManager } from './permissions.js'
 import { DEFAULT_LIMIT, MAX_LIMITS, PUBLIC_MAX_LIMIT } from './tiers.js'
 
 import type { UserRole } from './tiers.js'
@@ -31,6 +32,11 @@ export function clampLimit(
   }
   const maxLimit = getMaxLimitForRole(userRole)
   return Math.min(limit ?? DEFAULT_LIMIT, maxLimit)
+}
+
+export function directoryLimit(limit: number | undefined, userRole?: UserRole) {
+  if (limit === -1 && isOrganizationManager(userRole)) return undefined
+  return clampLimit(limit, userRole)
 }
 
 export function needsElevatedLimitRole(limit: number | undefined): boolean {

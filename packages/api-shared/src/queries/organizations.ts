@@ -11,7 +11,7 @@ import {
 } from './auth.js'
 
 import { ResponseError } from '../shared/errors.js'
-import { clampLimit } from '../shared/limits.js'
+import { clampLimit, directoryLimit } from '../shared/limits.js'
 import { normalizeDomain } from '../shared/urls.js'
 
 import { DIRECTORY_ORDER, type OrganizationOrdering } from '../ordering.js'
@@ -332,7 +332,9 @@ async function queryOrganizationPage(
     },
     limit:
       options.pagination?.fetchLimit ??
-      clampLimit(options.limit, options.userRole)
+      (options.ordering === null
+        ? clampLimit(options.limit, options.userRole)
+        : directoryLimit(options.limit, options.userRole))
   })
   if (!options.pagination) return rows
   return options.pagination.finish(rows, (row) => {

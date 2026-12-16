@@ -55,6 +55,7 @@ import {
   iiifImportBodySchema,
   organizationImageImportExample,
   organizationManifestImportExample,
+  directoryLimitSchema,
   resourceLimitSchema
 } from '../openapi.js'
 
@@ -194,6 +195,12 @@ async function listOrganizationsForRequest({
     ordering
   }
   const userRole = getUserLimitRole(session?.user)
+  if (queryParams.limit === -1 && !isOrganizationManager(userRole)) {
+    throw new ResponseError(
+      'Only admins and collaborators can request all organizations.',
+      403
+    )
+  }
   const pagination =
     cursor === undefined
       ? undefined
@@ -297,6 +304,7 @@ export function createOrganizationsRoutes(
       {
         query: t.Object({
           ...organizationsQuerySchema.properties,
+          limit: directoryLimitSchema,
           ...directoryOrderingSchema(ORGANIZATION_SORT_FIELDS),
           ...paginationQueryProperties
         }),

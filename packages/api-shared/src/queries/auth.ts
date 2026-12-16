@@ -4,7 +4,7 @@ import * as authSchema from '@allmaps/db/schema/auth'
 
 import { DIRECTORY_ORDER, type UserOrdering } from '../ordering.js'
 import { ResponseError } from '../shared/errors.js'
-import { clampLimit } from '../shared/limits.js'
+import { directoryLimit } from '../shared/limits.js'
 
 import { paginationWhere, cursorTimestamp } from '../shared/pagination.js'
 import type { Pagination } from '../shared/pagination.js'
@@ -444,7 +444,7 @@ export async function queryUsers(
       const order = operators[dir]
       return [order(orderKey(users)), order(users.id)]
     },
-    limit: pagination?.fetchLimit ?? clampLimit(limit, userRole)
+    limit: pagination?.fetchLimit ?? directoryLimit(limit, userRole)
   })
 
   if (pagination)
