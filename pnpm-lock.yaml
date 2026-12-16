@@ -877,6 +877,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.0.2
       eslint:
         specifier: 'catalog:'
         version: 10.7.0(jiti@2.7.0)(supports-color@10.2.2)
@@ -1676,6 +1679,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.0.2
       eslint:
         specifier: 'catalog:'
         version: 10.7.0(jiti@2.7.0)(supports-color@10.2.2)
@@ -3685,6 +3691,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.0.2
       prettier:
         specifier: 'catalog:'
         version: 3.9.5
@@ -3868,6 +3877,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.0.2
       prettier:
         specifier: 'catalog:'
         version: 3.9.5
