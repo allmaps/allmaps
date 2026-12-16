@@ -15,3 +15,14 @@ export const routes = {
   profileList: (listId: string) =>
     resolve('/profile/lists/[listId]', { listId })
 }
+
+export function statisticsPath(
+  url: URL,
+  parameter: 'organization',
+  value: string | null
+) {
+  const search = new URLSearchParams(url.search)
+  if (value) search.set(parameter, value)
+  else search.delete(parameter)
+  return search.size ? (`/?${search}` as const) : '/'
+}

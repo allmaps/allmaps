@@ -91,6 +91,26 @@ export type ListDetail = ListSummary & {
 
 export type StatisticsScope = Pick<Organization, 'id' | 'name'>
 
+export type Statistics = {
+  firstDay: string
+  images: number
+  maps: number
+  manifests: number
+  imagesWithoutManifest: number
+  georeferencedImages: number
+  georeferencedPercentage: number | null
+  measuredAt: string
+  ungeoreferencedImages: number
+  source: 'daily'
+}
+
+export type MapTrend = {
+  mapsAdded: number
+  averageAddedPerDay: number | null
+  kind: 'totals' | 'additions'
+  points: { day: string; maps: number }[]
+}
+
 export type StatisticsOrganizations = {
   measuredAt: string
   organizations: {
