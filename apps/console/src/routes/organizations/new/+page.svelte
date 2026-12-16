@@ -26,6 +26,7 @@
       {...createOrganizationForm.enhance(submitRemoteFormWithoutReset)}
       class="space-y-4"
     >
+      <input type="hidden" name="returnTo" value={back.href} />
       <div>
         <label
           for="orgName"

@@ -159,7 +159,7 @@
     try {
       await deleteOrganizationCommand(organizationId)
 
-      await goto(routes.organizations())
+      await goto(back.href)
     } catch (err) {
       error =
         err instanceof Error ? err.message : 'Failed to delete organization'
@@ -275,6 +275,7 @@
     {...updateOrganizationForm.enhance(submitRemoteFormWithoutReset)}
     class="bg-white rounded-lg shadow p-6"
   >
+    <input type="hidden" name="returnTo" value={back.href} />
     <input type="hidden" name="organizationId" value={organizationId} />
     {#if data.permissions.canChangeDomains}
       <input type="hidden" name="domains" value={editDomains.join('\n')} />

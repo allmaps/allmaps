@@ -4,6 +4,17 @@ import { PAGE_SIZE } from '$lib/table.js'
 import type { Organization } from '$lib/types.js'
 import { restFetch, restPages } from './rest.js'
 
+export function redirectToDirectory(
+  returnTo: string | undefined,
+  fallback: string,
+  ...alternatives: string[]
+): never {
+  const allowed = [fallback, ...alternatives]
+  if (returnTo && allowed.includes(returnTo.split('?')[0]))
+    redirect(303, returnTo)
+  redirect(303, fallback)
+}
+
 export function redirectLegacyDirectory(
   url: URL,
   path: '/users' | '/organizations'

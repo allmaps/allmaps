@@ -203,6 +203,7 @@
     {...updateUserForm.enhance(submitRemoteFormWithoutReset)}
     class="bg-white rounded-lg shadow p-6"
   >
+    <input type="hidden" name="returnTo" value={back?.href} />
     <input type="hidden" name="userId" value={userId} />
     <div class="space-y-6">
       <div>

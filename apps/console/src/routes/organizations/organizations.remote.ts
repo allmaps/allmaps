@@ -1,5 +1,5 @@
 import { command, form } from '$app/server'
-import { redirect } from '@sveltejs/kit'
+import { redirectToDirectory } from '$lib/server/directory.js'
 
 import { restFetch } from '$lib/server/rest.js'
 import { routes } from '$lib/routes.js'
@@ -54,6 +54,7 @@ const slugSchema = z
 const organizationRoleSchema = z.enum(['owner', 'member'])
 
 const createOrganizationSchema = z.object({
+  returnTo: z.string().optional(),
   name: z.string().trim().min(1),
   slug: slugSchema
 }) satisfies z.ZodType<CreateOrganizationInput>
@@ -95,6 +96,7 @@ function parseLocationInput(value: string) {
 }
 
 const updateOrganizationFormSchema = z.object({
+  returnTo: z.string().optional(),
   organizationId: organizationIdSchema,
   name: z.string().trim().min(1),
   slug: slugSchema.optional(),
@@ -139,7 +141,7 @@ const updateOrganizationMemberRoleSchema = z.object({
 
 export const createOrganizationForm = form(
   createOrganizationSchema,
-  async (body) => {
+  async ({ returnTo, ...body }) => {
     await restFetch<Organization>('/organizations', {
       method: 'POST',
       json: {
@@ -148,19 +150,19 @@ export const createOrganizationForm = form(
       }
     })
 
-    redirect(303, routes.organizations())
+    redirectToDirectory(returnTo, routes.organizations())
   }
 )
 
 export const updateOrganizationForm = form(
   updateOrganizationFormSchema,
-  async ({ organizationId, ...organization }) => {
+  async ({ organizationId, returnTo, ...organization }) => {
     await restFetch<Organization>(`/organizations/${organizationId}`, {
       method: 'PATCH',
       json: organization
     })
 
-    redirect(303, routes.organizations())
+    redirectToDirectory(returnTo, routes.organizations(), routes.domains())
   }
 )
 

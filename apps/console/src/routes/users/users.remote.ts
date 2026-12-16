@@ -1,5 +1,5 @@
 import { command, form, query } from '$app/server'
-import { redirect } from '@sveltejs/kit'
+import { redirectToDirectory } from '$lib/server/directory.js'
 
 import { routes } from '$lib/routes.js'
 import { restFetch } from '$lib/server/rest.js'
@@ -23,6 +23,7 @@ const userSlugSchema = z
   .transform((value) => value || null)
 
 const updateUserFormSchema = z.object({
+  returnTo: z.string().optional(),
   userId: userIdSchema,
   name: z.string(),
   slug: userSlugSchema,
@@ -40,7 +41,7 @@ const setUserRoleSchema = z.object({
 
 export const updateUserForm = form(
   updateUserFormSchema,
-  async ({ userId, name, slug, email, banned }) => {
+  async ({ userId, name, slug, email, banned, returnTo }) => {
     await restFetch<{ user: ConsoleUser }>('/auth/admin/update-user', {
       method: 'POST',
       json: {
@@ -54,7 +55,7 @@ export const updateUserForm = form(
       }
     })
 
-    redirect(303, routes.users())
+    redirectToDirectory(returnTo, routes.users())
   }
 )
 
