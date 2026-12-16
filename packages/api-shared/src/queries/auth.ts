@@ -370,10 +370,17 @@ export async function queryUsers(
   { sort = DIRECTORY_ORDER.sort, dir = DIRECTORY_ORDER.dir }: UserOrdering = {}
 ) {
   const field = sort === 'name' ? 'fullName' : sort
-  const orderKey = (users: typeof authSchema.users) =>
-    field === 'createdAt'
-      ? users.createdAt
-      : sql<string>`lower(${users[field]})`
+  const orderKey = (users: typeof authSchema.users) => {
+    if (field === 'createdAt') return users.createdAt
+    if (field === 'role')
+      return sql<string>`lower(coalesce(${users.role}, 'user'))`
+    if (field === 'organizations')
+      return sql<number>`(
+        select count(*)::int from ${authSchema.members}
+        where ${authSchema.members.userId} = ${users.id}
+      )`
+    return sql<string>`lower(${users[field]})`
+  }
 
   // Cursors are signed but readable. Keep names and email addresses out of URLs.
   let seek = pagination
@@ -384,7 +391,8 @@ export async function queryUsers(
     const boundary = await db.query.users.findFirst({
       columns: { id: true },
       extras: {
-        sortValue: (users) => sql<string>`${orderKey(users)}`.as('sortValue')
+        sortValue: (users) =>
+          sql<string | number>`${orderKey(users)}`.as('sortValue')
       },
       where: { id: { eq: id }, isAnonymous: { eq: false } }
     })

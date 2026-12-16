@@ -1,7 +1,11 @@
 import { Elysia } from 'elysia'
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { Db } from '@allmaps/db'
-import { queryImages, queryMaps } from '@allmaps/api-shared/db'
+import {
+  queryImages,
+  queryMaps,
+  queryOrganizationIdsByUserId
+} from '@allmaps/api-shared/db'
 import type { Pagination } from '@allmaps/api-shared'
 import { createApp as createRestApp } from '../src/app.js'
 import { createApp as createAnnotationsApp } from '../../annotations/src/app.js'
@@ -82,6 +86,10 @@ const routes = [
   ['rest', '/maps?modifiedAfter=2026-01-01'],
   ['rest', '/users'],
   ['rest', '/users?sort=email&dir=desc'],
+  ['rest', '/users?sort=role'],
+  ['rest', '/users?sort=organizations&dir=desc'],
+  ['rest', '/organizations?sort=domains'],
+  ['rest', '/organizations?sort=members&dir=desc'],
   ['rest', '/organizations?sort=plan&dir=desc&plan=supporter'],
   ['rest', '/organizations'],
   ['rest', '/organizations/org/images?georeferenced=false'],
@@ -212,6 +220,22 @@ test.each(['0', '-1', '1.5'])(
     expect(queryMaps).not.toHaveBeenCalled()
   }
 )
+
+test('member counts can only order organizations with visible member lists', async () => {
+  const request = (filter: string) =>
+    new Request(
+      'https://api.example/organizations?sort=members&cursor=*' + filter
+    )
+  const guest = setup('rest', null)
+  expect((await guest.app.handle(request('&id=a'))).status).toBe(403)
+
+  const member = setup('rest', 'user')
+  for (const filter of ['', '&id=a&id=other', '&id=a&id=b']) {
+    vi.mocked(queryOrganizationIdsByUserId).mockResolvedValueOnce(['a', 'b'])
+    const response = await member.app.handle(request(filter))
+    expect(response.status).toBe(filter === '&id=a&id=b' ? 200 : 403)
+  }
+})
 
 test.each(['/users', '/organizations'])(
   '%s binds the cursor to the column and direction',

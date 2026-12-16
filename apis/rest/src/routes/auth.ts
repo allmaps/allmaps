@@ -74,7 +74,7 @@ export function createAuthRoutes(env: RestEnv, betterAuth: BetterAuthContext) {
           ...adminDetail,
           summary: 'List user accounts',
           description:
-            'List Allmaps user accounts in name order by default, including account details and organization memberships. Use `limit` to bound the number of records. Allmaps admins only. For example, `GET /users?limit=10`.',
+            'List Allmaps user accounts in name order by default, including account details and organization memberships. Sort by `role` alphabetically or by `organizations` for membership count. Use `limit` to bound the number of records. Allmaps admins only. For example, `GET /users?limit=10`.',
           tags: ['Authentication']
         }
       }

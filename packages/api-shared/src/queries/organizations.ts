@@ -217,6 +217,17 @@ function organizationOrderKey(
   sort: OrganizationOrdering['sort'] = DIRECTORY_ORDER.sort
 ) {
   if (sort === 'createdAt') return organizations.createdAt
+  if (sort === 'domains')
+    return sql<number>`(
+      select count(*)::int from ${organizationsSchema.organizationUrls}
+      where ${organizationsSchema.organizationUrls.organizationId} = ${organizations.id}
+        and ${organizationsSchema.organizationUrls.type} = 'domain'
+    )`
+  if (sort === 'members')
+    return sql<number>`(
+      select count(*)::int from ${authSchema.members}
+      where ${authSchema.members.organizationId} = ${organizations.id}
+    )`
   if (sort !== 'plan') return sql<string>`lower(${organizations[sort]})`
   // Match the tier order with unassigned plans below Contributor.
   return sql<number>`coalesce(array_position(array[${sql.join(
@@ -302,7 +313,7 @@ async function queryOrganizationPage(
     with: { urls: true },
     where: getOrganizationsWhere(options),
     // Select the same key used for ordering and seeking. PostgreSQL handles
-    // case folding, plan ranks and full timestamp precision.
+    // case folding, counts, plan ranks and full timestamp precision.
     extras: options.pagination
       ? {
           cursorKey: (organizations) =>
@@ -327,10 +338,9 @@ async function queryOrganizationPage(
   return options.pagination.finish(rows, (row) => {
     if (!('cursorKey' in row) || typeof row.cursorKey !== 'string')
       throw new Error('Missing organization pagination key')
-    return [
-      options.ordering?.sort === 'plan' ? Number(row.cursorKey) : row.cursorKey,
-      row.id
-    ]
+    const sort = options.ordering?.sort
+    const numeric = sort === 'plan' || sort === 'domains' || sort === 'members'
+    return [numeric ? Number(row.cursorKey) : row.cursorKey, row.id]
   })
 }
 

@@ -7,6 +7,7 @@ import {
   ORGANIZATION_PLANS,
   getUserLimitRole,
   isOrganizationManager,
+  ResponseError,
   normalizeOrganizationsQueryParams,
   setCacheControl
 } from '@allmaps/api-shared'
@@ -214,21 +215,33 @@ async function listOrganizationsForRequest({
     })
   }
 
-  if (session) {
-    const organizationIds = await queryOrganizationIdsByUserId(
-      db,
-      session.user.id
-    )
+  const organizationIds = session
+    ? await queryOrganizationIdsByUserId(db, session.user.id)
+    : []
 
-    if (organizationIds.length > 0) {
-      setCacheControl(set, 'private-no-store')
-      return listOrganizationsWithUsersByOrganizationIds(
-        db,
-        env.PUBLIC_REST_BASE_URL,
-        organizationIds,
-        { ...queryParams, userRole, pagination }
+  // Member counts are visible in the ordering and in readable cursors.
+  if (ordering?.sort === 'members') {
+    setCacheControl(set, 'private-no-store')
+    const visibleIds = new Set(organizationIds)
+    if (
+      !queryParams.organizationIds?.length ||
+      !queryParams.organizationIds.every((id) => visibleIds.has(id))
+    ) {
+      throw new ResponseError(
+        'Sorting by members requires access to every requested member list.',
+        403
       )
     }
+  }
+
+  if (organizationIds.length > 0) {
+    setCacheControl(set, 'private-no-store')
+    return listOrganizationsWithUsersByOrganizationIds(
+      db,
+      env.PUBLIC_REST_BASE_URL,
+      organizationIds,
+      { ...queryParams, userRole, pagination }
+    )
   }
 
   if (!pagination) {
@@ -291,7 +304,7 @@ export function createOrganizationsRoutes(
           ...paginationDetail,
           summary: 'List organizations',
           description:
-            'List organizations in name order by default. Filter by ID, slug, plan, exact configured domain, or collection visibility. Repeat `plan` to match several plans. For example, `GET /organizations?plan=supporter&plan=innovator&limit=10`.',
+            'List organizations in name order by default. Sort by `domains` or `members` for counts. Member sorting requires access to the member lists. Non-managers must filter by their organization IDs. Filter by ID, slug, plan, exact configured domain, or collection visibility. Repeat `plan` to match several plans. For example, `GET /organizations?plan=supporter&plan=innovator&limit=10`.',
           tags: ['Organizations']
         }
       }
