@@ -177,7 +177,7 @@ describe('homepage statistics', () => {
           mapTrend: {
             kind: 'totals',
             mapsAdded: 504,
-            averageAddedPerDay: 168,
+            averageAddedPerDay: 16.8,
             points: [
               { day: '2025-12-05', maps: 90 },
               { day: '2026-01-03', maps: 97 }
@@ -203,7 +203,7 @@ describe('homepage statistics', () => {
           mapTrend: {
             kind: 'totals',
             mapsAdded: 504,
-            averageAddedPerDay: 168,
+            averageAddedPerDay: 16.8,
             points: [
               { day: '2025-12-05', maps: 90 },
               { day: '2026-01-03', maps: 97 }
@@ -244,7 +244,7 @@ describe('homepage statistics', () => {
           mapTrend: {
             kind: 'additions',
             mapsAdded: 9,
-            averageAddedPerDay: 3,
+            averageAddedPerDay: 0.3,
             points: [
               { day: '2026-01-01', maps: 5 },
               { day: '2026-01-02', maps: 5 },
@@ -256,20 +256,31 @@ describe('homepage statistics', () => {
     })
   })
 
-  it('omits the daily average when no days were recorded', async () => {
-    fetch
-      .mockResolvedValueOnce(organizations)
-      .mockResolvedValueOnce({
-        firstDay: '2022-07-10',
-        measuredAt: '2026-01-03T02:30:00Z'
+  it.each([
+    { recordedDays: 0, average: null },
+    { recordedDays: 2, average: 1 },
+    { recordedDays: 30, average: 1 }
+  ])(
+    'averages over 30 days with $recordedDays recorded days',
+    async ({ recordedDays, average }) => {
+      const periods = Array.from({ length: recordedDays }, (_, index) => ({
+        period: '2025-12-' + String(index + 1).padStart(2, '0'),
+        mapsAdded: index === 0 ? 30 : 0
+      }))
+      fetch
+        .mockResolvedValueOnce(organizations)
+        .mockResolvedValueOnce({
+          firstDay: '2022-07-10',
+          measuredAt: '2025-12-30T02:30:00Z'
+        })
+        .mockResolvedValueOnce({ periods })
+      await expect(
+        homepage('admin', '?from=2025-12-01&through=2025-12-30&interval=day')
+      ).resolves.toMatchObject({
+        dashboard: { snapshot: { mapTrend: { averageAddedPerDay: average } } }
       })
-      .mockResolvedValueOnce({ periods: [] })
-    await expect(
-      homepage('admin', '?from=2025-12-05&through=2026-01-03&interval=day')
-    ).resolves.toMatchObject({
-      dashboard: { snapshot: { mapTrend: { averageAddedPerDay: null } } }
-    })
-  })
+    }
+  )
 
   it('provides the organization name for a member with a single membership', async () => {
     fetch.mockResolvedValueOnce({

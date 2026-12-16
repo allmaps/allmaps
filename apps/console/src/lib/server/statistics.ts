@@ -10,7 +10,8 @@ import type { MapTrend, Statistics, StatisticsHistory } from '$lib/types.js'
 // separate so the card can identify what it shows before a second snapshot.
 function getMapTrend(days: StatisticsHistory['periods']): MapTrend {
   const mapsAdded = days.reduce((sum, day) => sum + day.mapsAdded, 0)
-  const averageAddedPerDay = days.length ? mapsAdded / days.length : null
+  // The card covers 30 days even when a new domain has fewer daily records.
+  const averageAddedPerDay = days.length ? mapsAdded / 30 : null
   const totals = days.flatMap(({ stockDay, maps }) =>
     stockDay && maps !== null ? [{ day: stockDay, maps }] : []
   )
