@@ -45,6 +45,35 @@ function isNdjson(path: string, type: string | null) {
   )
 }
 
+class ImportSizeError extends Error {
+  constructor() {
+    super('Choose a document up to ' + MAP_IMPORT_FILE_LIMIT_LABEL + '.')
+  }
+}
+
+async function readResponseText(response: Response) {
+  const reader = response.body?.getReader()
+  if (!reader) return ''
+
+  const decoder = new TextDecoder()
+  let size = 0
+  let text = ''
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) return text + decoder.decode()
+      size += value.byteLength
+      if (size > MAP_IMPORT_FILE_LIMIT) {
+        await reader.cancel()
+        throw new ImportSizeError()
+      }
+      text += decoder.decode(value, { stream: true })
+    }
+  } finally {
+    reader.releaseLock()
+  }
+}
+
 async function readSource(source: File | string, signal: AbortSignal) {
   signal.throwIfAborted()
   let text: string
@@ -64,9 +93,10 @@ async function readSource(source: File | string, signal: AbortSignal) {
           response.headers.get('content-type')
         ) ||
         (response.redirected && isNdjson(new URL(response.url).pathname, null))
-      text = await response.text()
+      text = await readResponseText(response)
     } catch (cause) {
       signal.throwIfAborted()
+      if (cause instanceof ImportSizeError) throw cause
       throw new Error(
         'Could not read ' +
           source +
@@ -75,15 +105,11 @@ async function readSource(source: File | string, signal: AbortSignal) {
       )
     }
   } else {
+    if (source.size > MAP_IMPORT_FILE_LIMIT) throw new ImportSizeError()
     ndjson = isNdjson(source.name, source.type)
     text = await source.text()
   }
   signal.throwIfAborted()
-  if (new TextEncoder().encode(text).length > MAP_IMPORT_FILE_LIMIT) {
-    throw new Error(
-      'Choose a document up to ' + MAP_IMPORT_FILE_LIMIT_LABEL + '.'
-    )
-  }
   return { text, ndjson }
 }
 
@@ -156,14 +182,23 @@ export async function prepareIiifImport(
     )
   if (type === 'Collection' || type === 'sc:Collection') {
     const collection = Collection.parse(document)
-    await collection.fetchAllItems({
-      sourceUrl,
-      fetchManifests: false,
-      fetchFn: async (input) => {
-        const { text } = await readSource(String(input), signal)
-        return new Response(text)
+    try {
+      await collection.fetchAllItems({
+        sourceUrl,
+        fetchManifests: false,
+        fetchFn: async (input) => {
+          const { text } = await readSource(String(input), signal)
+          return new Response(text)
+        }
+      })
+    } catch (error) {
+      if (error instanceof Error && error.cause instanceof ImportSizeError) {
+        throw new Error(error.message + '. ' + error.cause.message, {
+          cause: error
+        })
       }
-    })
+      throw error
+    }
     const urls = collection.manifests.map(({ uri }) => {
       if (!isResourceUrl(uri)) throw new Error('Invalid manifest URL')
       return new URL(uri).href

@@ -151,3 +151,71 @@ test('enforces the same byte limit for URL imports and honors cancellation', asy
   ).rejects.toMatchObject({ name: 'AbortError' })
   expect(fetch).toHaveBeenCalledTimes(1)
 })
+
+test('rejects oversized local files before reading them', async () => {
+  const source = new File(
+    [new Uint8Array(MAP_IMPORT_FILE_LIMIT + 1)],
+    'maps.json'
+  )
+  const read = vi.spyOn(source, 'text')
+  await expect(prepareResourceImport(source, signal, false)).rejects.toThrow(
+    '25 MiB'
+  )
+  expect(read).not.toHaveBeenCalled()
+})
+
+test.each(['URL', 'linked collection'])(
+  'cancels a %s download as soon as the combined chunks exceed the limit',
+  async (kind) => {
+    const cancel = vi.fn()
+    const chunks = [
+      new Uint8Array(MAP_IMPORT_FILE_LIMIT - 1),
+      new Uint8Array(2)
+    ]
+    const stream = new ReadableStream(
+      {
+        pull(controller) {
+          const chunk = chunks.shift()
+          if (chunk) controller.enqueue(chunk)
+          else controller.close()
+        },
+        cancel
+      },
+      { highWaterMark: 0 }
+    )
+    vi.stubGlobal('fetch', async () => new Response(stream))
+    const child = { type: 'Collection', id: base + 'child' }
+    const source =
+      kind === 'URL'
+        ? child.id
+        : file({ type: 'Collection', id: base, items: [child] })
+
+    await expect(prepareResourceImport(source, signal, false)).rejects.toThrow(
+      '25 MiB'
+    )
+    expect(cancel).toHaveBeenCalledTimes(1)
+  }
+)
+
+test('accepts exactly 25 MiB and decodes UTF-8 across chunks', async () => {
+  const id = base + 'café'
+  const bytes = new TextEncoder().encode(JSON.stringify({ ...manifest, id }))
+  const split = bytes.indexOf(0xc3) + 1
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes.subarray(0, split))
+      controller.enqueue(bytes.subarray(split))
+      controller.enqueue(
+        new Uint8Array(MAP_IMPORT_FILE_LIMIT - bytes.length).fill(32)
+      )
+      controller.close()
+    }
+  })
+  vi.stubGlobal('fetch', async () => new Response(stream))
+  const result = await prepareResourceImport(
+    base + 'feed.ndjson',
+    signal,
+    false
+  )
+  expect(result.iiif).toEqual([{ resource: 'manifests', url: id }])
+})
