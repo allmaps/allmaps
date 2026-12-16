@@ -79,6 +79,70 @@ test('follows Presentation 2 page links once at the same depth and prefers membe
   expect(collection.manifests.map(({ uri }) => uri)).toEqual([base + 'a'])
 })
 
+function collectionPage(id: string, item: string, next?: string) {
+  return Response.json({
+    '@id': base + id,
+    '@type': 'sc:Collection',
+    members: [{ '@id': base + item, '@type': 'sc:Manifest' }],
+    next: next && base + next
+  })
+}
+
+test('retries a failed page without appending a loaded page again by URL or ID', async () => {
+  const collection = Collection.parse({
+    '@id': base + 'root',
+    '@type': 'sc:Collection',
+    members: [],
+    first: base + 'page1',
+    next: base + 'alias'
+  })
+  let failOnce = true
+  const fetchFn = vi.fn(async (url: RequestInfo | URL) => {
+    if (url !== base + 'page2') return collectionPage('one', 'a', 'page2')
+    if (failOnce) {
+      failOnce = false
+      return new Response(null, { status: 503 })
+    }
+    return collectionPage('two', 'b', 'page1')
+  })
+  const options = { fetchFn, fetchManifests: false }
+  const ids = () => collection.items.map((item) => item.uri)
+
+  await expect(collection.fetchAllItems(options)).rejects.toThrow('page2')
+  expect(ids()).toEqual([base + 'a'])
+  await collection.fetchAllItems(options)
+  expect(ids()).toEqual([base + 'a', base + 'b'])
+  expect(fetchFn.mock.calls.flat()).toEqual([
+    base + 'page1',
+    base + 'page2',
+    base + 'page2',
+    base + 'alias'
+  ])
+})
+
+test('overlapping traversals append each page once without dropping the next link', async () => {
+  const collection = Collection.parse({
+    '@id': base + 'root',
+    '@type': 'sc:Collection',
+    members: [],
+    first: base + 'page1'
+  })
+  const fetchFn = async (url: RequestInfo | URL) =>
+    String(url) === base + 'page1'
+      ? collectionPage('page1', 'a', 'page2')
+      : collectionPage('page2', 'b')
+  const options = { fetchFn, fetchManifests: false }
+
+  await Promise.all([
+    collection.fetchAllItems(options),
+    collection.fetchAllItems(options)
+  ])
+  expect(collection.items.map((item) => item.uri)).toEqual([
+    base + 'a',
+    base + 'b'
+  ])
+})
+
 test('returns the loaded manifest when a duplicate reference also exists', async () => {
   const collection = Collection.parse({
     ...reference('root'),

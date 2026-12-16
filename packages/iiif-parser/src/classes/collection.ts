@@ -135,6 +135,7 @@ export class EmbeddedCollection {
 export class Collection extends EmbeddedCollection {
   source?: unknown
   #pageUrls: string[] = []
+  #loadedPageUrls = new Set<string>()
 
   items: (Collection | EmbeddedCollection | Manifest | EmbeddedManifest)[] = []
 
@@ -439,17 +440,24 @@ export class Collection extends EmbeddedCollection {
           stack.pop()
           continue
         }
-        if (visited.has(url)) {
+        if (visited.has(url) || collection.#loadedPageUrls.has(url)) {
           collection.#pageUrls.pop()
           continue
         }
         const page = await collection.#fetchCollection(url, fetchFn)
+        // Another traversal may have advanced the page list during the fetch.
+        if (collection.#pageUrls.at(-1) !== url) continue
         collection.#pageUrls.pop()
-        if (!visited.has(page.uri)) {
+        if (
+          !visited.has(page.uri) &&
+          !collection.#loadedPageUrls.has(page.uri)
+        ) {
           visited.add(page.uri)
+          collection.#loadedPageUrls.add(page.uri)
           for (const item of page.items) collection.items.push(item)
           collection.#pageUrls.push(...page.#pageUrls)
         }
+        collection.#loadedPageUrls.add(url)
         visited.add(url)
         continue
       }
