@@ -11,6 +11,7 @@
   import StatusIconTooltip from '$lib/components/StatusIconTooltip.svelte'
   import TableList from '$lib/components/TableList.svelte'
   import { getOrganizationId, getUserId } from '$lib/organizations.js'
+  import { directoryDetail } from '$lib/directory-navigation.js'
   import { routes } from '$lib/routes.js'
 
   import type { PageProps } from './$types.js'
@@ -79,7 +80,7 @@
           {/snippet}
           {#if data.isAdmin}
             <a
-              href={routes.user(getUserId(user.id))}
+              href={directoryDetail(routes.user(getUserId(user.id)), '/users')}
               class="group flex items-center gap-3 rounded-sm focus-visible:outline-pink"
             >
               {@render identity()}

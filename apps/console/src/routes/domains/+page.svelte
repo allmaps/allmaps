@@ -17,6 +17,7 @@
   import { routes } from '$lib/routes.js'
   import { columnMaxima, directoryPage } from '$lib/table.js'
   import {
+    directoryDetail,
     directoryQuery,
     navigateDirectory
   } from '$lib/directory-navigation.js'
@@ -178,7 +179,10 @@
           {#if row.organization}
             <a
               class="flex items-center gap-2 wrap-anywhere underline-offset-2 hover:underline"
-              href={routes.organization(row.organization.id)}
+              href={directoryDetail(
+                routes.organization(row.organization.id),
+                '/domains'
+              )}
             >
               <LinkSimpleIcon
                 size={16}

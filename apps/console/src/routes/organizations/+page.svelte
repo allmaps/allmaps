@@ -10,6 +10,7 @@
   import TableMetric from '$lib/components/TableMetric.svelte'
   import TableList from '$lib/components/TableList.svelte'
   import { getOrganizationId, getUserId } from '$lib/organizations.js'
+  import { directoryDetail } from '$lib/directory-navigation.js'
   import { routes } from '$lib/routes.js'
   import StatusIconTooltip from '$lib/components/StatusIconTooltip.svelte'
   import OrganizationPlanPill from '$lib/components/OrganizationPlanPill.svelte'
@@ -66,7 +67,10 @@
         >
       {/if}
       {#if data.isAdmin}
-        <Button href={routes.newOrganization()} variant="primary">
+        <Button
+          href={directoryDetail(routes.newOrganization(), '/organizations')}
+          variant="primary"
+        >
           {#snippet icon()}
             <PlusIcon size={16} weight="bold" />
           {/snippet}
@@ -79,7 +83,10 @@
       <tr class="hover:bg-gray-50 transition">
         <td class="px-3 py-2 @lg:px-4 whitespace-nowrap">
           <a
-            href={routes.organization(getOrganizationId(organization.id))}
+            href={directoryDetail(
+              routes.organization(getOrganizationId(organization.id)),
+              '/organizations'
+            )}
             title={organization.name}
             class="block w-fit max-w-full truncate font-sans text-sm font-medium underline-offset-2 hover:underline focus-visible:whitespace-normal focus-visible:wrap-anywhere"
           >

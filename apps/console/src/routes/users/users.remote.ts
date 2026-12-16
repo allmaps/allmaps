@@ -8,19 +8,10 @@ import { z } from 'zod'
 import type { ConsoleUser } from '$lib/types.js'
 
 const userIdSchema = z.string()
-const userLimitSchema = z.number().finite().optional()
 
-export const getUsers = query(userLimitSchema, async (limit) => {
-  const params = new URLSearchParams()
-
-  if (limit !== undefined) {
-    params.set('limit', String(limit))
-  }
-
-  const queryString = params.toString()
-  return restFetch<ConsoleUser[]>(
-    `/users${queryString ? `?${queryString}` : ''}`
-  )
+export const getUsers = query(async () => {
+  const users = await restFetch<ConsoleUser[]>('/users?limit=-1')
+  return users.map(({ name, email }) => ({ name, email }))
 })
 
 const userRoleSchema = z.enum(['user', 'collaborator', 'admin'])
