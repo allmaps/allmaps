@@ -140,22 +140,6 @@ export function importedImageViewerUrl(
   return viewer.href
 }
 
-export async function prepareMapImport(
-  file: string
-): Promise<MapImportImage[]> {
-  let annotation: unknown
-  try {
-    annotation = JSON.parse(file)
-  } catch (cause) {
-    throw new Error('This file contains invalid JSON', { cause })
-  }
-
-  return groupImportMaps(
-    parseImportMaps(annotation),
-    new AbortController().signal
-  )
-}
-
 export function parseImportMaps(annotation: unknown) {
   let maps: GeoreferencedMap[]
   try {

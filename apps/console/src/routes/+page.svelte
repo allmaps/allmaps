@@ -157,8 +157,9 @@
           </div>
         </div>
 
-        {#if data.isAdmin}
+        {#if data.canImportFromAnyDomain}
           <MapImport
+            allowAnnotations={data.isAdmin}
             annotationsBaseUrl={data.env.PUBLIC_ANNOTATIONS_BASE_URL}
             viewerBaseUrl={data.env.PUBLIC_VIEWER_BASE_URL}
           />

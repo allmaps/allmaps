@@ -5,6 +5,7 @@
   import { goto, invalidateAll } from '$app/navigation'
   import * as Combobox from '@allmaps/ui/combobox'
 
+  import MapImport from '$lib/components/MapImport.svelte'
   import AppSelect from '$lib/components/AppSelect.svelte'
   import { organizationPlanItems } from '$lib/organization-plans.js'
   import { submitRemoteFormWithoutReset } from '$lib/remote-form.js'
@@ -515,6 +516,21 @@
       {/if}
     </div>
   </form>
+
+  {#if data.canImportFromAnyDomain || (data.permissions.canUpdate && organization.plan)}
+    <div class="mt-6">
+      {#key organizationId}
+        <MapImport
+          {organizationId}
+          domains={data.canImportFromAnyDomain
+            ? undefined
+            : organization.domains}
+          annotationsBaseUrl={data.env.PUBLIC_ANNOTATIONS_BASE_URL}
+          viewerBaseUrl={data.env.PUBLIC_VIEWER_BASE_URL}
+        />
+      {/key}
+    </div>
+  {/if}
 
   <div class="bg-white rounded-lg shadow p-6 mt-6">
     <div class="space-y-4 mb-8">
