@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import { schema } from '@allmaps/db'
 import {
   queryStatistics,
+  queryStatisticsDomains,
   queryStatisticsOrganizations,
   queryStatisticsHistory,
   refreshDailyStatistics
@@ -18,6 +19,13 @@ describe('statistics', () => {
       const measuredAt = '2025-01-03T22:00:00.000Z'
       await db.insert(schema.statisticsDaily).values([
         { domain, day: '2024-12-31', imagesAdded: 7 },
+        {
+          domain: '',
+          day: '2025-01-01',
+          snapshotAt: new Date('2025-01-01T22:00:00Z')
+        },
+        { domain: '', day: '2025-01-03', snapshotAt: new Date(measuredAt) },
+        { domain: '', day: '2025-01-04', mapsAdded: 0 },
         {
           domain,
           day: '2025-01-01',
@@ -108,6 +116,84 @@ describe('statistics', () => {
     }
   })
 
+  it('lists only active hosts from the latest measured day and counts each resource on its own host', async () => {
+    const context = await createTestContext()
+    try {
+      const { db } = context
+      const day = '2025-01-03'
+      const snapshotAt = new Date('2025-01-03T22:00:00Z')
+      const sample = {
+        day,
+        snapshotAt,
+        images: 0,
+        maps: 0,
+        manifests: 0,
+        georeferencedImages: 0
+      }
+      await db.insert(schema.statisticsDaily).values([
+        { ...sample, domain: '', images: 1 },
+        {
+          ...sample,
+          domain: 'both.example',
+          images: 8,
+          maps: 9,
+          georeferencedImages: 2,
+          manifests: 3
+        },
+        { ...sample, domain: 'catalog.example', manifests: 6 },
+        { ...sample, domain: 'images.example', images: 2 },
+        { ...sample, domain: 'gone.example' },
+        { ...sample, domain: 'old.example', day: '2025-01-02', images: 12 },
+        { day, domain: 'activity.example', imagesAdded: 2 },
+        { day: '2025-01-04', domain: '', imagesAdded: 1 }
+      ])
+      // Images without a domain count globally but have no directory entry.
+      expect(await queryStatistics(db)).toMatchObject({
+        measuredAt: snapshotAt.toISOString(),
+        images: 11,
+        manifests: 9
+      })
+      expect(await queryStatisticsDomains(db)).toEqual({
+        measuredAt: snapshotAt.toISOString(),
+        domains: [
+          {
+            domain: 'both.example',
+            organization: null,
+            images: 8,
+            maps: 9,
+            manifests: 3,
+            georeferencedPercentage: 25
+          },
+          {
+            domain: 'catalog.example',
+            organization: null,
+            images: 0,
+            maps: 0,
+            manifests: 6,
+            georeferencedPercentage: null
+          },
+          {
+            domain: 'images.example',
+            organization: null,
+            images: 2,
+            maps: 0,
+            manifests: 0,
+            georeferencedPercentage: 0
+          }
+        ]
+      })
+      await db.insert(schema.statisticsDaily).values({
+        ...sample,
+        domain: '',
+        day: '2025-01-05',
+        snapshotAt: new Date('2025-01-05T22:00:00Z')
+      })
+      expect((await queryStatisticsDomains(db)).domains).toEqual([])
+    } finally {
+      await context.close()
+    }
+  })
+
   it('restricts access and updates counts when domains or archives change', async () => {
     const context = await createTestContext({ seed: 'demo' })
     try {
@@ -139,6 +225,7 @@ describe('statistics', () => {
       expect((await request('/statistics')).status).toBe(401)
       const admin = await login('local-admin')
       expect((await request('/statistics', admin)).status).toBe(503)
+      expect((await request('/statistics/domains', admin)).status).toBe(503)
       expect((await request('/statistics/organizations', admin)).status).toBe(
         503
       )
@@ -162,6 +249,17 @@ describe('statistics', () => {
         .update(schema.organizations)
         .set({ plan: 'innovator' })
         .where(eq(schema.organizations.id, org.id))
+      expect((await request('/statistics/domains')).status).toBe(401)
+      expect((await request('/statistics/domains', member)).status).toBe(403)
+      const domains = await request('/statistics/domains', admin)
+      expect(domains.status).toBe(200)
+      expect(domains.headers.get('Cache-Control')).toBe('private, no-store')
+      expect((await domains.json()).domains).toContainEqual(
+        expect.objectContaining({
+          domain: 'localhost',
+          organization: { id: org.id, name: org.name }
+        })
+      )
       const distributionResponse = await request(
         '/statistics/organizations',
         admin
@@ -249,6 +347,9 @@ describe('statistics', () => {
         .where(eq(schema.users.slug, 'local-visitor'))
       const collaborator = await login('local-visitor')
       expect((await request('/statistics', collaborator)).status).toBe(200)
+      expect((await request('/statistics/domains', collaborator)).status).toBe(
+        200
+      )
       expect((await request(path, collaborator)).status).toBe(200)
       expect((await request(historyPath, collaborator)).status).toBe(200)
       expect(
@@ -278,6 +379,11 @@ describe('statistics', () => {
       await context.db
         .delete(schema.organizationUrls)
         .where(eq(schema.organizationUrls.organizationId, org.id))
+      const directory = await queryStatisticsDomains(context.db)
+      expect(
+        directory.domains.find((row) => row.domain === 'localhost')
+          ?.organization
+      ).toBeNull()
       const empty = await queryStatistics(context.db, org.id)
       expect(
         await (await request(path + currentDay, member)).json()

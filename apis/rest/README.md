@@ -12,6 +12,11 @@ organization breakdown at `GET /statistics/organizations`. Organization members,
 admins and collaborators can read `GET /organizations/:organizationId/statistics`.
 Organization totals follow the organization's currently configured domains.
 
+Admins and collaborators can list domains with images or manifests at
+`GET /statistics/domains`. The latest daily snapshot supplies counts and the
+percentage of images georeferenced. Maps count toward the image domain and
+manifests toward their own domain. Organization links reflect current assignments.
+
 Append `/history` to either counts endpoint and pass inclusive UTC dates in
 `from` and `through` plus an `interval` of `day`, `week`, `month` or `year`.
 For example, `GET /statistics/history?from=2026-01-01&through=2026-03-31&interval=month`

@@ -29,11 +29,12 @@ async function statisticsRows(db: Db, query: SQL) {
   return ('rows' in result ? result.rows : result) as Record<string, unknown>[]
 }
 
-// A refresh captures every domain in one statement. Activity backfills can
-// add other domains to that day without capturing a snapshot for them.
+// Every refresh includes the empty domain. Use the (domain, day) primary key
+// to find the latest measurement, skipping days with only backfilled activity.
 const latestSnapshot = sql`
   SELECT day, snapshot_at FROM statistics_daily
-  WHERE snapshot_at IS NOT NULL ORDER BY day DESC LIMIT 1
+  WHERE domain = '' AND snapshot_at IS NOT NULL
+  ORDER BY day DESC LIMIT 1
 `
 
 function requireSnapshot(value: unknown) {
@@ -201,5 +202,42 @@ export async function queryStatisticsOrganizations(db: Db) {
       maps: numeric(row.maps),
       georeferencedImages: numeric(row.georeferenced_images)
     }))
+  }
+}
+
+export async function queryStatisticsDomains(db: Db) {
+  const rows = await statisticsRows(
+    db,
+    sql`
+      WITH latest AS (${latestSnapshot})
+      SELECT s.domain, s.images, s.maps, s.georeferenced_images, s.manifests,
+        o.id, o.name, latest.snapshot_at AS measured_at
+      FROM latest
+      LEFT JOIN statistics_daily s ON s.day = latest.day AND s.snapshot_at IS NOT NULL
+        AND s.domain <> '' AND (s.images > 0 OR s.manifests > 0)
+      LEFT JOIN organization_urls u ON u.url = s.domain AND u.type = 'domain'
+      LEFT JOIN organizations o ON o.id = u.organization_id
+      ORDER BY s.domain
+    `
+  )
+  return {
+    measuredAt: requireSnapshot(rows[0]?.measured_at),
+    domains: rows
+      .filter((row) => row.domain != null)
+      .map((row) => {
+        const { images, maps, manifests, georeferencedPercentage } =
+          snapshotCounts(row)
+        return {
+          domain: String(row.domain),
+          organization:
+            row.id == null
+              ? null
+              : { id: String(row.id), name: String(row.name) },
+          images,
+          maps,
+          manifests,
+          georeferencedPercentage
+        }
+      })
   }
 }

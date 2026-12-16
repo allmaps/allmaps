@@ -110,6 +110,7 @@ export {
 
 export {
   queryStatistics,
+  queryStatisticsDomains,
   queryStatisticsScopes,
   queryStatisticsHistory,
   queryStatisticsOrganizations

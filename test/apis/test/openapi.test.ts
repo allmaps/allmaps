@@ -132,6 +132,7 @@ describe('API references', () => {
       '/statistics',
       '/statistics/history',
       '/statistics/scopes',
+      '/statistics/domains',
       '/statistics/organizations',
       '/organizations/{organizationId}/statistics',
       '/organizations/{organizationId}/statistics/history'
