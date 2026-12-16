@@ -840,6 +840,9 @@ importers:
       '@allmaps/id':
         specifier: workspace:^
         version: link:../../packages/id
+      '@allmaps/iiif-parser':
+        specifier: workspace:^
+        version: link:../../packages/iiif-parser
       '@allmaps/tailwind':
         specifier: workspace:^
         version: link:../../packages/tailwind

@@ -4,10 +4,10 @@ import { z, ZodError } from 'zod'
 
 import type { GeoreferencedMap } from '@allmaps/annotation'
 
-const mapImportFileLimitMb = 25
+const mapImportFileLimitMiB = 25
 
-export const MAP_IMPORT_FILE_LIMIT = mapImportFileLimitMb * 1024 * 1024
-export const MAP_IMPORT_FILE_LIMIT_LABEL = `${mapImportFileLimitMb} MB`
+export const MAP_IMPORT_FILE_LIMIT = mapImportFileLimitMiB * 1024 * 1024
+export const MAP_IMPORT_FILE_LIMIT_LABEL = `${mapImportFileLimitMiB} MiB`
 export const MAP_IMPORT_PAGE_SIZE = 25
 export const MAP_IMPORT_BATCH_SIZE = 12
 // The existing Live API JSON parser limits each save request to 100 KiB.
@@ -35,6 +35,76 @@ export type MapImportResult = { imageId: string } & (
   | ({ status: 'conflict' } & ExistingMaps)
   | { status: 'failed' }
 )
+
+export type ImageReview = {
+  existing?: ExistingMaps
+  reviewFailed?: boolean
+  previousMapCount?: number
+  skipped?: boolean
+  importFailed?: boolean
+  queued?: boolean
+  imported?: Extract<MapImportResult, { status: 'imported' }>
+}
+
+export function reviewStatus(image: MapImportImage, review?: ImageReview) {
+  if (image.exceedsSaveLimit) return 'Too large'
+  if (review?.imported) return 'Imported'
+  if (review?.queued) return 'Queued'
+  if (review?.importFailed) return 'Upload failed'
+  if (review?.reviewFailed) return 'Check failed'
+  if (!review?.existing) return 'Not checked'
+  if (review.existing.existingMapCount) return 'Conflict'
+  return 'Ready'
+}
+
+export function summarizeReviews(
+  images: MapImportImage[],
+  reviews: ReadonlyMap<string, ImageReview>
+) {
+  const conflicts: MapImportImage[] = []
+  let problems = 0
+  let unchecked = 0
+  for (const image of images) {
+    const review = reviews.get(image.imageId)
+    if (review?.existing?.existingMapCount) conflicts.push(image)
+    if (image.exceedsSaveLimit || review?.reviewFailed || review?.importFailed)
+      problems++
+    else if (reviewStatus(image, review) === 'Not checked') unchecked++
+  }
+  return { conflicts, problems, unchecked }
+}
+
+export function importAction(
+  remainingImages: number,
+  remainingIiif: number,
+  overview: ReturnType<typeof summarizeReviews>,
+  replaceExisting: boolean
+) {
+  const count = overview.conflicts.length
+  if (
+    count &&
+    count === remainingImages &&
+    !remainingIiif &&
+    !overview.problems
+  )
+    return 'replace'
+  if (count && replaceExisting) return 'upload-and-replace'
+  if (count || overview.unchecked) return 'upload-new'
+  return 'upload'
+}
+
+export function conflictReview(
+  review: ImageReview | undefined,
+  existingMapCount: number
+): ImageReview {
+  const previous = review?.existing?.existingMapCount
+  return {
+    existing: { existingMapCount },
+    skipped: true,
+    previousMapCount:
+      previous !== existingMapCount ? previous : review?.previousMapCount
+  }
+}
 
 const savedImageSchema = z.object({
   imageId: z.string().regex(/^[0-9a-f]{16}$/),
@@ -80,6 +150,13 @@ export async function prepareMapImport(
     throw new Error('This file contains invalid JSON', { cause })
   }
 
+  return groupImportMaps(
+    parseImportMaps(annotation),
+    new AbortController().signal
+  )
+}
+
+export function parseImportMaps(annotation: unknown) {
   let maps: GeoreferencedMap[]
   try {
     const parsed = parseAnnotation(annotation)
@@ -100,8 +177,16 @@ export async function prepareMapImport(
   }
   if (!maps.length) throw new Error('This file contains no maps')
 
+  return maps
+}
+
+export async function groupImportMaps(
+  maps: GeoreferencedMap[],
+  signal: AbortSignal
+): Promise<MapImportImage[]> {
   const mapsByImage = new Map<string, Map<string, GeoreferencedMap>>()
   for (const map of maps) {
+    signal.throwIfAborted()
     const imageUri = map.resource.id
     const imageMaps = mapsByImage.get(imageUri) ?? new Map()
     // Match the save endpoint, which derives IDs from content and ignores input IDs.

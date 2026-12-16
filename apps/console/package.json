@@ -48,6 +48,7 @@
     "@allmaps/api-shared": "workspace:^",
     "@allmaps/env": "workspace:^",
     "@allmaps/id": "workspace:^",
+    "@allmaps/iiif-parser": "workspace:^",
     "@allmaps/tailwind": "workspace:^",
     "@allmaps/ui": "workspace:^",
     "better-auth": "catalog:",
