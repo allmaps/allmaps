@@ -28,6 +28,7 @@ import type { RestEnv } from '@allmaps/env/rest'
 import {
   normalizeOrganizationSlug,
   normalizeHomepageUrl,
+  normalizeDomain,
   normalizeDomains,
   normalizeOrganizationLocation,
   listOrganizations,
@@ -37,6 +38,7 @@ import {
   queryOrganizationByIdWithUsers,
   queryOrganizationIdsByUserId,
   queryOrganizationMemberByUserId,
+  addOrganizationDomain,
   createOrganization,
   updateOrganization,
   deleteOrganization,
@@ -720,6 +722,37 @@ export function createOrganizationsRoutes(
           summary: 'Create an organization',
           description:
             'Create an organization with a name and a unique slug. Optionally configure its homepage, IIIF domains, and location as a GeoJSON `Point` in longitude–latitude order. Allmaps admins only.',
+          tags: ['Organizations']
+        }
+      }
+    )
+    .post(
+      '/organizations/:organizationId/domains',
+      async ({ db, env, params, body, set, status }) => {
+        setCacheControl(set, 'private-no-store')
+        const domain = normalizeDomain(body.domain)
+        if (!domain) return status(400, { error: 'Invalid domain' })
+        const organization = await addOrganizationDomain(
+          db,
+          env.PUBLIC_REST_BASE_URL,
+          params.organizationId,
+          domain
+        )
+        if (!organization)
+          return status(404, { error: 'Organization not found' })
+        return organization
+      },
+      {
+        organizationManager: true,
+        params: organizationWriteParams,
+        body: t.Object({
+          domain: t.String({ examples: ['maps.example.org'] })
+        }),
+        detail: {
+          summary: 'Link a domain to an organization',
+          description:
+            'Admins and collaborators can add one domain without replacing existing domains. Returns the updated organization, or 409 if the domain is already linked.',
+          security: sessionSecurity,
           tags: ['Organizations']
         }
       }

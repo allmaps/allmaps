@@ -78,6 +78,7 @@ export {
   queryOrganizationById,
   queryOrganizationByIdWithUsers,
   queryOrganizationBySlug,
+  addOrganizationDomain,
   createOrganization,
   updateOrganization,
   deleteOrganization

@@ -280,6 +280,44 @@ export async function queryOrganizationUrls(
     )
 }
 
+async function insertOrganizationDomains(
+  tx: DbOrTx,
+  organizationId: string,
+  domains: string[]
+) {
+  if (!domains.length) return []
+  const urls = await tx
+    .insert(organizationsSchema.organizationUrls)
+    .values(
+      domains.map((url) => ({ organizationId, url, type: 'domain' as const }))
+    )
+    .onConflictDoNothing()
+    .returning()
+  if (urls.length !== domains.length) {
+    throw new ResponseError('Domain already linked to an organization', 409)
+  }
+  return urls
+}
+
+export async function addOrganizationDomain(
+  db: Db,
+  restBaseUrl: string,
+  organizationId: string,
+  domain: string
+) {
+  return db.transaction(async (tx) => {
+    const [organization] = await tx
+      .select()
+      .from(authSchema.organizations)
+      .where(eq(authSchema.organizations.id, organizationId))
+      .for('key share')
+    if (!organization) return
+    await insertOrganizationDomains(tx, organizationId, [domain])
+    const urls = await queryOrganizationUrls(tx, organizationId)
+    return fromDbOrganization(restBaseUrl, { ...organization, urls })
+  })
+}
+
 export async function replaceOrganizationUrls(
   db: DbOrTx,
   organizationId: string,
@@ -292,16 +330,7 @@ export async function replaceOrganizationUrls(
         eq(organizationsSchema.organizationUrls.organizationId, organizationId)
       )
 
-    const rows = domains.map((url) => ({
-      id: generateRandomId(),
-      organizationId,
-      url,
-      type: 'domain' as const
-    }))
-
-    if (rows.length > 0) {
-      await tx.insert(organizationsSchema.organizationUrls).values(rows)
-    }
+    await insertOrganizationDomains(tx, organizationId, domains)
   })
 }
 
@@ -498,35 +527,27 @@ export async function createOrganization(
   }
 ) {
   validateOrganizationName(data.name)
-  const existing = await db
-    .select({ id: authSchema.organizations.id })
-    .from(authSchema.organizations)
-    .where(eq(authSchema.organizations.slug, data.slug))
-
-  if (existing.length > 0) {
-    return null
-  }
-
-  const id = generateRandomId()
-  const [organization] = await db
-    .insert(authSchema.organizations)
-    .values({
-      id,
-      name: data.name,
-      slug: data.slug,
-      logo: data.logo ?? null,
-      homepage: data.homepage ?? null,
-      plan: data.plan ?? null,
-      displayCollections: data.displayCollections ?? false,
-      location: data.location ?? null,
-      createdAt: new Date()
-    })
-    .returning()
-
-  await replaceOrganizationUrls(db, id, data.domains)
-
-  const urls = await queryOrganizationUrls(db, id)
-  return fromDbOrganization(restBaseUrl, { ...organization, urls })
+  return db.transaction(async (tx) => {
+    const id = generateRandomId()
+    const [organization] = await tx
+      .insert(authSchema.organizations)
+      .values({
+        id,
+        name: data.name,
+        slug: data.slug,
+        logo: data.logo ?? null,
+        homepage: data.homepage ?? null,
+        plan: data.plan ?? null,
+        displayCollections: data.displayCollections ?? false,
+        location: data.location ?? null,
+        createdAt: new Date()
+      })
+      .onConflictDoNothing({ target: authSchema.organizations.slug })
+      .returning()
+    if (!organization) return null
+    const urls = await insertOrganizationDomains(tx, id, data.domains ?? [])
+    return fromDbOrganization(restBaseUrl, { ...organization, urls })
+  })
 }
 
 export async function updateOrganization(
