@@ -102,10 +102,21 @@ describe('homepage statistics', () => {
     }
   )
 
-  it('loads the last 30 UTC days for the selected organization', async () => {
-    await expect(homepage('user', '?organization=two')).resolves.toMatchObject({
+  it('uses the same server data for both chart display modes', async () => {
+    const totals = await homepage('admin', '?period=30d&view=cumulative')
+    expect(totals).toEqual(await homepage('admin', '?period=30d'))
+  })
+
+  it('loads the last 30 UTC days for the selected organization independently of chart filters', async () => {
+    await expect(
+      homepage(
+        'user',
+        '?organization=two&from=2023-01-01&through=2023-12-31&interval=month&view=cumulative'
+      )
+    ).resolves.toMatchObject({
       dashboard: {
         snapshot: {
+          history: { grouping: 'month' },
           mapTrend: {
             kind: 'totals',
             mapsAdded: 504,
@@ -121,6 +132,29 @@ describe('homepage statistics', () => {
     expect(fetch).toHaveBeenCalledWith(
       '/organizations/two/statistics/history?from=2025-12-05&through=2026-01-03&interval=day'
     )
+    expect(fetch).toHaveBeenCalledWith(
+      '/organizations/two/statistics/history?from=2023-01-01&through=2023-12-31&interval=month'
+    )
+  })
+
+  it('reuses overlapping daily history and excludes unmeasured days from the Maps card', async () => {
+    await expect(
+      homepage('admin', '?from=2025-12-01&through=2026-01-04&interval=day')
+    ).resolves.toMatchObject({
+      dashboard: {
+        snapshot: {
+          mapTrend: {
+            kind: 'totals',
+            mapsAdded: 504,
+            averageAddedPerDay: 168,
+            points: [
+              { day: '2025-12-05', maps: 90 },
+              { day: '2026-01-03', maps: 97 }
+            ]
+          }
+        }
+      }
+    })
     expect(
       fetch.mock.calls.filter(([path]) => path.includes('/history?'))
     ).toHaveLength(1)
@@ -145,7 +179,9 @@ describe('homepage statistics', () => {
           }
         ]
       })
-    await expect(homepage('admin')).resolves.toMatchObject({
+    await expect(
+      homepage('admin', '?from=2025-12-05&through=2026-01-03&interval=day')
+    ).resolves.toMatchObject({
       dashboard: {
         snapshot: {
           mapTrend: {
@@ -171,7 +207,9 @@ describe('homepage statistics', () => {
         measuredAt: '2026-01-03T02:30:00Z'
       })
       .mockResolvedValueOnce({ periods: [] })
-    await expect(homepage('admin')).resolves.toMatchObject({
+    await expect(
+      homepage('admin', '?from=2025-12-05&through=2026-01-03&interval=day')
+    ).resolves.toMatchObject({
       dashboard: { snapshot: { mapTrend: { averageAddedPerDay: null } } }
     })
   })

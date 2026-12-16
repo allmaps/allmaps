@@ -18,7 +18,7 @@ export const routes = {
 
 export function statisticsPath(
   url: URL,
-  parameter: 'organization',
+  parameter: 'organization' | 'view',
   value: string | null
 ) {
   const search = new URLSearchParams(url.search)

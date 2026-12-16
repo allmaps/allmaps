@@ -1,16 +1,14 @@
+import { error } from '@sveltejs/kit'
 import { restFetch } from './rest.js'
-import type { MapTrend, Statistics } from '$lib/types.js'
-
-type DailyStatistics = {
-  period: string
-  stockDay: string | null
-  maps: number | null
-  mapsAdded: number
-}
+import {
+  resolveStatisticsPeriod,
+  statisticsInterval
+} from '$lib/statistics-periods.js'
+import type { MapTrend, Statistics, StatisticsHistory } from '$lib/types.js'
 
 // Activity backfills record additions, not daily totals. Keep the two series
 // separate so the card can identify what it shows before a second snapshot.
-function getMapTrend(days: DailyStatistics[]): MapTrend {
+function getMapTrend(days: StatisticsHistory['periods']): MapTrend {
   const mapsAdded = days.reduce((sum, day) => sum + day.mapsAdded, 0)
   const averageAddedPerDay = days.length ? mapsAdded / days.length : null
   const totals = days.flatMap(({ stockDay, maps }) =>
@@ -27,17 +25,61 @@ function getMapTrend(days: DailyStatistics[]): MapTrend {
   return { kind: 'additions', points, mapsAdded, averageAddedPerDay }
 }
 
-export async function loadMapTrend(path: string, { measuredAt }: Statistics) {
-  const end = new Date(measuredAt)
-  const start = new Date(end)
-  start.setUTCDate(start.getUTCDate() - 29)
-  const from = start.toISOString().slice(0, 10)
-  const through = end.toISOString().slice(0, 10)
-  const query = new URLSearchParams({ from, through, interval: 'day' })
-  const { periods } = await restFetch<{ periods: DailyStatistics[] }>(
-    `${path}/history?${query}`
+export async function loadStatisticsHistory(
+  url: URL,
+  apiPath: string,
+  { firstDay, measuredAt }: Statistics
+) {
+  let selection
+  try {
+    selection = resolveStatisticsPeriod(url.searchParams, firstDay)
+  } catch {
+    error(400, 'Unknown statistics period')
+  }
+  const grouping = url.searchParams.get('interval') ?? 'auto'
+  const interval =
+    grouping === 'auto'
+      ? statisticsInterval(selection.from, selection.through)
+      : grouping
+  function fetchHistory(
+    path: string,
+    from: string,
+    through: string,
+    interval: string
+  ) {
+    const query = new URLSearchParams({ from, through, interval })
+    return restFetch<StatisticsHistory>(`${path}/history?${query}`)
+  }
+
+  // The overview always ends on the latest measured UTC day, even when
+  // the user is exploring an older period in the charts below.
+  const trend = resolveStatisticsPeriod(
+    new URLSearchParams({ period: '30d' }),
+    firstDay,
+    new Date(measuredAt)
   )
-  return getMapTrend(
-    periods.filter(({ period }) => period >= from && period <= through)
+  const includesTrend =
+    interval === 'day' &&
+    selection.from <= trend.from &&
+    selection.through >= trend.through
+  const requested = fetchHistory(
+    apiPath,
+    selection.from,
+    selection.through,
+    interval
   )
+  const [history, daily] = await Promise.all([
+    requested,
+    includesTrend
+      ? requested
+      : fetchHistory(apiPath, trend.from, trend.through, 'day')
+  ])
+
+  const days = daily.periods.filter(
+    ({ period }) => period >= trend.from && period <= trend.through
+  )
+  return {
+    history: { ...history, period: selection.period, grouping },
+    mapTrend: getMapTrend(days)
+  }
 }

@@ -1,6 +1,6 @@
 import { error, isHttpError } from '@sveltejs/kit'
 import { restFetch } from '$lib/server/rest.js'
-import { loadMapTrend } from '$lib/server/statistics.js'
+import { loadStatisticsHistory } from '$lib/server/statistics.js'
 import { getOrganizationId } from '$lib/organizations.js'
 import type { Statistics, StatisticsScope } from '$lib/types.js'
 import type { PageServerLoad } from './$types'
@@ -50,6 +50,12 @@ export const load: PageServerLoad = async ({ parent, url, setHeaders }) => {
     if (!isHttpError(issue, 503)) throw issue
     return { dashboard: { ...scope, snapshot: null } }
   }
-  const mapTrend = await loadMapTrend(path, statistics)
-  return { dashboard: { ...scope, snapshot: { statistics, mapTrend } } }
+  const { history, mapTrend } = await loadStatisticsHistory(
+    url,
+    path,
+    statistics
+  )
+  return {
+    dashboard: { ...scope, snapshot: { statistics, history, mapTrend } }
+  }
 }

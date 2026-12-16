@@ -1,3 +1,4 @@
+import type { StatisticsPeriod } from './statistics-periods.js'
 import type { OrganizationPlan } from '$lib/organization-plans.js'
 
 export type Organization = {
@@ -109,6 +110,33 @@ export type MapTrend = {
   averageAddedPerDay: number | null
   kind: 'totals' | 'additions'
   points: { day: string; maps: number }[]
+}
+
+export type StatisticsHistory = {
+  period?: StatisticsPeriod
+  grouping?: string
+  view?: 'period' | 'cumulative'
+  from: string
+  through: string
+  interval: 'day' | 'week' | 'month' | 'year'
+  activityBasis: 'earliest-retained-records'
+  periods: {
+    period: string
+    imagesAdded: number
+    mapsAdded: number
+    manifestsAdded: number
+    imagesFirstGeoreferenced: number
+    images: number | null
+    maps: number | null
+    manifests: number | null
+    imagesWithoutManifest: number | null
+    georeferencedImages: number | null
+    ungeoreferencedImages: number | null
+    stockDay: string | null
+    measuredAt: string | null
+    georeferencedPercentage: number | null
+    availableDays: number
+  }[]
 }
 
 export type StatisticsOrganizations = {

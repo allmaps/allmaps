@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StatisticsHistory from '$lib/components/StatisticsHistory.svelte'
   import StatisticsCards from '$lib/components/StatisticsCards.svelte'
   import StatisticsScopePicker from '$lib/components/StatisticsScopePicker.svelte'
   import Profile from '$lib/components/Profile.svelte'
@@ -41,6 +42,10 @@
             <StatisticsCards
               statistics={dashboard.snapshot.statistics}
               mapTrend={dashboard.snapshot.mapTrend}
+            />
+            <StatisticsHistory
+              history={dashboard.snapshot.history}
+              organization={dashboard.organization}
             />
           {:else}
             <p class="text-gray-600">
