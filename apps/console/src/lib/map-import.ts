@@ -93,6 +93,17 @@ export function importAction(
   return 'upload'
 }
 
+export function reviewAfterImport(
+  review: ImageReview | undefined,
+  outcome: MapImportResult
+): ImageReview {
+  if (outcome.status === 'queued') return { queued: true }
+  if (outcome.status === 'imported') return { imported: outcome }
+  if (outcome.status === 'conflict')
+    return conflictReview(review, outcome.existingMapCount)
+  return { ...review, skipped: false, importFailed: true }
+}
+
 export function conflictReview(
   review: ImageReview | undefined,
   existingMapCount: number

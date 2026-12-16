@@ -4,6 +4,7 @@ import {
   conflictReview,
   importAction,
   parseImportMaps,
+  reviewAfterImport,
   reviewStatus,
   summarizeReviews,
   type ImageReview,
@@ -127,6 +128,19 @@ test('records the actual skipped count and retains the previous count across ret
   expect(conflictReview(review, 3)).toEqual(review)
   expect(conflictReview(review, 4).previousMapCount).toBe(3)
   expect(conflictReview(undefined, 2).previousMapCount).toBeUndefined()
+})
+
+test('a failed replacement clears the skipped status and keeps the conflict for retry', () => {
+  const skipped = conflictReview({ existing: { existingMapCount: 1 } }, 2)
+  const failed = reviewAfterImport(skipped, {
+    imageId: image.imageId,
+    status: 'failed'
+  })
+
+  expect(failed.skipped).toBeFalsy()
+  expect(reviewStatus(image, failed)).toBe('Upload failed')
+  expect(failed.existing?.existingMapCount).toBe(2)
+  expect(failed.previousMapCount).toBe(1)
 })
 
 test('a failed replacement keeps the known conflict visible', () => {

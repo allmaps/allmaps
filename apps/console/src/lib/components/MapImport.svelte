@@ -20,7 +20,7 @@
     MAP_IMPORT_FILE_LIMIT,
     MAP_IMPORT_FILE_LIMIT_LABEL,
     MAP_IMPORT_PAGE_SIZE,
-    conflictReview,
+    reviewAfterImport,
     summarizeReviews,
     importAction
   } from '$lib/map-import.js'
@@ -210,19 +210,8 @@
   }
 
   function recordImportResult(outcome: MapImportResult) {
-    const review = reviews.get(outcome.imageId)
-    if (outcome.status === 'queued') {
-      reviews.set(outcome.imageId, { queued: true })
-    } else if (outcome.status === 'imported') {
-      reviews.set(outcome.imageId, { imported: outcome })
-    } else if (outcome.status === 'conflict') {
-      reviews.set(
-        outcome.imageId,
-        conflictReview(review, outcome.existingMapCount)
-      )
-    } else {
-      reviews.set(outcome.imageId, { ...review, importFailed: true })
-    }
+    const { imageId } = outcome
+    reviews.set(imageId, reviewAfterImport(reviews.get(imageId), outcome))
   }
 
   function requestUpload() {
