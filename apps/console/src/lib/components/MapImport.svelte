@@ -63,7 +63,7 @@
   let discovery: AbortController | undefined
   let iiif = $state.raw<IiifEntry[]>([])
   let single = $state.raw<IiifImport>()
-  let queued = $state(0)
+  let submitted = $state(0)
   const manifestCount = $derived(
     iiif.filter(({ resource }) => resource === 'manifests').length
   )
@@ -101,7 +101,7 @@
   const action = $derived(
     importAction(
       remaining.length,
-      iiif.length - queued,
+      iiif.length - submitted,
       overview,
       replaceExisting
     )
@@ -115,7 +115,7 @@
     pending = undefined
     iiif = []
     single = undefined
-    queued = 0
+    submitted = 0
     filename = ''
     images = []
     reviews.clear()
@@ -232,16 +232,20 @@
 
   async function submitImport(overwriteExisting: boolean) {
     const queue = remaining
-    if (pending || blocked.length || (!queue.length && queued === iiif.length))
+    if (
+      pending ||
+      blocked.length ||
+      (!queue.length && submitted === iiif.length)
+    )
       return
 
     pending = 'importing'
     message = ''
     try {
-      while (queued < iiif.length) {
-        const batch = nextIiifBatch(iiif, queued)
+      while (submitted < iiif.length) {
+        const batch = nextIiifBatch(iiif, submitted)
         const count = await importIiif({ organizationId, ...batch })
-        queued += count
+        submitted += count
       }
       if (!queue.length) return
       summary = {
@@ -344,8 +348,8 @@
               {images.length === 1 ? 'image' : 'images'}
             </p>
           {/if}
-          {#if iiif.length && (queued || pending === 'importing')}
-            <p>{queued} of {iiif.length} queued for processing</p>
+          {#if iiif.length && (submitted || pending === 'importing')}
+            <p>{submitted} of {iiif.length} submitted</p>
           {/if}
         </div>
       </div>
@@ -376,7 +380,7 @@
         {overview}
         {iiif}
         {blocked}
-        {queued}
+        {submitted}
         {page}
         onPageChange={reviewPage}
         busy={!!pending}
@@ -398,9 +402,9 @@
       <Button
         variant="ghost"
         disabled={pending === 'importing' || pending === 'reviewing'}
-        onclick={reset}>{queued || summary ? 'Done' : 'Cancel'}</Button
+        onclick={reset}>{submitted || summary ? 'Done' : 'Cancel'}</Button
       >
-      {#if queued < iiif.length || remaining.length}
+      {#if submitted < iiif.length || remaining.length}
         <Button
           variant={replacing ? 'destructive' : 'primary'}
           disabled={!!pending || !!blocked.length}
@@ -412,7 +416,7 @@
             Replace maps…
           {:else if replacing}
             Upload and replace…
-          {:else if queued && queued < iiif.length}
+          {:else if submitted && submitted < iiif.length}
             Resume upload
           {:else if action === 'upload-new'}
             Upload new only

@@ -31,7 +31,7 @@
     replaceExisting,
     iiif,
     blocked,
-    queued,
+    submitted,
     viewerBaseUrl,
     annotationsBaseUrl
   }: {
@@ -45,7 +45,7 @@
     replaceExisting: boolean
     iiif: IiifEntry[]
     blocked: IiifEntry[]
-    queued: number
+    submitted: number
     viewerBaseUrl: string
     annotationsBaseUrl: string
   } = $props()
@@ -256,7 +256,7 @@
           {#if sections.length === 1}
             {format(total)} IIIF {total === 1 ? 'resource' : 'resources'} ·
           {/if}
-          {format(queued)} queued. Allmaps fetches these resources by URL.
+          {format(submitted)} submitted. Allmaps fetches these resources by URL.
         </Dialog.Description>
       {:else if sections.length === 1 || unchecked}
         <Dialog.Description class="text-gray-700">
@@ -291,8 +291,8 @@
                     <span class="text-red-800"
                       >Outside organization domains</span
                     >
-                  {:else if start + i < queued}
-                    <span class="text-blue-800">Queued</span>
+                  {:else if start + i < submitted}
+                    <span class="text-blue-800">Submitted</span>
                   {/if}
                 </p>
                 <p class="wrap-anywhere text-gray-700">{entry.url}</p>
