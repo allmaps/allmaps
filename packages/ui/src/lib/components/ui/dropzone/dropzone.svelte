@@ -1,5 +1,6 @@
 <script lang="ts">
   import '../../../css/ui-base.css'
+  import { keepFocus } from '@ui-sdk/core'
   import {
     FileInput,
     FileInputDropzone,
@@ -42,6 +43,14 @@
   let address = $state('')
   let message = $state('')
   const descriptionId = $props.id()
+  let urlInput = $state<HTMLInputElement | null>(null)
+  let fileButton = $state<HTMLButtonElement | HTMLAnchorElement | null>(null)
+  let fromUrl = false
+
+  function focusReview(heading: HTMLElement) {
+    keepFocus(() => heading)
+    return () => keepFocus(() => (fromUrl ? urlInput : fileButton) ?? undefined)
+  }
 
   function submitUrl(event: SubmitEvent) {
     event.preventDefault()
@@ -55,10 +64,12 @@
       parsed.password
     ) {
       message = 'Enter an HTTP or HTTPS URL without credentials.'
+      urlInput?.focus()
       return
     }
     message = ''
     address = ''
+    fromUrl = true
     onUrl(url)
   }
 </script>
@@ -82,6 +93,7 @@
     if (files.length && !disabled && !review) {
       message = ''
       address = ''
+      fromUrl = false
       onFile(files[0])
     }
   }}
@@ -92,9 +104,12 @@
     {#snippet children({ dragging, dragReject })}
       <MaskField active={analyzing || (dragging && !dragReject)} />
       <div
-        class="relative flex w-full max-w-md min-w-0 flex-col items-center gap-3 rounded-2xl bg-white px-4 py-6 shadow-sm sm:px-7"
+        class="relative flex w-full max-w-md min-w-0 flex-col items-center gap-3 rounded-2xl bg-white px-4 py-6 shadow-sm has-[>h2:focus-visible]:outline-2 has-[>h2:focus-visible]:outline-offset-2 sm:px-7"
       >
         {#if review}
+          <h2 tabindex="-1" class="sr-only" {@attach focusReview}>
+            Review upload
+          </h2>
           {@render review()}
         {:else}
           <UploadSimpleIcon
@@ -126,7 +141,9 @@
           </div>
           <FileInputTrigger aria-describedby={descriptionId}>
             {#snippet render({ props })}
-              <Button {...props} variant="primary">Choose file</Button>
+              <Button {...props} bind:ref={fileButton} variant="primary"
+                >Choose file</Button
+              >
             {/snippet}
           </FileInputTrigger>
           {#if onUrl}
@@ -137,6 +154,7 @@
               <Input
                 aria-label={urlLabel}
                 placeholder="Paste URL"
+                bind:ref={urlInput}
                 bind:value={address}
                 {disabled}
                 inputmode="url"

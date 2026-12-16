@@ -13,6 +13,8 @@ Object.defineProperty(window, 'matchMedia', {
 const { mount, unmount, tick } = await import('svelte')
 const { createAgent } = await import('@ui-sdk/svelte/agent')
 const { Dropzone } = await import('../src/lib/dropzone.ts')
+const { default: ReviewDropzone } =
+  await import('./fixtures/ReviewDropzone.svelte')
 let component: ReturnType<typeof mount>
 
 afterEach(async () => {
@@ -43,14 +45,89 @@ test('accepts a pasted address only after review is requested', async () => {
     'file:///private',
     'https://maps.example/collection'
   ]) {
-    input.value = address
-    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    await tick()
+    await enterUrl(input, address)
     assert.deepEqual(submitted, [])
     document.querySelector('form')!.requestSubmit()
     await tick()
   }
   assert.deepEqual(submitted, ['https://maps.example/collection'])
+})
+
+async function settleFocus() {
+  await tick()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+async function enterUrl(input: HTMLInputElement, address: string) {
+  input.value = address
+  input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  await tick()
+}
+
+for (const source of ['URL', 'file']) {
+  test(`moves focus to the review and back to the ${source} control on cancel`, async () => {
+    component = mount(ReviewDropzone, { target: document.body })
+    await settleFocus()
+    assert.equal(document.activeElement, document.body)
+    const control = () =>
+      document.querySelector<HTMLElement>(
+        source === 'URL' ? 'input[aria-label="IIIF URL"]' : 'button'
+      )!
+    control().focus()
+    if (source === 'URL') {
+      const input = control() as HTMLInputElement
+      await enterUrl(input, 'https://maps.example/collection')
+      input.form!.requestSubmit()
+    } else {
+      const file = document.querySelector<HTMLInputElement>('input[type=file]')!
+      Object.defineProperty(file, 'files', {
+        value: [new File(['{}'], 'maps.json')]
+      })
+      file.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    await settleFocus()
+    const heading = document.querySelector('h2')!
+    assert.equal(heading.textContent?.trim(), 'Review upload')
+    assert.equal(document.activeElement, heading)
+    const cancel = document.querySelector('button')!
+    cancel.focus()
+    cancel.click()
+    await settleFocus()
+    assert.equal(document.activeElement, control())
+  })
+}
+
+test('returns focus to an invalid URL and keeps it available for editing', async () => {
+  component = mount(ReviewDropzone, { target: document.body })
+  await tick()
+  const input = document.querySelector<HTMLInputElement>(
+    'input[aria-label="IIIF URL"]'
+  )!
+  await enterUrl(input, 'file:///private')
+  const review = input.form!.querySelector('button')!
+  review.focus()
+  assert.equal(document.activeElement, review)
+  review.click()
+  await settleFocus()
+  assert.ok(document.querySelector('[role=alert]'))
+  assert.equal(document.activeElement, input)
+  assert.equal(input.value, 'file:///private')
+})
+
+test('leaves focus alone if the user moved outside the dropzone', async () => {
+  component = mount(ReviewDropzone, { target: document.body })
+  await tick()
+  const outside = document.createElement('button')
+  document.body.append(outside)
+  const input = document.querySelector<HTMLInputElement>(
+    'input[aria-label="IIIF URL"]'
+  )!
+  input.focus()
+  await enterUrl(input, 'https://maps.example/collection')
+  input.form!.requestSubmit()
+  outside.focus()
+  await settleFocus()
+  assert.equal(document.activeElement, outside)
 })
 
 test('applies accept, size and validation rules before calling onFile', async () => {
