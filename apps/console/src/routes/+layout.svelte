@@ -99,6 +99,13 @@
         !!page.route.id?.startsWith('/organizations')
       )}
     {/if}
+    {#if page.data.canViewDomains}
+      {@render menuLink(
+        'Domains',
+        routes.domains(),
+        page.route.id === '/domains'
+      )}
+    {/if}
   {/if}
 {/snippet}
 

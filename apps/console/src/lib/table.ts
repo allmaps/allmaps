@@ -182,13 +182,21 @@ export type TableState<Sort extends string = string> = {
   index: number
 }
 
+type TableOrder = { sort: string; dir: SortDirection }
+
 export function tableState<Sort extends string>(
-  query: string,
-  order: Record<Sort, unknown>,
-  filters: DirectoryFilter[] = []
+  query: string | URLSearchParams,
+  order: Record<Sort, unknown> | readonly Sort[],
+  filters: DirectoryFilter[] = [],
+  defaults: TableOrder = DIRECTORY_ORDER
 ): TableState<Sort> {
-  const params = new URLSearchParams(query)
+  const params = typeof query === 'string' ? new URLSearchParams(query) : query
   const sort = params.get('sort')
+  const valid =
+    sort &&
+    (Array.isArray(order) ? order.includes(sort) : Object.hasOwn(order, sort))
+  const sortBy = (valid ? sort : defaults.sort) as Sort
+  const dir = params.get('dir')
   const page = Number(params.get('page'))
   const selected: Record<string, string> = {}
   for (const { key, items } of filters) {
@@ -199,18 +207,26 @@ export function tableState<Sort extends string>(
   return {
     filters: selected,
     searchValue: params.get('q') ?? '',
-    sortBy: (sort && Object.hasOwn(order, sort)
-      ? sort
-      : DIRECTORY_ORDER.sort) as Sort,
-    sortDir: params.get('dir') === 'desc' ? 'desc' : 'asc',
+    sortBy,
+    sortDir:
+      dir === 'asc' || dir === 'desc'
+        ? dir
+        : sortBy === defaults.sort
+          ? defaults.dir
+          : 'asc',
     index: Number.isSafeInteger(page) && page > 0 ? page - 1 : 0
   }
 }
 
-export function tableQuery(state: TableState) {
+export function tableQuery(
+  state: TableState,
+  defaults: TableOrder = DIRECTORY_ORDER
+) {
   const params = new URLSearchParams()
-  if (state.sortBy !== DIRECTORY_ORDER.sort) params.set('sort', state.sortBy)
-  if (state.sortDir !== DIRECTORY_ORDER.dir) params.set('dir', state.sortDir)
+  const defaultSort = state.sortBy === defaults.sort
+  if (!defaultSort) params.set('sort', state.sortBy)
+  if (state.sortDir !== (defaultSort ? defaults.dir : 'asc'))
+    params.set('dir', state.sortDir)
   if (state.searchValue) params.set('q', state.searchValue)
   for (const [key, value] of Object.entries(state.filters)) {
     if (value !== 'all') params.set(key, value)

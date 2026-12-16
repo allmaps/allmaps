@@ -3,9 +3,10 @@
   import OrganizationPlanPill from './OrganizationPlanPill.svelte'
   import AppSelect from './AppSelect.svelte'
   import DataTable from './DataTable.svelte'
-  import { pushState, replaceState } from '$app/navigation'
-  import { resolve } from '$app/paths'
-  import { page } from '$app/state'
+  import {
+    directoryQuery,
+    navigateDirectory
+  } from '$lib/directory-navigation.js'
   import {
     columnMaxima,
     directoryPage,
@@ -51,11 +52,7 @@
   const label = $derived(path === '/users' ? 'Users' : 'Organizations')
   const formatCount = new Intl.NumberFormat('en').format
   const table = $derived(
-    tableState(
-      page.state.directoryQuery ?? page.url.search,
-      directory.order,
-      directory.filters
-    )
+    tableState(directoryQuery(), directory.order, directory.filters)
   )
   const { sortBy, sortDir, searchValue } = $derived(table)
   const searched = $derived(
@@ -74,10 +71,7 @@
 
   function update(changes: Partial<TableState<Sort>>) {
     const query = tableQuery({ ...table, index: 0, ...changes })
-    const url = resolve(query ? (`${path}?${query}` as const) : path)
-    const state = { directoryQuery: query }
-    if (changes.searchValue !== undefined) replaceState(url, state)
-    else pushState(url, state)
+    navigateDirectory(path, query, changes.searchValue !== undefined)
   }
 
   function sort(field: Sort) {

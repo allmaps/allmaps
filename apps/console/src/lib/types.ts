@@ -89,6 +89,8 @@ export type ListDetail = ListSummary & {
   items: ListItem[]
 }
 
+export type StatisticsScope = Pick<Organization, 'id' | 'name'>
+
 export type StatisticsOrganizations = {
   measuredAt: string
   organizations: {
