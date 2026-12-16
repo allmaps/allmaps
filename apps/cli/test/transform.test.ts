@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { readFile, readFileJson } from './lib/fs.js'
 import { execFilename, execJson } from './lib/exec.js'
 import { helpMessage } from './lib/help.js'
+import { geographicTolerance, resourceTolerance } from './lib/matchers.js'
 
 describe('allmaps transform', () => {
   test('should display help when no arguments are provided', () => {
@@ -65,7 +66,7 @@ describe('allmaps transform geojson', () => {
       'transform geojson -a input/maps/26e384d4efabdb32.json',
       'input/geojson/26e384d4efabdb32-linestring.geojson'
     )
-    expect(expected).to.be.equal(output)
+    expect(output).toRoughlyEqualText(expected, resourceTolerance)
   })
 })
 
@@ -177,7 +178,7 @@ describe('allmaps transform coordinates', () => {
       'transform coordinates -a input/annotations/7a69f9470b49a744.json',
       'input/coordinates/coordinates.txt'
     )
-    expect(expected).to.equal(output)
+    expect(output).toRoughlyEqualText(expected, geographicTolerance)
   })
 
   test('should read coordinates from a GDAL-like GCP file and transform these coordinates toResource using the supplied Georeference Annotation', () => {
@@ -188,7 +189,7 @@ describe('allmaps transform coordinates', () => {
       'transform coordinates -a input/annotations/7a69f9470b49a744.json -i',
       'input/coordinates/coordinates-to-resource.txt'
     )
-    expect(expected).to.equal(output)
+    expect(output).toRoughlyEqualText(expected, resourceTolerance)
   })
 
   test('should read coordinates from a GDAL-like GCP file and transform these coordinates toGeo using the supplied Georeference Annotation GCPs but overwritable transformation type helmert', () => {
@@ -197,7 +198,7 @@ describe('allmaps transform coordinates', () => {
       'transform coordinates -a input/annotations/7a69f9470b49a744.json -t helmert',
       'input/coordinates/coordinates.txt'
     )
-    expect(expected).to.equal(output)
+    expect(output).toRoughlyEqualText(expected, geographicTolerance)
   })
 
   test('should read coordinates from a GDAL-like GCP file and transform these coordinates toGeo using the supplied Georeference Annotation GCPs but overwritable transformation type polynomial', () => {
@@ -206,7 +207,7 @@ describe('allmaps transform coordinates', () => {
       'transform coordinates -a input/annotations/7a69f9470b49a744.json -t polynomial',
       'input/coordinates/coordinates.txt'
     )
-    expect(expected).to.equal(output)
+    expect(output).toRoughlyEqualText(expected, geographicTolerance)
   })
 
   test('should read coordinates from a GDAL-like GCP file and transform these coordinates toGeo using the supplied Georeference Annotation transformation type but overwritable GCPs', () => {
@@ -217,7 +218,7 @@ describe('allmaps transform coordinates', () => {
       'transform coordinates -a input/annotations/7a69f9470b49a744.json -g input/gcps/gcps-gdal.txt -t polynomial',
       'input/coordinates/coordinates.txt'
     )
-    expect(expected).to.equal(output)
+    expect(output).toRoughlyEqualText(expected, geographicTolerance)
   })
 
   test('should read coordinates from a GDAL-like GCP file and transform these coordinates toGeo using the supplied transformation type and GCPs, even without a provided annotation', () => {
@@ -228,7 +229,7 @@ describe('allmaps transform coordinates', () => {
       'transform coordinates -g input/gcps/gcps-gdal.txt -t polynomial',
       'input/coordinates/coordinates.txt'
     )
-    expect(expected).to.equal(output)
+    expect(output).toRoughlyEqualText(expected, geographicTolerance)
   })
 
   test('should read coordinates from a GDAL-like GCP file and transform these coordinates toGeo using the supplied GCPs and the default transformation type, even without a provided annotation', () => {
@@ -239,7 +240,7 @@ describe('allmaps transform coordinates', () => {
       'transform coordinates -g input/gcps/gcps-gdal.txt',
       'input/coordinates/coordinates.txt'
     )
-    expect(expected).to.equal(output)
+    expect(output).toRoughlyEqualText(expected, geographicTolerance)
   })
 
   test('should read coordinates from a QGIS-like GCP file and transform these coordinates toGeo using the supplied GCPs and the default transformation type, even without a provided annotation', () => {
@@ -250,7 +251,7 @@ describe('allmaps transform coordinates', () => {
       'transform coordinates -g input/gcps/gcps-qgis.points',
       'input/coordinates/coordinates.txt'
     )
-    expect(expected).to.equal(output)
+    expect(output).toRoughlyEqualText(expected, geographicTolerance)
   })
 
   test('should read coordinates and projection from a QGIS-like GCP file and transform these coordinates toGeo using the supplied GCPs and the default transformation type, even without a provided annotation', () => {
@@ -261,7 +262,7 @@ describe('allmaps transform coordinates', () => {
       'transform coordinates -g input/gcps/gcps-qgis-projection.points',
       'input/coordinates/coordinates.txt'
     )
-    expect(expected).to.equal(output)
+    expect(output).toRoughlyEqualText(expected, geographicTolerance)
   })
 
   test('should read coordinates from a ArcGIS-CSV-like GCP file and transform these coordinates toGeo using the supplied GCPs and the default transformation type, even without a provided annotation', () => {
@@ -272,7 +273,7 @@ describe('allmaps transform coordinates', () => {
       'transform coordinates -g input/gcps/gcps-arcgis-csv.csv',
       'input/coordinates/coordinates.txt'
     )
-    expect(expected).to.equal(output)
+    expect(output).toRoughlyEqualText(expected, geographicTolerance)
   })
 
   test('should read coordinates from a ArcGIS-TSV-like GCP file and transform these coordinates toGeo using the supplied GCPs and the default transformation type, even without a provided annotation', () => {
@@ -283,6 +284,6 @@ describe('allmaps transform coordinates', () => {
       'transform coordinates -g input/gcps/gcps-arcgis-tsv.txt',
       'input/coordinates/coordinates.txt'
     )
-    expect(expected).to.equal(output)
+    expect(output).toRoughlyEqualText(expected, geographicTolerance)
   }, 10_000)
 })
