@@ -341,7 +341,25 @@ test.each(['admin', 'collaborator'] as const)(
         501
       )
       expect(organizations.some((row) => row.users.length > 0)).toBe(true)
-      expect(users.some((row) => row.organizations?.length)).toBe(true)
+      const member = users.find((user) => user.id === base + '/users/' + ids[0])
+      expect(member?.organizations).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            userRole: 'owner',
+            organization: expect.objectContaining({
+              id: base + '/organizations/' + ids[0],
+              plan: null
+            })
+          }),
+          expect.objectContaining({
+            userRole: 'member',
+            organization: expect.objectContaining({
+              id: base + '/organizations/' + ids[3],
+              plan: 'innovator'
+            })
+          })
+        ])
+      )
       expect(await queryUsers(db, base, 501, true, userRole)).toHaveLength(500)
       const filtered = await listOrganizationsWithUsers(db, base, {
         userRole,

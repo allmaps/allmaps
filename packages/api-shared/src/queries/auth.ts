@@ -4,6 +4,7 @@ import * as authSchema from '@allmaps/db/schema/auth'
 
 import { DIRECTORY_ORDER, type UserOrdering } from '../ordering.js'
 import { ResponseError } from '../shared/errors.js'
+import { isOrganizationPlan } from '../shared/tiers.js'
 import { directoryLimit } from '../shared/limits.js'
 
 import { paginationWhere, cursorTimestamp } from '../shared/pagination.js'
@@ -12,30 +13,27 @@ import type { Pagination } from '../shared/pagination.js'
 import type { Db } from '@allmaps/db'
 import type { UserRole } from '../shared/limits.js'
 
+type MembershipOrganization = {
+  id: string
+  name: string
+  slug: string
+  logo: string | null
+  createdAt: Date
+  plan?: string | null
+}
+
 type DbUser = typeof authSchema.users.$inferSelect & {
   members?: {
     role: string
     createdAt?: Date
-    organization: {
-      id: string
-      name: string
-      slug: string
-      logo: string | null
-      createdAt: Date
-    } | null
+    organization: MembershipOrganization | null
   }[]
 }
 
 function fromDbOrganizationMembership(
   restBaseUrl: string,
   memberCreatedAt: Date | undefined,
-  organization: {
-    id: string
-    name: string
-    slug: string
-    logo?: string | null
-    createdAt?: Date
-  },
+  organization: MembershipOrganization,
   userRole: string
 ) {
   return {
@@ -45,8 +43,14 @@ function fromDbOrganizationMembership(
       id: `${restBaseUrl}/organizations/${organization.id}`,
       name: organization.name,
       slug: organization.slug,
-      logo: organization.logo ?? null,
-      createdAt: organization.createdAt
+      logo: organization.logo,
+      createdAt: organization.createdAt,
+      ...(organization.plan !== undefined && {
+        plan:
+          organization.plan && isOrganizationPlan(organization.plan)
+            ? organization.plan
+            : null
+      })
     }
   }
 }
@@ -424,6 +428,7 @@ export async function queryUsers(
                   id: true,
                   name: true,
                   slug: true,
+                  plan: true,
                   logo: true,
                   createdAt: true
                 }
