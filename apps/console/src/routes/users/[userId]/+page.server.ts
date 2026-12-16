@@ -9,7 +9,8 @@ import type { ConsoleUser, ListSummary, Organization } from '$lib/types.js'
 
 export const load: PageServerLoad = async ({ parent, params }) => {
   const userId = parseResourceId(params.userId, 'User')
-  const { session, canViewOrganizations, isAdmin } = await parent()
+  const { session, canViewOrganizations, canImpersonate, isAdmin } =
+    await parent()
   const sessionUser = session?.user
   const isCurrentUser = sessionUser
     ? getUserId(sessionUser.id) === userId
@@ -28,6 +29,12 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 
   return {
     userId,
+    canImpersonateUser:
+      canImpersonate &&
+      !isCurrentUser &&
+      user.role !== 'admin' &&
+      !user.banned &&
+      !user.isAnonymous,
     isCurrentUser,
     user,
     organizations: organizations.map(({ id, name }) => ({ id, name })),

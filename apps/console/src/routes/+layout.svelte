@@ -116,7 +116,12 @@
   <div class="sticky top-0 z-50 bg-white">
     <Header appName="Console">
       <div class="flex w-0 grow items-center justify-end gap-5">
-        <div class="hidden shrink-0 items-center gap-5 sm:flex">
+        <div
+          class={[
+            'hidden shrink-0 items-center gap-5',
+            page.data.isImpersonating ? 'md:flex' : 'sm:flex'
+          ]}
+        >
           {@render menuLinks()}
         </div>
         <ConsoleUserMenu />
@@ -125,7 +130,10 @@
     {#if user}
       <nav
         aria-label="Console"
-        class="flex flex-wrap justify-center gap-x-3 border-t border-gray-100 bg-white shadow-md sm:hidden"
+        class={[
+          'flex flex-wrap justify-center gap-x-3 border-t border-gray-100 bg-white shadow-md',
+          page.data.isImpersonating ? 'md:hidden' : 'sm:hidden'
+        ]}
       >
         {@render menuLinks()}
       </nav>

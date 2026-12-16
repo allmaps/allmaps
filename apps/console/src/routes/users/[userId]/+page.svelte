@@ -11,6 +11,7 @@
   import { directoryBack } from '$lib/directory-navigation.js'
   import { routes } from '$lib/routes.js'
 
+  import ImpersonationButton from '$lib/components/ImpersonationButton.svelte'
   import UserLists from '$lib/components/UserLists.svelte'
   import AppSelect from '$lib/components/AppSelect.svelte'
   import { userRoleItems, orgMemberRoleItems } from '$lib/select-items'
@@ -184,7 +185,11 @@
     title={data.isCurrentUser
       ? 'My profile'
       : user.name || user.email || 'User'}
-  />
+  >
+    {#if data.canImpersonateUser}
+      <ImpersonationButton target={user} />
+    {/if}
+  </DetailHeading>
 
   {#if error}
     <div

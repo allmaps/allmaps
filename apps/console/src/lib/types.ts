@@ -57,6 +57,7 @@ export type ConsoleSessionData = {
   session?: {
     id: string
     expiresAt?: string | Date
+    impersonatedBy?: string | null
   }
 } | null
 
