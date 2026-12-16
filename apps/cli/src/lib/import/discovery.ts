@@ -26,7 +26,8 @@ export async function discoverManifestUrls(
       fetchFn: async (input) =>
         new Response(await requestText(httpUrl(String(input)), {}, options))
     })
-    return collection.manifests.map((manifest) => httpUrl(manifest.uri))
+    const urls = collection.manifests.map((manifest) => httpUrl(manifest.uri))
+    return [...new Set(urls)]
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause)
     throw new Error(`Could not read IIIF resource ${url}: ${message}`, {
