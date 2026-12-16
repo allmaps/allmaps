@@ -59,6 +59,11 @@
     "./geocoder": "./dist/geocoder.js",
     "./projections": "./dist/projections.js",
     "./css/*": "./dist/css/*",
+    "./dropzone": {
+      "types": "./dist/dropzone.d.ts",
+      "svelte": "./dist/dropzone.js",
+      "default": "./dist/dropzone.js"
+    },
     "./select": {
       "types": "./dist/select.d.ts",
       "svelte": "./dist/select.js",

@@ -46,6 +46,7 @@ import Projective from '$lib/components/icons/transformations/Projective.svelte'
 import Straight from '$lib/components/icons/transformations/Straight.svelte'
 import ThinPlateSpline from '$lib/icons/transformations/ThinPlateSpline.svelte'
 
+export { Dropzone } from './dropzone.js'
 export { SegmentedControl } from './segmented-control.js'
 export { Toggle, type Rounded } from './toggle.js'
 export { StarToggle } from './star-toggle.js'
