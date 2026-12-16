@@ -122,6 +122,11 @@
       "svelte": "./dist/checkbox.js",
       "default": "./dist/checkbox.js"
     },
+    "./segmented-control": {
+      "types": "./dist/segmented-control.d.ts",
+      "svelte": "./dist/segmented-control.js",
+      "default": "./dist/segmented-control.js"
+    },
     "./toggle": {
       "types": "./dist/toggle.d.ts",
       "svelte": "./dist/toggle.js",
