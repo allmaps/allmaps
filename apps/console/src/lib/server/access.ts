@@ -1,4 +1,4 @@
-import { isOrganizationManager } from '@allmaps/api-shared'
+import { isOrganizationManager } from '@allmaps/api-shared/permissions'
 
 // Listing accounts is separate from opening or managing another user's account.
 export function getConsoleAccess(role: string | null | undefined) {
