@@ -107,6 +107,11 @@
       "svelte": "./dist/north-arrow.js",
       "default": "./dist/north-arrow.js"
     },
+    "./date-picker": {
+      "types": "./dist/date-picker.d.ts",
+      "svelte": "./dist/date-picker.js",
+      "default": "./dist/date-picker.js"
+    },
     "./otp-input": {
       "types": "./dist/otp-input.d.ts",
       "svelte": "./dist/otp-input.js",
