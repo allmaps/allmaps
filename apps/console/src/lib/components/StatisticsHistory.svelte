@@ -1,5 +1,6 @@
 <script lang="ts">
   import { DatePicker } from '@allmaps/ui/date-picker'
+  import XIcon from 'phosphor-svelte/lib/XIcon'
   import { tick } from 'svelte'
   import { goto } from '$app/navigation'
   import { resolve } from '$app/paths'
@@ -13,10 +14,12 @@
 
   let {
     history,
-    organization
+    organization,
+    onClearOrganization
   }: {
     history: StatisticsHistory
     organization: StatisticsScope | null
+    onClearOrganization?: () => void
   } = $props()
   const selectClass = 'gap-1 px-2 @min-[57rem]:gap-2 @min-[57rem]:px-3'
   let form: HTMLFormElement
@@ -74,6 +77,17 @@
           >
         {/if}
       </h2>
+      {#if organization && onClearOrganization}
+        <button
+          type="button"
+          class="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-gray-700 hover:bg-gray-100 hover:text-pink focus-visible:outline-pink-600"
+          aria-label="Show statistics for all of Allmaps"
+          title="Show statistics for all of Allmaps"
+          onclick={onClearOrganization}
+        >
+          <XIcon class="size-4" weight="bold" aria-hidden="true" />
+        </button>
+      {/if}
     </div>
     <form
       bind:this={form}
@@ -84,7 +98,11 @@
       class="-mx-1 mt-3 -mb-1 flex items-end gap-1.5 overflow-x-auto p-1 text-sm @min-[47rem]:gap-3"
     >
       {#if organization}
-        <input type="hidden" name="organization" value={organization.id} />
+        <input
+          type="hidden"
+          name={onClearOrganization ? 'historyOrganization' : 'organization'}
+          value={organization.id}
+        />
       {/if}
       <div class="flex min-w-33 flex-[1.5] flex-col gap-1">
         <label for="history-period">Period</label>

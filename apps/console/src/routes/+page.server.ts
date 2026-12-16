@@ -2,7 +2,11 @@ import { error, isHttpError } from '@sveltejs/kit'
 import { restFetch } from '$lib/server/rest.js'
 import { loadStatisticsHistory } from '$lib/server/statistics.js'
 import { getOrganizationId } from '$lib/organizations.js'
-import type { Statistics, StatisticsScope } from '$lib/types.js'
+import type {
+  Statistics,
+  StatisticsOrganizations,
+  StatisticsScope
+} from '$lib/types.js'
 import type { PageServerLoad } from './$types'
 
 export const load: PageServerLoad = async ({ parent, url, setHeaders }) => {
@@ -37,10 +41,28 @@ export const load: PageServerLoad = async ({ parent, url, setHeaders }) => {
   if (organizationId !== null && !organization)
     error(canViewGlobalStatistics ? 404 : 403, 'Organization unavailable')
 
-  const path = organization
-    ? `/organizations/${encodeURIComponent(organization.id)}/statistics`
-    : '/statistics'
-  const scope = { organizations, organization: organization ?? null }
+  // A treemap selection only filters the charts on the global dashboard.
+  const historyId = organization
+    ? null
+    : url.searchParams.get('historyOrganization')
+  const historyOrganization =
+    historyId === null
+      ? organization
+      : organizations.find((item) => item.id === historyId)
+  if (historyId !== null && !historyOrganization)
+    error(404, 'Organization unavailable')
+
+  function statisticsPath(scope?: StatisticsScope) {
+    return scope
+      ? `/organizations/${encodeURIComponent(scope.id)}/statistics`
+      : '/statistics'
+  }
+  const path = statisticsPath(organization)
+  const scope = {
+    organizations,
+    organization: organization ?? null,
+    historyOrganization: historyOrganization ?? null
+  }
   let statistics: Statistics
   try {
     statistics = await restFetch<Statistics>(path)
@@ -50,12 +72,21 @@ export const load: PageServerLoad = async ({ parent, url, setHeaders }) => {
     if (!isHttpError(issue, 503)) throw issue
     return { dashboard: { ...scope, snapshot: null } }
   }
-  const { history, mapTrend } = await loadStatisticsHistory(
-    url,
-    path,
-    statistics
-  )
+  const [{ history, mapTrend }, distribution] = await Promise.all([
+    loadStatisticsHistory(
+      url,
+      path,
+      statistics,
+      statisticsPath(historyOrganization)
+    ),
+    organization
+      ? null
+      : restFetch<StatisticsOrganizations>('/statistics/organizations')
+  ])
   return {
-    dashboard: { ...scope, snapshot: { statistics, history, mapTrend } }
+    dashboard: {
+      ...scope,
+      snapshot: { statistics, history, mapTrend, distribution }
+    }
   }
 }

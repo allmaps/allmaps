@@ -18,10 +18,11 @@ export const routes = {
 
 export function statisticsPath(
   url: URL,
-  parameter: 'organization' | 'view',
+  parameter: 'organization' | 'historyOrganization' | 'view',
   value: string | null
 ) {
   const search = new URLSearchParams(url.search)
+  if (parameter === 'organization') search.delete('historyOrganization')
   if (value) search.set(parameter, value)
   else search.delete(parameter)
   return search.size ? (`/?${search}` as const) : '/'

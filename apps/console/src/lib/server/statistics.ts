@@ -28,7 +28,8 @@ function getMapTrend(days: StatisticsHistory['periods']): MapTrend {
 export async function loadStatisticsHistory(
   url: URL,
   apiPath: string,
-  { firstDay, measuredAt }: Statistics
+  { firstDay, measuredAt }: Statistics,
+  historyPath: string
 ) {
   let selection
   try {
@@ -59,11 +60,12 @@ export async function loadStatisticsHistory(
     new Date(measuredAt)
   )
   const includesTrend =
+    apiPath === historyPath &&
     interval === 'day' &&
     selection.from <= trend.from &&
     selection.through >= trend.through
   const requested = fetchHistory(
-    apiPath,
+    historyPath,
     selection.from,
     selection.through,
     interval

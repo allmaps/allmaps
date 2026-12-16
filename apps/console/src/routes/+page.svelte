@@ -1,6 +1,11 @@
 <script lang="ts">
-  import StatisticsHistory from '$lib/components/StatisticsHistory.svelte'
+  import { goto } from '$app/navigation'
+  import { resolve } from '$app/paths'
+  import { page } from '$app/state'
+  import { statisticsPath } from '$lib/routes.js'
   import StatisticsCards from '$lib/components/StatisticsCards.svelte'
+  import StatisticsTreemap from '$lib/components/StatisticsTreemap.svelte'
+  import StatisticsHistory from '$lib/components/StatisticsHistory.svelte'
   import StatisticsScopePicker from '$lib/components/StatisticsScopePicker.svelte'
   import Profile from '$lib/components/Profile.svelte'
   import MapImport from '$lib/components/MapImport.svelte'
@@ -10,6 +15,13 @@
   let { data }: PageProps = $props()
 
   const user = $derived(data.session?.user)
+
+  function selectHistoryOrganization(id: string | null) {
+    void goto(resolve(statisticsPath(page.url, 'historyOrganization', id)), {
+      noScroll: true,
+      keepFocus: true
+    })
+  }
 </script>
 
 <div class="mx-auto max-w-5xl px-4 py-12 sm:px-6">
@@ -43,9 +55,19 @@
               statistics={dashboard.snapshot.statistics}
               mapTrend={dashboard.snapshot.mapTrend}
             />
+            {#if dashboard.snapshot.distribution}
+              <StatisticsTreemap
+                distribution={dashboard.snapshot.distribution}
+                selectedOrganizationId={dashboard.historyOrganization?.id}
+                onSelectOrganization={selectHistoryOrganization}
+              />
+            {/if}
             <StatisticsHistory
               history={dashboard.snapshot.history}
-              organization={dashboard.organization}
+              organization={dashboard.historyOrganization}
+              onClearOrganization={dashboard.snapshot.distribution
+                ? () => selectHistoryOrganization(null)
+                : undefined}
             />
           {:else}
             <p class="text-gray-600">

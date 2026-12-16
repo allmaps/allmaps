@@ -58,6 +58,7 @@ beforeEach(() => {
           }
         ]
       }
+    if (path === '/statistics/organizations') return { organizations }
     throw new Error('Unexpected statistics endpoint')
   })
 })
@@ -87,20 +88,76 @@ function homepage(role: string | null, search = '') {
 
 describe('homepage statistics', () => {
   it.each(['admin', 'collaborator'])(
-    'shows %s global statistics and lets them open an organization',
+    'shows %s the global treemap and lets them open an organization',
     async (role) => {
       await expect(homepage(role)).resolves.toMatchObject({
-        dashboard: { organization: null, organizations }
+        dashboard: {
+          organization: null,
+          snapshot: { distribution: { organizations } }
+        }
       })
-      expect(fetch).toHaveBeenCalledWith('/statistics')
       fetch.mockClear()
       await expect(homepage(role, '?organization=two')).resolves.toMatchObject({
-        dashboard: { organization: organizations[1] }
+        dashboard: {
+          organization: organizations[1],
+          snapshot: { distribution: null }
+        }
       })
       expect(fetch).toHaveBeenCalledWith('/organizations/two/statistics')
-      expect(fetch).not.toHaveBeenCalledWith('/statistics')
+      expect(fetch).not.toHaveBeenCalledWith('/statistics/organizations')
     }
   )
+
+  it.each(['admin', 'collaborator'])(
+    'keeps the overview global when a %s selects an organization in the treemap',
+    async (role) => {
+      const range = 'from=2025-12-01&through=2026-01-04&interval=day'
+      const dashboard = await homepage(
+        role,
+        '?historyOrganization=two&' + range
+      )
+      expect(dashboard).toMatchObject({
+        dashboard: {
+          organization: null,
+          historyOrganization: organizations[1],
+          snapshot: {
+            distribution: { organizations },
+            history: { grouping: 'day' }
+          }
+        }
+      })
+      expect(fetch).toHaveBeenCalledWith('/statistics')
+      expect(fetch).toHaveBeenCalledWith(
+        '/organizations/two/statistics/history?' + range
+      )
+      expect(fetch).toHaveBeenCalledWith(
+        '/statistics/history?from=2025-12-05&through=2026-01-03&interval=day'
+      )
+      expect(fetch).not.toHaveBeenCalledWith('/organizations/two/statistics')
+      expect(
+        fetch.mock.calls.filter(([path]) => path.includes('/history?'))
+      ).toHaveLength(2)
+    }
+  )
+
+  it('validates treemap selections and keeps the page scope authoritative', async () => {
+    await expect(
+      homepage('admin', '?historyOrganization=unknown')
+    ).rejects.toMatchObject({ status: 404 })
+    await expect(
+      homepage('user', '?historyOrganization=unknown')
+    ).resolves.toMatchObject({
+      dashboard: { historyOrganization: organizations[0] }
+    })
+    await expect(
+      homepage('admin', '?organization=two&historyOrganization=one')
+    ).resolves.toMatchObject({
+      dashboard: { historyOrganization: organizations[1] }
+    })
+    expect(fetch.mock.calls.some(([path]) => path.includes('/unknown/'))).toBe(
+      false
+    )
+  })
 
   it('uses the same server data for both chart display modes', async () => {
     const totals = await homepage('admin', '?period=30d&view=cumulative')
@@ -232,13 +289,15 @@ describe('homepage statistics', () => {
   it('defaults to a membership and rejects an inaccessible organization', async () => {
     await expect(homepage('user')).resolves.toMatchObject({
       dashboard: {
-        organization: organizations[0]
+        organization: organizations[0],
+        snapshot: { distribution: null }
       }
     })
     expect(fetch).not.toHaveBeenCalledWith('/statistics')
     await expect(homepage('user', '?organization=two')).resolves.toMatchObject({
       dashboard: {
-        organization: organizations[1]
+        organization: organizations[1],
+        snapshot: { distribution: null }
       }
     })
     await expect(
