@@ -1,369 +1,141 @@
 <script lang="ts">
-  /* eslint-disable svelte/no-navigation-without-resolve -- table state paths are constructed from the active route */
-  import { replaceState } from '$app/navigation'
-  import { page } from '$app/state'
-
+  import KeyIcon from 'phosphor-svelte/lib/KeyIcon'
+  import {
+    accountRole,
+    userDirectory,
+    userRoleDetails,
+    visibleMemberships
+  } from '$lib/table.js'
+  import DirectoryTable from '$lib/components/DirectoryTable.svelte'
+  import OrganizationPlanPill from '$lib/components/OrganizationPlanPill.svelte'
+  import StatusIconTooltip from '$lib/components/StatusIconTooltip.svelte'
+  import TableList from '$lib/components/TableList.svelte'
   import { getOrganizationId, getUserId } from '$lib/organizations.js'
   import { routes } from '$lib/routes.js'
-  import {
-    getOffset,
-    getSearchField,
-    getSortDirection,
-    getSortField,
-    matchesSearch,
-    tableStatePath
-  } from '$lib/table.js'
-
-  import SearchFilter from '$lib/components/SearchFilter.svelte'
-  import DataTable from '$lib/components/DataTable.svelte'
 
   import type { PageProps } from './$types.js'
-  import type { ConsoleUser } from '$lib/types.js'
 
   let { data }: PageProps = $props()
-
-  const PAGE_SIZE = 20
-  const userSearchFields = ['email', 'name'] as const
-  const userSortFields = ['name', 'email', 'createdAt'] as const
-  type UserSearchField = 'all' | (typeof userSearchFields)[number]
-  type UserSortField = (typeof userSortFields)[number]
-
-  let searchValue = $state(page.url.searchParams.get('q') ?? '')
-  let searchField = $state(getSearchField(page.url, userSearchFields))
-  let offset = $state(getOffset(page.url))
-
-  let sortBy = $state(getSortField(page.url, userSortFields, 'createdAt'))
-  let sortDir = $state(getSortDirection(page.url, 'desc'))
-
-  function replaceTableState({
-    nextSearchValue = searchValue,
-    nextSearchField = searchField,
-    nextSortBy = sortBy,
-    nextSortDir = sortDir,
-    nextOffset = offset
-  }: {
-    nextSearchValue?: string
-    nextSearchField?: UserSearchField
-    nextSortBy?: UserSortField
-    nextSortDir?: typeof sortDir
-    nextOffset?: number
-  } = {}) {
-    const path = tableStatePath('/users', {
-      searchValue: nextSearchValue,
-      searchField: nextSearchField,
-      sortBy: nextSortBy === 'createdAt' ? undefined : nextSortBy,
-      sortDir: nextSortDir === 'desc' ? undefined : nextSortDir,
-      offset: nextOffset
-    })
-
-    if (path !== `${page.url.pathname}${page.url.search}`) {
-      replaceState(path, page.state)
-    }
-  }
-
-  let isFiltering = $derived(searchValue.length > 0)
-  const users = $derived(data.users)
-
-  function getFilteredUsers(users: ConsoleUser[]) {
-    return users.filter((user) => {
-      if (!isFiltering) {
-        return true
-      }
-
-      const normalizedSearchValue = searchValue.toLowerCase()
-
-      if (searchField === 'name') {
-        return matchesSearch(normalizedSearchValue, [user.name])
-      }
-
-      if (searchField === 'email') {
-        return matchesSearch(normalizedSearchValue, [user.email])
-      }
-
-      const organizations = (user.organizations ?? []).map(
-        (membership) => membership.organization.name
-      )
-      const searchableValues = [
-        user.name,
-        user.email,
-        user.role,
-        user.slug,
-        ...organizations
-      ]
-
-      return matchesSearch(normalizedSearchValue, searchableValues)
-    })
-  }
-
-  const filteredUsers = $derived(getFilteredUsers(users))
-  const displayedUsers = $derived.by(() => {
-    const sortedUsers = [...filteredUsers]
-
-    sortedUsers.sort((userA, userB) => {
-      let valueA: number | string
-      let valueB: number | string
-
-      if (sortBy === 'createdAt') {
-        valueA = userA.createdAt ? new Date(userA.createdAt).getTime() : 0
-        valueB = userB.createdAt ? new Date(userB.createdAt).getTime() : 0
-      } else if (sortBy === 'name') {
-        valueA = userA.name ?? ''
-        valueB = userB.name ?? ''
-      } else {
-        valueA = userA.email ?? ''
-        valueB = userB.email ?? ''
-      }
-
-      if (valueA < valueB) {
-        return sortDir === 'asc' ? -1 : 1
-      }
-
-      if (valueA > valueB) {
-        return sortDir === 'asc' ? 1 : -1
-      }
-
-      return 0
-    })
-
-    return sortedUsers.slice(offset, offset + PAGE_SIZE)
-  })
-
-  function search(value: string, field: string) {
-    const nextSearchField =
-      field === 'name' || field === 'email' ? field : 'all'
-
-    searchValue = value
-    searchField = nextSearchField
-    offset = 0
-    replaceTableState({
-      nextSearchValue: value,
-      nextSearchField,
-      nextOffset: 0
-    })
-  }
-
-  function sort(col: UserSortField) {
-    const nextSortBy = col
-    const nextSortDir = sortBy === col && sortDir === 'asc' ? 'desc' : 'asc'
-
-    sortBy = nextSortBy
-    sortDir = nextSortDir
-    offset = 0
-    replaceTableState({
-      nextSortBy,
-      nextSortDir,
-      nextOffset: 0
-    })
-  }
-
-  function prevPage() {
-    const nextOffset = Math.max(0, offset - PAGE_SIZE)
-
-    offset = nextOffset
-    replaceTableState({ nextOffset })
-  }
-
-  function nextPage() {
-    const nextOffset = offset + PAGE_SIZE
-
-    offset = nextOffset
-    replaceTableState({ nextOffset })
-  }
 </script>
 
 <div class="max-w-7xl mx-auto px-4 py-8">
-  <div class="mb-8">
-    <h1 class="text-2xl font-sans font-medium text-black">
-      {data.isAdmin ? 'Manage Users' : 'Users'}
-    </h1>
-  </div>
-
-  <div class="mb-4">
-    <SearchFilter
-      fields={[
-        { value: 'all', label: 'All' },
-        { value: 'email', label: 'Email' },
-        { value: 'name', label: 'Name' }
-      ]}
-      bind:value={searchValue}
-      bind:field={searchField}
-      onsearch={search}
-    />
-  </div>
-
-  {#if users}
-    {@const total = filteredUsers.length}
-    <DataTable>
-      {#snippet thead()}
-        <th class="px-3 py-2 @lg:px-4 text-left">
-          <button
-            type="button"
-            onclick={() => sort('name')}
-            class="font-sans text-xs font-medium text-gray-500 uppercase tracking-wider hover:text-black cursor-pointer"
-          >
-            Name
-            {#if sortBy === 'name'}
-              <span class="ml-1 text-blue-500"
-                >{sortDir === 'asc' ? '↑' : '↓'}</span
-              >
-            {:else}
-              <span class="ml-1 text-gray-300">↕</span>
-            {/if}
-          </button>
-        </th>
-        <th class="px-3 py-2 @lg:px-4 text-left">
-          <button
-            type="button"
-            onclick={() => sort('email')}
-            class="font-sans text-xs font-medium text-gray-500 uppercase tracking-wider hover:text-black cursor-pointer"
-          >
-            Email
-            {#if sortBy === 'email'}
-              <span class="ml-1 text-blue-500"
-                >{sortDir === 'asc' ? '↑' : '↓'}</span
-              >
-            {:else}
-              <span class="ml-1 text-gray-300">↕</span>
-            {/if}
-          </button>
-        </th>
-        <th class="px-3 py-2 @lg:px-4 text-left">
-          <span
-            class="font-sans text-xs font-medium text-gray-500 uppercase tracking-wider"
-            >Role</span
-          >
-        </th>
-        <th class="px-3 py-2 @lg:px-4 text-left">
-          <span
-            class="font-sans text-xs font-medium text-gray-500 uppercase tracking-wider"
-            >Organizations</span
-          >
-        </th>
-        <th class="px-3 py-2 @lg:px-4 text-left">
-          <button
-            type="button"
-            onclick={() => sort('createdAt')}
-            class="font-sans text-xs font-medium text-gray-500 uppercase tracking-wider hover:text-black cursor-pointer"
-          >
-            Created
-            {#if sortBy === 'createdAt'}
-              <span class="ml-1 text-blue-500"
-                >{sortDir === 'asc' ? '↑' : '↓'}</span
-              >
-            {:else}
-              <span class="ml-1 text-gray-300">↕</span>
-            {/if}
-          </button>
-        </th>
-      {/snippet}
-
-      {#snippet tbody()}
-        {#if displayedUsers.length}
-          {#each displayedUsers as user (user.id)}
-            <tr class="hover:bg-gray-50 transition">
-              <td class="px-3 py-2 @lg:px-4 @lg:py-3 whitespace-nowrap">
-                {#if data.isAdmin}
-                  <a
-                    href={routes.user(getUserId(user.id))}
-                    class="font-sans text-sm font-medium hover:text-pink"
-                  >
-                    {user.name || 'N/A'}
-                  </a>
-                {:else}
-                  {user.name || 'N/A'}
-                {/if}
-              </td>
-              <td
-                class="px-3 py-2 @lg:px-4 @lg:py-3 whitespace-nowrap font-sans text-sm text-gray-500"
-              >
-                {user.email}
-              </td>
-              <td class="px-3 py-2 @lg:px-4 @lg:py-3 whitespace-nowrap">
-                {#if user.role === 'admin'}
-                  <span
-                    class="rounded px-2 py-0.5 font-sans text-xs font-medium bg-pink-100 text-pink-700"
-                  >
-                    🛡️ Admin
-                  </span>
-                {:else if user.role === 'collaborator'}
-                  <span
-                    class="rounded px-2 py-0.5 font-sans text-xs font-medium bg-blue-100 text-blue-700"
-                  >
-                    🤝 Collaborator
-                  </span>
-                {:else}
-                  <span
-                    class="rounded px-2 py-0.5 font-sans text-xs font-medium bg-gray-100 text-gray-600"
-                  >
-                    👤 User
-                  </span>
-                {/if}
-              </td>
-              <td class="px-3 py-2 @lg:px-4 @lg:py-3">
-                <div class="flex flex-wrap gap-1">
-                  {#each user.organizations ?? [] as membership (membership.organization.slug)}
-                    <a
-                      href={routes.organization(
-                        getOrganizationId(membership.organization.id)
-                      )}
-                      class="rounded px-2 py-0.5 font-sans text-xs bg-blue-100 text-blue-700 hover:bg-blue-200 transition"
-                    >
-                      {membership.organization.name}
-                    </a>
-                  {/each}
-                </div>
-              </td>
-              <td
-                class="px-3 py-2 @lg:px-4 @lg:py-3 whitespace-nowrap font-sans text-sm text-gray-500"
-              >
-                {user.createdAt
-                  ? new Date(user.createdAt).toLocaleDateString()
-                  : 'Unknown'}
-              </td>
-            </tr>
-          {/each}
-        {:else}
-          <tr>
-            <td
-              colspan="5"
-              class="px-6 py-12 text-center text-gray-400 font-sans text-sm"
-              >No users found</td
+  <DirectoryTable
+    path="/users"
+    title={data.isAdmin ? 'Manage Users' : 'Users'}
+    directory={userDirectory}
+    rows={data.users}
+    minWidth="min-w-[50rem]"
+    columns={[
+      { label: 'User', sort: 'name', sortTitle: 'Sort by name' },
+      { label: 'Role', sort: 'role', width: 'w-36' },
+      {
+        label: 'Organizations',
+        sort: 'organizations',
+        width: 'w-[39%]',
+        sortTitle: 'Sort by number of organizations'
+      },
+      { label: 'Created', sort: 'createdAt', width: 'w-32' }
+    ]}
+  >
+    {#snippet children(user, { filters })}
+      {@const role = userRoleDetails[accountRole(user)]}
+      {@const name =
+        user.name?.trim() || user.email || user.slug || 'Unnamed user'}
+      {@const memberships = visibleMemberships(user, filters.organization)}
+      <tr class="hover:bg-gray-50 transition">
+        <td class="px-3 py-2 @lg:px-4">
+          {#snippet identity()}
+            <span
+              aria-hidden="true"
+              class="relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-blue-50 text-sm font-medium text-blue-700"
             >
-          </tr>
-        {/if}
-      {/snippet}
-    </DataTable>
-
-    {#if !isFiltering && total > PAGE_SIZE}
-      <div
-        class="mt-4 flex items-center justify-between font-sans text-sm text-gray-500"
-      >
-        <span
-          >Showing {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total}</span
-        >
-        <div class="flex gap-2">
-          <button
-            onclick={prevPage}
-            disabled={offset === 0}
-            class="px-3 py-1 border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition"
+              {name.slice(0, 1).toUpperCase()}
+              {#if user.image}
+                <img
+                  src={user.image}
+                  alt=""
+                  loading="lazy"
+                  referrerpolicy="no-referrer"
+                  class="absolute inset-0 size-full object-cover"
+                  onerror={(event) =>
+                    event.currentTarget.classList.add('hidden')}
+                />
+              {/if}
+            </span>
+            <span class="min-w-0">
+              <span
+                title={name}
+                class="block truncate font-medium underline-offset-2 group-hover:underline group-focus-visible:whitespace-normal group-focus-visible:wrap-anywhere"
+                >{name}</span
+              >
+              {#if user.email && user.email !== name}
+                <span
+                  title={user.email}
+                  class="block truncate text-xs text-gray-600 group-focus-visible:whitespace-normal group-focus-visible:wrap-anywhere"
+                  >{user.email}</span
+                >
+              {/if}
+            </span>
+          {/snippet}
+          {#if data.isAdmin}
+            <a
+              href={routes.user(getUserId(user.id))}
+              class="group flex items-center gap-3 rounded-sm focus-visible:outline-pink"
+            >
+              {@render identity()}
+            </a>
+          {:else}
+            <div class="flex items-center gap-3">{@render identity()}</div>
+          {/if}
+        </td>
+        <td class="px-3 py-2 @lg:px-4">
+          <span
+            class={[
+              'inline-flex rounded-full px-2 py-0.5 text-xs font-medium',
+              role.class
+            ]}
           >
-            Previous
-          </button>
-          <button
-            onclick={nextPage}
-            disabled={offset + PAGE_SIZE >= total}
-            class="px-3 py-1 border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition"
-          >
-            Next
-          </button>
-        </div>
-      </div>
-    {/if}
-  {:else}
-    <div
-      class="mb-4 px-4 py-3 bg-red-100 text-red-700 rounded-lg border border-red-200 font-sans text-sm"
-    >
-      Failed to load users
-    </div>
-  {/if}
+            {role.label}
+          </span>
+        </td>
+        <td class="px-3 py-2 @lg:px-4">
+          {#if memberships.length}
+            <TableList items={memberships} label="organizations">
+              {#snippet children({ organization, userRole })}
+                <div class="flex min-w-0 max-w-full items-center gap-1.5">
+                  <a
+                    href={routes.organization(
+                      getOrganizationId(organization.id)
+                    )}
+                    title={organization.name}
+                    class="truncate underline-offset-2 hover:underline focus-visible:whitespace-normal focus-visible:wrap-anywhere"
+                  >
+                    {organization.name}
+                  </a>
+                  {#if userRole === 'owner'}
+                    <StatusIconTooltip label="Organization owner">
+                      <KeyIcon
+                        size={14}
+                        weight="bold"
+                        class="text-gray-600"
+                        aria-hidden="true"
+                      />
+                    </StatusIconTooltip>
+                  {/if}
+                  {#if organization.plan}
+                    <OrganizationPlanPill plan={organization.plan} />
+                  {/if}
+                </div>
+              {/snippet}
+            </TableList>
+          {:else}
+            <span class="text-gray-400">—</span>
+          {/if}
+        </td>
+        <td class="px-3 py-2 @lg:px-4 whitespace-nowrap text-gray-500">
+          {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : '—'}
+        </td>
+      </tr>
+    {/snippet}
+  </DirectoryTable>
 </div>

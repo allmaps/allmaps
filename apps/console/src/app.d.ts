@@ -17,7 +17,9 @@ declare global {
 
     // interface Error {}
     // interface PageData {}
-    // interface PageState {}
+    interface PageState {
+      directoryQuery?: string
+    }
     // interface Platform {}
   }
 }

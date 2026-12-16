@@ -44,6 +44,7 @@ export type ConsoleUser = {
       id: string
       slug: string
       name: string
+      plan?: OrganizationPlan | null
       logo?: string | null
       createdAt?: string
     }
@@ -86,4 +87,16 @@ export type ListSummary = {
 
 export type ListDetail = ListSummary & {
   items: ListItem[]
+}
+
+export type StatisticsOrganizations = {
+  measuredAt: string
+  organizations: {
+    id: string | null
+    name: string
+    plan: OrganizationPlan | null
+    images: number
+    maps: number
+    georeferencedImages: number
+  }[]
 }
