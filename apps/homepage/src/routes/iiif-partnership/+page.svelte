@@ -184,9 +184,9 @@
         <a href="https://creativecommons.org/public-domain/cc0/"
           >CC0 (public domain)</a
         >
-        and published daily as an open dataset. The Allmaps open source packages can
-        be used independently of Allmaps’ infrastructure, i.e. it’s possible to host
-        your own annotations using different licenses.
+        and published weekly as an open dataset. The Allmaps open source packages
+        can be used independently of Allmaps’ infrastructure, i.e. it’s possible to
+        host your own annotations using different licenses.
       </p>
     </BrochureSection>
 

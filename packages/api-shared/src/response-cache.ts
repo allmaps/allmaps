@@ -1,13 +1,14 @@
+import { checkUncachedRead, type ApiRateLimits } from './rate-limit.js'
+
 /** Shared storage for anonymous public reads. Authentication always bypasses it. */
 type ResponseCache = {
   match(request: Request): Promise<Response | undefined>
   put(request: Request, response: Response): Promise<unknown>
 }
 
-type CacheOptions = {
+type CacheOptions = ApiRateLimits & {
   cache: ResponseCache
   namespace: string
-  waitUntil: (promise: Promise<unknown>) => void
 }
 
 const cachePolicyHeader = 'X-Allmaps-Cache-Policy'
@@ -99,20 +100,23 @@ export async function fetchWithPublicCache(
   handle: () => Promise<Response>
 ): Promise<Response> {
   const key = cacheKey(request, options.namespace)
-  if (!key) return withStatus(await handle(), 'BYPASS')
-
-  try {
-    const cached = await options.cache.match(key)
-    const policy = cached?.headers.get(cachePolicyHeader)
-    // Ignore entries whose original browser policy cannot be recovered.
-    if (cached && policy) return withStatus(cached, 'HIT', policy)
-  } catch {
-    // Cache availability must not determine API availability.
-    console.warn('Public response cache lookup failed')
+  if (key) {
+    try {
+      const cached = await options.cache.match(key)
+      const policy = cached?.headers.get(cachePolicyHeader)
+      // Ignore entries whose original browser policy cannot be recovered.
+      if (cached && policy) return withStatus(cached, 'HIT', policy)
+    } catch {
+      // Cache availability must not determine API availability.
+      console.warn('Public response cache lookup failed')
+    }
   }
 
+  const limited = await checkUncachedRead(request, options)
+  if (limited) return withStatus(limited, 'BYPASS')
+
   const response = await handle()
-  if (!isPublicResponse(response)) return withStatus(response, 'BYPASS')
+  if (!key || !isPublicResponse(response)) return withStatus(response, 'BYPASS')
 
   const stored = response.clone()
   const headers = new Headers(stored.headers)

@@ -19,16 +19,23 @@
     "upload": "./scripts/upload.sh",
     "lint": "prettier --ignore-path ../../.gitignore --check src && eslint src --ext .js,.ts",
     "format": "prettier --ignore-path ../../.gitignore --write src",
+    "test": "node --test test/*.test.ts",
     "types": "tsc --noEmit"
   },
   "dependencies": {
     "@allmaps/annotation": "workspace:^",
     "@allmaps/api-shared": "workspace:^",
+    "@allmaps/db": "workspace:^",
     "@allmaps/env": "workspace:^",
     "@allmaps/iiif-parser": "workspace:^",
+    "drizzle-orm": "catalog:",
     "postgres": "catalog:"
   },
   "devDependencies": {
+    "@allmaps/iiif-inspector": "workspace:^",
+    "@electric-sql/pglite": "catalog:",
+    "@electric-sql/pglite-postgis": "catalog:",
+    "@electric-sql/pglite-socket": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",

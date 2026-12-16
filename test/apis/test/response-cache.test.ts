@@ -19,6 +19,8 @@ function harness() {
   )
   const options = {
     cache,
+    readLimit: { limit: vi.fn(async () => ({ success: true })) },
+    iiifUrlLimit: { limit: vi.fn(async () => ({ success: true })) },
     namespace: 'rest-v1',
     waitUntil(promise: Promise<unknown>) {
       writes.push(promise)
@@ -233,6 +235,105 @@ describe('public Worker response cache', () => {
     const response = await h.read()
     expect(response.status).toBe(200)
     expect(h.handle).toHaveBeenCalledTimes(1)
+    warning.mockRestore()
+  })
+})
+
+describe('Worker rate limits', () => {
+  const headers = { 'CF-Connecting-IP': '192.0.2.1' }
+  const lookup = '/?url=https%3A%2F%2Fexample.org%2Fmanifest'
+
+  it('rejects excess IIIF resolutions before the handler, including credentialed requests', async () => {
+    const h = harness()
+    h.options.iiifUrlLimit.limit.mockResolvedValueOnce({ success: false })
+    const response = await h.read(lookup, {
+      headers: { ...headers, Origin: 'https://viewer.example', Cookie: 'a=b' }
+    })
+    expect(response.status).toBe(429)
+    expect(response.headers.get('Retry-After')).toBe('60')
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(
+      'https://viewer.example'
+    )
+    expect(response.headers.get('Access-Control-Expose-Headers')).toBe(
+      'Retry-After'
+    )
+    expect(h.options.iiifUrlLimit.limit).toHaveBeenCalledWith({
+      key: '192.0.2.1'
+    })
+    expect(h.options.readLimit.limit).not.toHaveBeenCalled()
+    expect(h.handle).not.toHaveBeenCalled()
+    expect(h.entries.size).toBe(0)
+    expect((await h.read(lookup, { headers })).status).toBe(200)
+  })
+
+  it('monitors misses and bypasses without blocking or counting cache hits', async () => {
+    const h = harness()
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    h.options.readLimit.limit.mockResolvedValue({ success: false })
+    const first = await h.read('/maps', { headers })
+    expect(first.status).toBe(200)
+    expect(first.headers.get('X-Allmaps-Cache')).toBe('MISS')
+    const hit = await h.read('/maps', { headers })
+    expect(hit.headers.get('X-Allmaps-Cache')).toBe('HIT')
+    expect(h.options.readLimit.limit).toHaveBeenCalledTimes(1)
+    expect((await h.read('/maps/random', { headers })).status).toBe(200)
+    expect(h.options.readLimit.limit).toHaveBeenCalledTimes(2)
+    expect(warning).toHaveBeenCalledWith('Uncached API read threshold exceeded')
+    warning.mockRestore()
+  })
+
+  it('only uses the separate URL limit on Annotations root lookups', async () => {
+    const h = harness()
+    await h.read('/', { headers })
+    await h.read('/?url=', { headers })
+    await h.read('/maps' + lookup, { headers })
+    h.options.iiifUrlLimit.limit.mockResolvedValueOnce({ success: false })
+    const response = await h.read('/?url=&%75rl=example', {
+      method: 'HEAD',
+      headers
+    })
+    expect(response.status).toBe(429)
+    expect(response.body).toBeNull()
+    expect(h.options.readLimit.limit).toHaveBeenCalledTimes(3)
+    expect(h.options.iiifUrlLimit.limit).toHaveBeenCalledTimes(1)
+  })
+
+  it('monitors the REST root even when it has a URL parameter', async () => {
+    const h = harness()
+    const { cache, namespace, readLimit, waitUntil } = h.options
+    const response = await fetchWithPublicCache(
+      new Request(`https://api.example${lookup}`, { headers }),
+      { cache, namespace, readLimit, waitUntil },
+      h.handle
+    )
+    expect(response.status).toBe(200)
+    expect(readLimit.limit).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips auth, internal routes, writes, preflights and requests without Cloudflare IPs', async () => {
+    const h = harness()
+    for (const path of [
+      '/auth/session',
+      '/login/github',
+      '/logout',
+      '/internal/iiif'
+    ]) {
+      await h.read(path, { headers })
+    }
+    await h.read(lookup, { method: 'POST', headers })
+    await h.read(lookup, { method: 'OPTIONS', headers })
+    await h.read(lookup, { headers: { 'X-Forwarded-For': '192.0.2.1' } })
+    expect(h.options.readLimit.limit).not.toHaveBeenCalled()
+    expect(h.options.iiifUrlLimit.limit).not.toHaveBeenCalled()
+  })
+
+  it('keeps serving requests if the rate limiter fails', async () => {
+    const h = harness()
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    h.options.iiifUrlLimit.limit.mockRejectedValueOnce(new Error('unavailable'))
+    expect((await h.read(lookup, { headers })).status).toBe(200)
+    expect(warning).toHaveBeenCalledWith('API rate limit check failed')
     warning.mockRestore()
   })
 })

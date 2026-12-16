@@ -134,6 +134,34 @@ for (const {
   })
 }
 
+describe('full-size image URLs without an explicit size', () => {
+  test('should use full for IIIF Image API 1.x', () => {
+    const image = readJson('image.1.gallica.bnf.12148.btv1b53243704g.f1.json')
+    const parsedImage = Image.parse(image)
+    expect(parsedImage.getImageUrl({})).to.equal(
+      'https://gallica.bnf.fr/iiif/ark:/12148/btv1b53243704g/f1/full/full/0/native.jpg'
+    )
+  })
+
+  test('should use full for IIIF Image API 2.x', () => {
+    const image = readJson('image.2.rp-A136B927DA744CD2BEA9F1A3FF2271BA.json')
+    const parsedImage = Image.parse(image)
+    expect(parsedImage.getImageUrl({})).to.equal(
+      'https://rotterdamspubliek.nl/iiif/A136B927DA744CD2BEA9F1A3FF2271BA/full/full/0/default.jpg'
+    )
+  })
+
+  test('should use max for IIIF Image API 3.x', () => {
+    const image = readJson(
+      'image.3.918ecd18c2592080851777620de9bcb5-gottingen.json'
+    )
+    const parsedImage = Image.parse(image)
+    expect(parsedImage.getImageUrl({})).to.equal(
+      'https://iiif.io/api/image/3.0/example/reference/918ecd18c2592080851777620de9bcb5-gottingen/full/max/0/default.webp'
+    )
+  })
+})
+
 describe('preferred formats for embedded image', () => {
   const imageUrlBase =
     'https://iiif.io/api/image/3.0/example/reference/918ecd18c2592080851777620de9bcb5-gottingen'

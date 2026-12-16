@@ -9,7 +9,10 @@ import { solveIndependentlyPseudoInverse } from '../shared/solve-functions.js'
 
 import type { Point, Size } from '@allmaps/types'
 
-import type { TransformationType } from '../shared/types.js'
+import type {
+  TransformationDataAsFloat64Array,
+  TransformationType
+} from '../shared/types.js'
 
 export abstract class BasePolynomialTransformation extends BaseIndependentLinearWeightsTransformation {
   coefsArrayMatrices: [number[][], number[][]]
@@ -54,10 +57,10 @@ export abstract class BasePolynomialTransformation extends BaseIndependentLinear
     this.coefsArrayMatrixSize = arrayMatrixSize(this.coefsArrayMatrix)
   }
 
-  getDestinationPointsArrays(): [number[], number[]] {
+  getTranslatedDestinationPointsArrays(): [number[], number[]] {
     return [
-      this.destinationPoints.map((value) => value[0]),
-      this.destinationPoints.map((value) => value[1])
+      this.translatedDestinationPoints.map((point) => point[0]),
+      this.translatedDestinationPoints.map((point) => point[1])
     ]
   }
 
@@ -69,7 +72,7 @@ export abstract class BasePolynomialTransformation extends BaseIndependentLinear
     )
     for (let i = 0; i < this.pointCount; i++) {
       pasteArrayMatrixInPlace(coefsArrayArray, i, 0, [
-        this.getSourcePointCoefsArray(this.sourcePoints[i])
+        this.getTranslatedSourcePointCoefsArray(this.translatedSourcePoints[i])
       ])
     }
 
@@ -79,20 +82,18 @@ export abstract class BasePolynomialTransformation extends BaseIndependentLinear
   solve() {
     this.weightsArrays = solveIndependentlyPseudoInverse(
       this.coefsArrayMatrix,
-      this.destinationPointsArrays
+      this.translatedDestinationPointsArrays
     )
   }
 
-  getTransformationDataAsFloat64Array(): {
-    weights: Float64Array
-    sourcePoints: Float64Array
-  } {
+  getTransformationDataAsFloat64Array(): TransformationDataAsFloat64Array {
     const weightsArrays = this.getWeightsArrays()
 
     // Polynomial: [wx[0], wx[1], ..., wy[0], wy[1], ...]
     return {
       weights: new Float64Array([...weightsArrays[0], ...weightsArrays[1]]),
-      sourcePoints: new Float64Array(0)
+      sourcePoints: new Float64Array(0),
+      ...this.getMidPointsAsFloat64Arrays()
     }
   }
 }

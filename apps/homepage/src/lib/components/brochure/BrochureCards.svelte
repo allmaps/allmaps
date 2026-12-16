@@ -86,7 +86,7 @@
       <p>
         All georeference data created with Allmaps is <a
           class="underline text-blue"
-          href="/data">published daily</a
+          href="/data">published weekly</a
         > as an openly licensed dataset. Its open source packages can be tailored
         to existing workflows and institutional requirements.
       </p>

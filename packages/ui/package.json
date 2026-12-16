@@ -59,10 +59,20 @@
     "./geocoder": "./dist/geocoder.js",
     "./projections": "./dist/projections.js",
     "./css/*": "./dist/css/*",
+    "./combobox": {
+      "types": "./dist/combobox.d.ts",
+      "svelte": "./dist/combobox.js",
+      "default": "./dist/combobox.js"
+    },
     "./dropzone": {
       "types": "./dist/dropzone.d.ts",
       "svelte": "./dist/dropzone.js",
       "default": "./dist/dropzone.js"
+    },
+    "./pagination": {
+      "types": "./dist/pagination.d.ts",
+      "svelte": "./dist/pagination.js",
+      "default": "./dist/pagination.js"
     },
     "./select": {
       "types": "./dist/select.d.ts",

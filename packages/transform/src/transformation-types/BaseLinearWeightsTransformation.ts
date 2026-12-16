@@ -11,7 +11,7 @@ import type { TransformationType } from '../shared/types.js'
  * For transformations where the system of equations for x and y are independent and can hence be solved separately, a dedicated class exists.
  */
 export abstract class BaseLinearWeightsTransformation extends BaseTransformation {
-  destinationPointsArrays: [number[], number[]]
+  translatedDestinationPointsArrays: [number[], number[]]
 
   abstract weightsArrays?: [number[], number[]]
 
@@ -23,7 +23,8 @@ export abstract class BaseLinearWeightsTransformation extends BaseTransformation
   ) {
     super(sourcePoints, destinationPoints, type, pointCountMinimum)
 
-    this.destinationPointsArrays = this.getDestinationPointsArrays()
+    this.translatedDestinationPointsArrays =
+      this.getTranslatedDestinationPointsArrays()
   }
 
   getWeightsArrays(): [number[], number[]] {
@@ -38,9 +39,11 @@ export abstract class BaseLinearWeightsTransformation extends BaseTransformation
     return this.weightsArrays
   }
 
-  abstract getDestinationPointsArrays(): [number[], number[]]
+  abstract getTranslatedDestinationPointsArrays(): [number[], number[]]
 
   abstract getCoefsArrayMatrices(): [number[][], number[][]]
 
-  abstract getSourcePointCoefsArrays(sourcePoint: Point): [number[], number[]]
+  abstract getTranslatedSourcePointCoefsArrays(
+    translatedSourcePoint: Point
+  ): [number[], number[]]
 }

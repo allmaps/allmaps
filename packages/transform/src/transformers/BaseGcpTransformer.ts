@@ -44,11 +44,6 @@ import {
   generalGcpToPointForBackward,
   invertGeneralGcp
 } from '../shared/conversion-functions.js'
-import {
-  invertHelmertWeightsArrays,
-  invertPolynomial1WeightsArrays,
-  invertStraightMeasures
-} from '../shared/inversion-functions.js'
 
 import type {
   Point,
@@ -156,53 +151,12 @@ export abstract class BaseGcpTransformer {
    */
   protected getBackwardTransformationInternal(): BaseTransformation {
     if (!this.backwardTransformation) {
-      if (this.type === 'straight') {
-        const forwardHelmertTransformation = new Helmert(
-          this.sourcePointsInternal,
-          this.destinationPointsInternal
-        )
-        this.backwardTransformation = new Straight(
-          this.destinationPointsInternal,
-          this.sourcePointsInternal,
-          invertStraightMeasures(
-            forwardHelmertTransformation.getMeasures(),
-            this.sourcePointsInternal,
-            this.destinationPointsInternal
-          )
-        )
-      } else if (this.type === 'helmert') {
-        const forwardHelmertTransformation =
-          this.getForwardTransformationInternal() as Helmert
-        const forwardHelmertTransformationWeightsArrays =
-          forwardHelmertTransformation.getWeightsArrays()
-        const backwardHelmertTransformationWeightsArrays =
-          invertHelmertWeightsArrays(forwardHelmertTransformationWeightsArrays)
-        this.backwardTransformation = new Helmert(
-          this.destinationPointsInternal,
-          this.sourcePointsInternal,
-          backwardHelmertTransformationWeightsArrays[0]
-        )
-      } else if (this.type === 'polynomial' || this.type === 'polynomial1') {
-        const forwardPolynomial1Transformation =
-          this.getForwardTransformationInternal() as Helmert
-        const forwardPolynomial1TransformationWeightsArrays =
-          forwardPolynomial1Transformation.getWeightsArrays()
-        const backwardPolynomial1TransformationWeightsArrays =
-          invertPolynomial1WeightsArrays(
-            forwardPolynomial1TransformationWeightsArrays
-          )
-        this.backwardTransformation = new Polynomial1(
-          this.destinationPointsInternal,
-          this.sourcePointsInternal,
-          backwardPolynomial1TransformationWeightsArrays
-        )
-      } else {
-        // By default just invert source and destination
-        this.backwardTransformation = this.createTransformation(
+      this.backwardTransformation =
+        this.getForwardTransformationInternal().getInverseTransformation() ??
+        this.createTransformation(
           this.destinationPointsInternal,
           this.sourcePointsInternal
         )
-      }
     }
     return this.backwardTransformation
   }
@@ -507,7 +461,7 @@ export abstract class BaseGcpTransformer {
       ? flipY(point)
       : point
     source = generalGcpTransformOptions.preForward(source)
-    let destination = forwardTransformation.evaluateFunction(source)
+    let destination = forwardTransformation.evaluateTransformation(source)
     destination = generalGcpTransformOptions.postForward(destination)
 
     let partialDerivativeX = undefined
@@ -550,7 +504,7 @@ export abstract class BaseGcpTransformer {
     const backwardTransformation = this.getBackwardTransformationInternal()
 
     const destination = generalGcpTransformOptions.preBackward(point)
-    let source = backwardTransformation.evaluateFunction(destination)
+    let source = backwardTransformation.evaluateTransformation(destination)
     // apply differentHandedness here again, so it has been applied twice in total and is undone now.
     source = generalGcpTransformOptions.postBackward(source)
     source = this.transformerOptions.differentHandedness
