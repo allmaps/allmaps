@@ -1,0 +1,41 @@
+---
+title: Pagination
+description: Navigate a collection by page number or step through cursor results.
+sections: [Playground, Usage, Props]
+---
+
+import UsageCode from '../../../starlight/components/UsageCode.astro'
+import ComponentPage from '../../../starlight/components/ComponentPage.astro'
+import PaginationPlayground, {
+  formatUsage
+} from '../../../starlight/components/PaginationPlayground.svelte'
+
+<ComponentPage>
+<div slot="playground">
+
+<PaginationPlayground client:load />
+
+</div>
+<div slot="usage">
+
+The first page has index `0` and displays **1**. Use `page * perPage` as the start of a slice and `(page + 1) * perPage` as its end.
+
+<UsageCode live code={formatUsage()} />
+
+When the server returns a next cursor without a total, set `count={null}` and pass `hasNext`. The pager shows the current page and adjacent steps. Keep the cursors in the application and update the page when the new results arrive.
+
+</div>
+<div slot="props">
+
+| Prop                                       | Description                                              |
+| ------------------------------------------ | -------------------------------------------------------- |
+| `page`                                     | Bindable zero-based page index. Defaults to `0`.         |
+| `count`                                    | Total item count, or `null` for cursor navigation.       |
+| `perPage`                                  | Items per page. Defaults to `25`.                        |
+| `hasNext`                                  | Enables the next step when the total is unknown.         |
+| `onPageChange`                             | Receives the new zero-based page index.                  |
+| `disabled`                                 | Prevents navigation while a request is pending.          |
+| `aria-label`, `previousLabel`, `nextLabel` | Names for the navigation landmark and its step controls. |
+
+</div>
+</ComponentPage>

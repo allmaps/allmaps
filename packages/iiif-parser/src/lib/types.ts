@@ -30,6 +30,8 @@ export type MetadataItem = {
 export type Metadata = MetadataItem[]
 
 export type FetchNextItemOptions = {
+  /** Also skip the original request URL when the collection declares another ID. */
+  sourceUrl?: string
   maxDepth?: number
   fetchCollections?: boolean
   fetchManifests?: boolean

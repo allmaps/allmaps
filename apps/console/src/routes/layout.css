@@ -1,3 +1,5 @@
+@layer ui-sdk;
+
 @import '@allmaps/tailwind';
 
 @config '../../tailwind.config.ts';

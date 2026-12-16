@@ -31,6 +31,13 @@
         "EMAIL_OTP_ADMIN_ONLY": "true",
         "EMAIL_OTP_BANNER_TEXT": "Develop"
       },
+      "ratelimits": [
+        {
+          "name": "API_READ_LIMIT",
+          "namespace_id": "2001",
+          "simple": { "limit": 120, "period": 60 }
+        }
+      ],
       "hyperdrive": [
         {
           "binding": "HYPERDRIVE",
@@ -53,6 +60,13 @@
     "PUBLIC_HOMEPAGE_BASE_URL": "https://allmaps.org",
     "EMAIL_FROM": "noreply@allmaps.org"
   },
+  "ratelimits": [
+    {
+      "name": "API_READ_LIMIT",
+      "namespace_id": "1001",
+      "simple": { "limit": 120, "period": 60 }
+    }
+  ],
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",

@@ -1,7 +1,10 @@
 <script lang="ts">
   /* eslint-disable svelte/no-navigation-without-resolve -- annotation and viewer links are external */
+  import { Button } from '@allmaps/ui/button'
+  import { Input } from '@allmaps/ui/input'
   import { invalidateAll } from '$app/navigation'
   import { page } from '$app/state'
+  import DetailHeading from '$lib/components/DetailHeading.svelte'
 
   import {
     addListItemByUrlForm,
@@ -112,12 +115,11 @@
 </script>
 
 <div class="max-w-4xl mx-auto px-4 py-8">
-  <div class="mb-8">
-    <h1 class="text-3xl font-bold">{list.label || list.name}</h1>
-    {#if list.label}
-      <p class="text-sm text-gray-400 font-mono mt-1">{list.name}</p>
-    {/if}
-  </div>
+  <DetailHeading
+    back="/profile/lists"
+    title={list.label || list.name}
+    subtitle={list.label ? list.name : undefined}
+  />
 
   {#if listUrl && listViewerUrl}
     <div class="bg-white rounded-lg shadow p-6 mb-6">
@@ -130,14 +132,15 @@
       >
         {listUrl}
       </a>
-      <a
+      <Button
         href={listViewerUrl}
         target="_blank"
         rel="noopener noreferrer"
-        class="inline-block mt-4 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+        variant="primary"
+        class="mt-4"
       >
         Open in Allmaps Viewer
-      </a>
+      </Button>
     </div>
   {/if}
 
@@ -147,21 +150,21 @@
       <h2 class="text-xl font-semibold mb-3">List Name</h2>
       <form {...renameListForm} class="space-y-3">
         <input type="hidden" name="listId" value={listId} />
-        <input
+        <Input
           type="text"
           name="name"
           value={list.name}
           required
-          class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+          aria-label="List name"
         />
         <div class="flex items-center gap-3">
-          <button
+          <Button
             type="submit"
             disabled={!!renameListForm.pending}
-            class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            variant="primary"
           >
             {renameListForm.pending ? 'Saving...' : 'Save name'}
-          </button>
+          </Button>
           {#if renameListForm.result}
             <p class="text-sm text-green-600">List name updated</p>
           {/if}
@@ -187,20 +190,21 @@
       class="flex gap-2"
     >
       <input type="hidden" name="listId" value={listId} />
-      <input
+      <Input
         type="url"
         name="url"
         required
         placeholder="https://annotations.allmaps.org/maps/d9474a8524a4309d"
-        class="flex-1 px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-sm"
+        class="flex-1 font-mono text-sm"
+        aria-label="Annotation URL"
       />
-      <button
+      <Button
         type="submit"
         disabled={!!addListItemByUrlForm.pending}
-        class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+        variant="primary"
       >
         {addListItemByUrlForm.pending ? 'Adding...' : 'Add'}
-      </button>
+      </Button>
     </form>
     {#if addListItemByUrlForm.result?.success}
       <p class="mt-2 text-sm text-green-600">Added successfully</p>
@@ -222,7 +226,7 @@
           {@const title = itemTitle(item)}
           {@const key = itemId(item)}
           <div
-            class="flex items-center gap-3 px-3 py-2 rounded border border-gray-200"
+            class="flex flex-wrap items-center gap-3 px-3 py-2 rounded border border-gray-200"
           >
             <span
               class="text-xs px-2 py-0.5 rounded font-medium shrink-0 {itemType(
@@ -237,7 +241,7 @@
             >
               {itemType(item)}
             </span>
-            <div class="flex-1 min-w-0">
+            <div class="min-w-0 flex-1 basis-32">
               <p class="text-sm font-mono text-gray-700 truncate">{key}</p>
               {#if title}
                 <p class="text-sm text-gray-600 truncate">{title}</p>
@@ -257,14 +261,14 @@
             >
               View ↗
             </a>
-            <button
+            <Button
               onclick={() => removeItem(item)}
               disabled={removingItem === key}
-              class="text-xs text-red-500 hover:text-red-700 shrink-0 disabled:opacity-40 cursor-pointer"
+              variant="destructive"
               title="Remove from list"
             >
               {removingItem === key ? '…' : 'Remove'}
-            </button>
+            </Button>
           </div>
         {/each}
       </div>

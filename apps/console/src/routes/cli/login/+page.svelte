@@ -1,11 +1,13 @@
 <script lang="ts">
+  import { Button } from '@allmaps/ui/button'
+  import { Input } from '@allmaps/ui/input'
   import { LoginDialog } from '@allmaps/ui/auth'
   import { enhance } from '$app/forms'
   import type { PageProps } from './$types.js'
 
   let { data, form }: PageProps = $props()
   let loginOpen = $state(false)
-  let loginButton = $state<HTMLButtonElement>()
+  let loginButton = $state<HTMLButtonElement | HTMLAnchorElement | null>(null)
   let submitting = $state(false)
   const problem = $derived(form?.problem ?? data.problem)
   const displayCode = $derived(
@@ -28,10 +30,11 @@
   {:else if !data.user}
     <h1 class="text-2xl font-semibold">Sign in to Allmaps CLI</h1>
     <p class="mt-4">Log in to review the code from your terminal.</p>
-    <button
-      class="mt-6 rounded bg-blue-600 px-5 py-3 text-white"
-      bind:this={loginButton}
-      onclick={() => (loginOpen = true)}>Log in to Allmaps</button
+    <Button
+      variant="primary"
+      class="mt-6"
+      bind:ref={loginButton}
+      onclick={() => (loginOpen = true)}>Log in to Allmaps</Button
     >
     <LoginDialog
       bind:open={loginOpen}
@@ -72,17 +75,15 @@
         }}
       >
         <input type="hidden" name="userCode" value={data.userCode} />
-        <button
-          class="rounded bg-blue-600 px-5 py-3 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+        <Button
+          variant="primary"
+          type="submit"
           name="decision"
           value="approve"
-          disabled={submitting}>Approve login</button
+          disabled={submitting}>Approve login</Button
         >
-        <button
-          class="rounded border border-gray-300 px-5 py-3 hover:bg-gray-100 disabled:opacity-50"
-          name="decision"
-          value="deny"
-          disabled={submitting}>Deny</button
+        <Button type="submit" name="decision" value="deny" disabled={submitting}
+          >Deny</Button
         >
       </form>
     {:else}
@@ -91,19 +92,16 @@
         <label for="user-code" class="block"
           >Enter the code from your terminal</label
         >
-        <input
+        <Input
           id="user-code"
           name="user_code"
-          class="w-full rounded border border-gray-300 px-4 py-3 font-mono uppercase"
+          class="font-mono uppercase"
           placeholder="ABCD-EFGH"
           autocomplete="off"
           required
-          maxlength="9"
+          maxlength={9}
         />
-        <button
-          class="rounded bg-blue-600 px-5 py-3 font-medium text-white hover:bg-blue-700"
-          >Continue</button
-        >
+        <Button variant="primary" type="submit">Continue</Button>
       </form>
     {/if}
   {/if}

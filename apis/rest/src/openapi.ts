@@ -74,6 +74,14 @@ export const resourceLimitSchema = t.Optional(
   })
 )
 
+export const directoryLimitSchema = t.Optional(
+  t.Number({
+    description:
+      'Maximum number of records to return. Allmaps admins and collaborators can use -1 without a cursor to return all matching records.',
+    examples: [20, -1]
+  })
+)
+
 export const archiveResponses = {
   200: {
     description: 'Archived successfully.',

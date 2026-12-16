@@ -1,11 +1,12 @@
 import { command, getRequestEvent } from '$app/server'
-import { error, isHttpError } from '@sveltejs/kit'
+import { error } from '@sveltejs/kit'
 import { z } from 'zod'
 
 import { validateGeoreferencedMap } from '@allmaps/annotation'
 import { generateId } from '@allmaps/id'
 
-import { restFetch } from '$lib/server/rest.js'
+import { getConsoleAccess } from '$lib/server/access.js'
+import { restFetch, restResponse } from '$lib/server/rest.js'
 import {
   importedImageResult,
   MAP_IMPORT_BATCH_SIZE,
@@ -36,34 +37,23 @@ const freshRead = { headers: { 'Cache-Control': 'no-cache, no-store' } }
 
 async function requireAdmin() {
   const session = await getRequestEvent().locals.getConsoleSession()
-  if (session?.user?.role !== 'admin') {
+  if (!getConsoleAccess(session?.user?.role).isAdmin) {
     error(403, 'Administrator access required')
   }
 }
 
-function isMissingImage(cause: unknown, imageId: string) {
-  if (!isHttpError(cause, 404)) return false
-  try {
-    return (
-      JSON.parse(cause.body.message)?.error === `Image not found: ${imageId}`
-    )
-  } catch {
-    return false
-  }
-}
-
 async function getExistingMaps(imageId: string): Promise<ExistingMaps> {
-  try {
-    const image = existingImageSchema.parse(
-      await restFetch(`/images/${imageId}`, freshRead)
-    )
-    return { existingMapCount: image.maps.length }
-  } catch (cause) {
-    if (isMissingImage(cause, imageId)) {
+  const response = await restResponse(`/images/${imageId}`, freshRead)
+  if (response.status === 404) {
+    // Only the API's explicit missing-image response means it is safe to add maps.
+    const body = z.object({ error: z.string() }).parse(await response.json())
+    if (body.error === `Image not found: ${imageId}`)
       return { existingMapCount: 0 }
-    }
-    throw cause
   }
+  if (!response.ok)
+    throw new Error(`Could not check existing maps (HTTP ${response.status})`)
+  const image = existingImageSchema.parse(await response.json())
+  return { existingMapCount: image.maps.length }
 }
 
 async function mapInBatches<Input, Output>(
@@ -132,7 +122,7 @@ export const importMaps = command(
           }
 
           const response = await restFetch(
-            overwriteExisting ? '/maps' : '/maps/if-empty',
+            overwriteExisting ? '/maps' : '/maps?overwrite=false',
             {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },

@@ -47,6 +47,7 @@ export default {
       request,
       {
         cache: caches.default,
+        readLimit: bindings.API_READ_LIMIT,
         namespace: 'rest-v7',
         waitUntil: (promise) => executionContext.waitUntil(promise)
       },

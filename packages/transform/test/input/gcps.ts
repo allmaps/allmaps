@@ -43,6 +43,18 @@ export const generalGcps3Polynomial: GeneralGcp[] = [
   }
 ]
 
+export const generalGcps9Polynomial2: GeneralGcp[] = [
+  { source: [620, 205], destination: [-7910800, 5215800] },
+  { source: [3110, 250], destination: [-7910000, 5215800] },
+  { source: [5730, 405], destination: [-7909200, 5215800] },
+  { source: [465, 2245], destination: [-7910800, 5215000] },
+  { source: [3000, 2250], destination: [-7910000, 5215000] },
+  { source: [5665, 2365], destination: [-7909200, 5215000] },
+  { source: [370, 4185], destination: [-7910800, 5214200] },
+  { source: [2950, 4150], destination: [-7910000, 5214200] },
+  { source: [5660, 4225], destination: [-7909200, 5214200] }
+]
+
 export const gcps3: Gcp[] = [
   {
     resource: [518, 991],

@@ -31,7 +31,7 @@
     "@typescript/native": "catalog:",
     "vitest": "catalog:",
     "@types/ws": "^8.5.5",
-    "ws": "^8.13.0",
+    "ws": "^8.23.2",
     "commander": "catalog:",
     "@commander-js/extra-typings": "catalog:"
   }

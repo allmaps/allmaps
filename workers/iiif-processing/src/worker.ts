@@ -128,7 +128,7 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
       const savedUris = await step.do('Save maps to Live', async () => {
         const target = liveMapTarget(this.env)
         if (task.type === 'save-maps-if-empty') {
-          target.url += '/if-empty'
+          target.url += '?overwrite=false'
           const saved = await saveMapsToLive(target, task.maps)
           if (
             !Array.isArray(saved) ||

@@ -80,7 +80,7 @@ export async function queryMaps(
   const selection = {
     where: {
       archived: { eq: excludeArchived ? false : undefined },
-      ...mapFilters(params),
+      ...mapFilters(db, params),
       AND: [
         ...(pagination?.cursor
           ? [
@@ -160,6 +160,7 @@ export async function queryMaps(
     !params.randomMapId &&
     !image.domain.eq &&
     !image.canvases &&
+    !params.manifestDomain &&
     !image.organizationUrl
       ? spatialPageKeys(selection.limit)
       : undefined

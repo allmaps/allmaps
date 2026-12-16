@@ -30,10 +30,15 @@ export abstract class BaseIndependentLinearWeightsTransformation extends BaseLin
 
   abstract getCoefsArrayMatrix(): number[][]
 
-  getSourcePointCoefsArrays(sourcePoint: Point): [number[], number[]] {
-    const sourcePointCoefsArray = this.getSourcePointCoefsArray(sourcePoint)
-    return [sourcePointCoefsArray, sourcePointCoefsArray]
+  getTranslatedSourcePointCoefsArrays(
+    translatedSourcePoint: Point
+  ): [number[], number[]] {
+    const translatedSourcePointCoefsArray =
+      this.getTranslatedSourcePointCoefsArray(translatedSourcePoint)
+    return [translatedSourcePointCoefsArray, translatedSourcePointCoefsArray]
   }
 
-  abstract getSourcePointCoefsArray(sourcePoint: Point): number[]
+  abstract getTranslatedSourcePointCoefsArray(
+    translatedSourcePoint: Point
+  ): number[]
 }

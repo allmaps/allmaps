@@ -9,29 +9,29 @@ export type { OrganizationPlan }
 export const organizationPlanDetails = {
   contributor: {
     label: 'Contributor',
-    icon: '🤝',
+    dotClass: 'bg-blue',
     class: 'bg-blue-100 text-blue-700'
   },
   supporter: {
     label: 'Supporter',
-    icon: '🌱',
+    dotClass: 'bg-green',
     class: 'bg-green-100 text-green-700'
   },
   innovator: {
     label: 'Innovator',
-    icon: '🚀',
-    class: 'bg-purple-100 text-purple-700'
+    dotClass: 'bg-pink',
+    class: 'bg-pink-100 text-pink-700'
   }
 } satisfies Record<
   OrganizationPlan,
-  { label: string; icon: string; class: string }
+  { label: string; dotClass: string; class: string }
 >
 
 export const organizationPlanItems = [
   { value: '', label: '— No plan' },
   ...ORGANIZATION_PLANS.map((plan) => ({
     value: plan,
-    label: `${organizationPlanDetails[plan].icon} ${organizationPlanDetails[plan].label}`
+    label: organizationPlanDetails[plan].label
   }))
 ]
 

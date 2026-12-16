@@ -11,9 +11,11 @@ import {
 } from './auth.js'
 
 import { ResponseError } from '../shared/errors.js'
-import { clampLimit } from '../shared/limits.js'
+import { clampLimit, directoryLimit } from '../shared/limits.js'
 import { normalizeDomain } from '../shared/urls.js'
 
+import { DIRECTORY_ORDER, type OrganizationOrdering } from '../ordering.js'
+import { ORGANIZATION_PLANS } from '../shared/tiers.js'
 import { paginationWhere } from '../shared/pagination.js'
 import type { Pagination } from '../shared/pagination.js'
 
@@ -41,6 +43,8 @@ type DbOrganization = {
 }
 
 type ListOrganizationsOptions = Partial<OrganizationsQueryParams> & {
+  // The GeoJSON export opts out of directory ordering.
+  ordering?: OrganizationOrdering | null
   pagination?: Pagination
   userRole?: UserRole
 }
@@ -208,14 +212,41 @@ export function fromDbOrganizationWithUsers(
   }
 }
 
+function organizationOrderKey(
+  organizations: typeof authSchema.organizations,
+  sort: OrganizationOrdering['sort'] = DIRECTORY_ORDER.sort
+) {
+  if (sort === 'createdAt') return organizations.createdAt
+  if (sort === 'domains')
+    return sql<number>`(
+      select count(*)::int from ${organizationsSchema.organizationUrls}
+      where ${organizationsSchema.organizationUrls.organizationId} = ${organizations.id}
+        and ${organizationsSchema.organizationUrls.type} = 'domain'
+    )`
+  if (sort === 'members')
+    return sql<number>`(
+      select count(*)::int from ${authSchema.members}
+      where ${authSchema.members.organizationId} = ${organizations.id}
+    )`
+  if (sort !== 'plan') return sql<string>`lower(${organizations[sort]})`
+  // Match the tier order with unassigned plans below Contributor.
+  return sql<number>`coalesce(array_position(array[${sql.join(
+    ORGANIZATION_PLANS.map((plan) => sql`${plan}`),
+    sql`, `
+  )}]::text[], ${organizations.plan}), 0)`
+}
+
 function getOrganizationsWhere(options: ListOrganizationsOptions) {
   return {
     RAW: options.pagination?.cursor
       ? (organizations: typeof authSchema.organizations) =>
           paginationWhere(
             options.pagination!,
-            [organizations.name, organizations.id],
-            'asc'
+            [
+              organizationOrderKey(organizations, options.ordering?.sort),
+              organizations.id
+            ],
+            options.ordering?.dir ?? DIRECTORY_ORDER.dir
           )!
       : undefined,
     id:
@@ -249,6 +280,44 @@ export async function queryOrganizationUrls(
     )
 }
 
+async function insertOrganizationDomains(
+  tx: DbOrTx,
+  organizationId: string,
+  domains: string[]
+) {
+  if (!domains.length) return []
+  const urls = await tx
+    .insert(organizationsSchema.organizationUrls)
+    .values(
+      domains.map((url) => ({ organizationId, url, type: 'domain' as const }))
+    )
+    .onConflictDoNothing()
+    .returning()
+  if (urls.length !== domains.length) {
+    throw new ResponseError('Domain already linked to an organization', 409)
+  }
+  return urls
+}
+
+export async function addOrganizationDomain(
+  db: Db,
+  restBaseUrl: string,
+  organizationId: string,
+  domain: string
+) {
+  return db.transaction(async (tx) => {
+    const [organization] = await tx
+      .select()
+      .from(authSchema.organizations)
+      .where(eq(authSchema.organizations.id, organizationId))
+      .for('key share')
+    if (!organization) return
+    await insertOrganizationDomains(tx, organizationId, [domain])
+    const urls = await queryOrganizationUrls(tx, organizationId)
+    return fromDbOrganization(restBaseUrl, { ...organization, urls })
+  })
+}
+
 export async function replaceOrganizationUrls(
   db: DbOrTx,
   organizationId: string,
@@ -261,16 +330,7 @@ export async function replaceOrganizationUrls(
         eq(organizationsSchema.organizationUrls.organizationId, organizationId)
       )
 
-    const rows = domains.map((url) => ({
-      id: generateRandomId(),
-      organizationId,
-      url,
-      type: 'domain' as const
-    }))
-
-    if (rows.length > 0) {
-      await tx.insert(organizationsSchema.organizationUrls).values(rows)
-    }
+    await insertOrganizationDomains(tx, organizationId, domains)
   })
 }
 
@@ -281,17 +341,38 @@ async function queryOrganizationPage(
   const rows = await db.query.organizations.findMany({
     with: { urls: true },
     where: getOrganizationsWhere(options),
-    orderBy: (organizations, { asc }) =>
-      options.pagination
-        ? [asc(organizations.name), asc(organizations.id)]
-        : asc(organizations.name),
+    // Select the same key used for ordering and seeking. PostgreSQL handles
+    // case folding, counts, plan ranks and full timestamp precision.
+    extras: options.pagination
+      ? {
+          cursorKey: (organizations) =>
+            sql<string>`(${organizationOrderKey(organizations, options.ordering?.sort)})::text`.as(
+              'cursorKey'
+            )
+        }
+      : undefined,
+    orderBy: (organizations, operators) => {
+      if (options.ordering === null) return operators.asc(organizations.name)
+      const order = operators[options.ordering?.dir ?? DIRECTORY_ORDER.dir]
+      return [
+        order(organizationOrderKey(organizations, options.ordering?.sort)),
+        order(organizations.id)
+      ]
+    },
     limit:
       options.pagination?.fetchLimit ??
-      clampLimit(options.limit, options.userRole)
+      (options.ordering === null
+        ? clampLimit(options.limit, options.userRole)
+        : directoryLimit(options.limit, options.userRole))
   })
-  return options.pagination
-    ? options.pagination.finish(rows, (row) => [row.name, row.id])
-    : rows
+  if (!options.pagination) return rows
+  return options.pagination.finish(rows, (row) => {
+    if (!('cursorKey' in row) || typeof row.cursorKey !== 'string')
+      throw new Error('Missing organization pagination key')
+    const sort = options.ordering?.sort
+    const numeric = sort === 'plan' || sort === 'domains' || sort === 'members'
+    return [numeric ? Number(row.cursorKey) : row.cursorKey, row.id]
+  })
 }
 
 export async function listOrganizations(
@@ -446,35 +527,27 @@ export async function createOrganization(
   }
 ) {
   validateOrganizationName(data.name)
-  const existing = await db
-    .select({ id: authSchema.organizations.id })
-    .from(authSchema.organizations)
-    .where(eq(authSchema.organizations.slug, data.slug))
-
-  if (existing.length > 0) {
-    return null
-  }
-
-  const id = generateRandomId()
-  const [organization] = await db
-    .insert(authSchema.organizations)
-    .values({
-      id,
-      name: data.name,
-      slug: data.slug,
-      logo: data.logo ?? null,
-      homepage: data.homepage ?? null,
-      plan: data.plan ?? null,
-      displayCollections: data.displayCollections ?? false,
-      location: data.location ?? null,
-      createdAt: new Date()
-    })
-    .returning()
-
-  await replaceOrganizationUrls(db, id, data.domains)
-
-  const urls = await queryOrganizationUrls(db, id)
-  return fromDbOrganization(restBaseUrl, { ...organization, urls })
+  return db.transaction(async (tx) => {
+    const id = generateRandomId()
+    const [organization] = await tx
+      .insert(authSchema.organizations)
+      .values({
+        id,
+        name: data.name,
+        slug: data.slug,
+        logo: data.logo ?? null,
+        homepage: data.homepage ?? null,
+        plan: data.plan ?? null,
+        displayCollections: data.displayCollections ?? false,
+        location: data.location ?? null,
+        createdAt: new Date()
+      })
+      .onConflictDoNothing({ target: authSchema.organizations.slug })
+      .returning()
+    if (!organization) return null
+    const urls = await insertOrganizationDomains(tx, id, data.domains ?? [])
+    return fromDbOrganization(restBaseUrl, { ...organization, urls })
+  })
 }
 
 export async function updateOrganization(

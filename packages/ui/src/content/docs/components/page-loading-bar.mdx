@@ -1,0 +1,35 @@
+---
+title: PageLoadingBar
+description: Show a loading bar across the top of the page while the next page loads.
+sections: [Playground, Usage, Props]
+---
+
+import ComponentPage from '../../../starlight/components/ComponentPage.astro'
+import PageLoadingBarPlayground, {
+  formatUsage
+} from '../../../starlight/components/PageLoadingBarPlayground.svelte'
+import UsageCode from '../../../starlight/components/UsageCode.astro'
+
+<ComponentPage>
+<div slot="playground">
+
+<PageLoadingBarPlayground client:load />
+
+</div>
+<div slot="usage">
+
+Render `PageLoadingBar` while a page is loading. The bar stays at the top of the viewport as you scroll and stops pulsing when the user prefers reduced motion.
+
+In a SvelteKit layout, use `navigating` to show the bar when the path changes. This keeps it hidden when only the query string or hash changes.
+
+<UsageCode live code={formatUsage()} />
+
+</div>
+<div slot="props">
+
+| Prop | Behavior |
+| --- | --- |
+| `color` | Choose an Allmaps color. Defaults to `pink`. Also accepts `blue`, `darkblue`, `purple`, `orange`, `red`, `green`, `yellow`, and `gray`. |
+
+</div>
+</ComponentPage>

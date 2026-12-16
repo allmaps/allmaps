@@ -3,6 +3,7 @@ import {
   newArrayMatrix,
   newBlockArrayMatrix,
   pasteArrayMatrixInPlace,
+  translatePoint,
   transposeArrayMatrix
 } from '@allmaps/stdlib'
 
@@ -13,6 +14,7 @@ import { solveIndependentlyInverse } from '../shared/solve-functions.js'
 import type {
   KernelFunction,
   NormFunction,
+  TransformationDataAsFloat64Array,
   TransformationType
 } from '../shared/types.js'
 
@@ -64,13 +66,13 @@ export class RBF extends BaseIndependentLinearWeightsTransformation {
     this.coefsArrayMatrixSize = arrayMatrixSize(this.coefsArrayMatrix)
   }
 
-  getDestinationPointsArrays(): [number[], number[]] {
+  getTranslatedDestinationPointsArrays(): [number[], number[]] {
     return [
-      [...this.destinationPoints, [0, 0], [0, 0], [0, 0]].map(
-        (value) => value[0]
+      [...this.translatedDestinationPoints, [0, 0], [0, 0], [0, 0]].map(
+        (point) => point[0]
       ),
-      [...this.destinationPoints, [0, 0], [0, 0], [0, 0]].map(
-        (value) => value[1]
+      [...this.translatedDestinationPoints, [0, 0], [0, 0], [0, 0]].map(
+        (point) => point[1]
       )
     ]
   }
@@ -82,8 +84,8 @@ export class RBF extends BaseIndependentLinearWeightsTransformation {
     for (let i = 0; i < this.pointCount; i++) {
       for (let j = 0; j < this.pointCount; j++) {
         normsArrayMatrix[i][j] = this.normFunction(
-          this.sourcePoints[i],
-          this.sourcePoints[j]
+          this.translatedSourcePoints[i],
+          this.translatedSourcePoints[j]
         )
       }
     }
@@ -122,7 +124,9 @@ export class RBF extends BaseIndependentLinearWeightsTransformation {
     const affineCoefsArrayMatrix = newArrayMatrix(this.pointCount, 3, 0)
     for (let i = 0; i < this.pointCount; i++) {
       pasteArrayMatrixInPlace(affineCoefsArrayMatrix, i, 0, [
-        Polynomial1.getPolynomial1SourcePointCoefsArray(this.sourcePoints[i])
+        Polynomial1.getPolynomial1TranslatedSourcePointCoefsArray(
+          this.translatedSourcePoints[i]
+        )
       ])
     }
 
@@ -144,22 +148,31 @@ export class RBF extends BaseIndependentLinearWeightsTransformation {
    *
    * The coefsArray has a 1xN kernel part and a 1x3 affine part.
    *
-   * @param sourcePoint
+   * @param translatedSourcePoint
    */
-  getSourcePointCoefsArray(sourcePoint: Point): number[] {
+  getTranslatedSourcePointCoefsArray(translatedSourcePoint: Point): number[] {
     return [
-      ...this.getRbfKernelSourcePointCoefsArray(sourcePoint),
-      ...Polynomial1.getPolynomial1SourcePointCoefsArray(sourcePoint)
+      ...this.getRbfKernelTranslatedSourcePointCoefsArray(
+        translatedSourcePoint
+      ),
+      ...Polynomial1.getPolynomial1TranslatedSourcePointCoefsArray(
+        translatedSourcePoint
+      )
     ]
   }
 
-  getRbfKernelSourcePointCoefsArray(sourcePoint: Point): number[] {
+  getRbfKernelTranslatedSourcePointCoefsArray(
+    translatedSourcePoint: Point
+  ): number[] {
     const kernelSourcePointCoefsArray: number[] = []
 
     for (let i = 0; i < this.pointCount; i++) {
       kernelSourcePointCoefsArray.push(
         this.kernelFunction(
-          this.normFunction(this.sourcePoints[i], sourcePoint),
+          this.normFunction(
+            this.translatedSourcePoints[i],
+            translatedSourcePoint
+          ),
           {
             epsilon: this.epsilon
           }
@@ -192,7 +205,7 @@ export class RBF extends BaseIndependentLinearWeightsTransformation {
   solve() {
     this.weightsArrays = solveIndependentlyInverse(
       this.coefsArrayMatrix,
-      this.destinationPointsArrays
+      this.translatedDestinationPointsArrays
     )
 
     this.processWeightsArrays()
@@ -230,7 +243,13 @@ export class RBF extends BaseIndependentLinearWeightsTransformation {
     return { rbfWeightsArrays, affineWeightsArrays }
   }
 
-  evaluateFunction(newSourcePoint: Point): Point {
+  evaluateTransformation(sourceNewPoint: Point): Point {
+    const translatedSourceNewPoint = translatePoint(
+      sourceNewPoint,
+      this.sourceMidPoint,
+      'subtract'
+    )
+
     const { rbfWeightsArrays, affineWeightsArrays } =
       this.getRbfAndAffineWeightsArrays()
 
@@ -240,28 +259,40 @@ export class RBF extends BaseIndependentLinearWeightsTransformation {
     // and sum the weighted contributions of the input point
     let sum0 = 0
     let sum1 = 0
-    for (let index = 0; index < this.sourcePoints.length; index++) {
-      const dist = this.normFunction(newSourcePoint, this.sourcePoints[index])
+    for (let index = 0; index < this.translatedSourcePoints.length; index++) {
+      const dist = this.normFunction(
+        translatedSourceNewPoint,
+        this.translatedSourcePoints[index]
+      )
       const k = this.kernelFunction(dist, kernelOptions)
       sum0 += k * rbfWeightsArrays[0][index]
       sum1 += k * rbfWeightsArrays[1][index]
     }
 
-    const newDestinationPoint = [
+    const translatedDestinationNewPoint = [
       sum0 +
         affineWeightsArrays[0][0] +
-        affineWeightsArrays[0][1] * newSourcePoint[0] +
-        affineWeightsArrays[0][2] * newSourcePoint[1],
+        affineWeightsArrays[0][1] * translatedSourceNewPoint[0] +
+        affineWeightsArrays[0][2] * translatedSourceNewPoint[1],
       sum1 +
         affineWeightsArrays[1][0] +
-        affineWeightsArrays[1][1] * newSourcePoint[0] +
-        affineWeightsArrays[1][2] * newSourcePoint[1]
+        affineWeightsArrays[1][1] * translatedSourceNewPoint[0] +
+        affineWeightsArrays[1][2] * translatedSourceNewPoint[1]
     ] as Point
 
-    return newDestinationPoint
+    return translatePoint(
+      translatedDestinationNewPoint,
+      this.destinationMidPoint
+    )
   }
 
-  evaluatePartialDerivativeX(newSourcePoint: Point): Point {
+  evaluatePartialDerivativeX(sourceNewPoint: Point): Point {
+    const translatedSourceNewPoint = translatePoint(
+      sourceNewPoint,
+      this.sourceMidPoint,
+      'subtract'
+    )
+
     const { rbfWeightsArrays, affineWeightsArrays } =
       this.getRbfAndAffineWeightsArrays()
 
@@ -269,26 +300,37 @@ export class RBF extends BaseIndependentLinearWeightsTransformation {
 
     let sum0 = 0
     let sum1 = 0
-    for (let index = 0; index < this.sourcePoints.length; index++) {
-      const dist = this.normFunction(newSourcePoint, this.sourcePoints[index])
+    for (let index = 0; index < this.translatedSourcePoints.length; index++) {
+      const dist = this.normFunction(
+        translatedSourceNewPoint,
+        this.translatedSourcePoints[index]
+      )
       if (dist === 0) continue
 
       const k = this.kernelFunction(dist, kernelOptions)
       const term =
-        k * ((newSourcePoint[0] - this.sourcePoints[index][0]) / dist)
+        k *
+        ((translatedSourceNewPoint[0] - this.translatedSourcePoints[index][0]) /
+          dist)
       sum0 += term * rbfWeightsArrays[0][index]
       sum1 += term * rbfWeightsArrays[1][index]
     }
 
-    const newDestinationPointPartDerX = [
+    const translatedDestinationNewPointPartDerX = [
       sum0 + affineWeightsArrays[0][1],
       sum1 + affineWeightsArrays[1][1]
     ] as Point
 
-    return newDestinationPointPartDerX
+    return translatedDestinationNewPointPartDerX
   }
 
-  evaluatePartialDerivativeY(newSourcePoint: Point): Point {
+  evaluatePartialDerivativeY(sourceNewPoint: Point): Point {
+    const translatedSourceNewPoint = translatePoint(
+      sourceNewPoint,
+      this.sourceMidPoint,
+      'subtract'
+    )
+
     const { rbfWeightsArrays, affineWeightsArrays } =
       this.getRbfAndAffineWeightsArrays()
 
@@ -296,13 +338,18 @@ export class RBF extends BaseIndependentLinearWeightsTransformation {
 
     let sum0 = 0
     let sum1 = 0
-    for (let index = 0; index < this.sourcePoints.length; index++) {
-      const dist = this.normFunction(newSourcePoint, this.sourcePoints[index])
+    for (let index = 0; index < this.translatedSourcePoints.length; index++) {
+      const dist = this.normFunction(
+        translatedSourceNewPoint,
+        this.translatedSourcePoints[index]
+      )
       if (dist === 0) continue
 
       const k = this.kernelFunction(dist, kernelOptions)
       const term =
-        k * ((newSourcePoint[1] - this.sourcePoints[index][1]) / dist)
+        k *
+        ((translatedSourceNewPoint[1] - this.translatedSourcePoints[index][1]) /
+          dist)
       sum0 += term * rbfWeightsArrays[0][index]
       sum1 += term * rbfWeightsArrays[1][index]
     }
@@ -315,14 +362,11 @@ export class RBF extends BaseIndependentLinearWeightsTransformation {
     return newDestinationPointPartDerY
   }
 
-  getTransformationDataAsFloat64Array(): {
-    weights: Float64Array
-    sourcePoints: Float64Array
-  } {
+  getTransformationDataAsFloat64Array(): TransformationDataAsFloat64Array {
     const { rbfWeightsArrays, affineWeightsArrays } =
       this.getRbfAndAffineWeightsArrays()
 
-    const n = this.sourcePoints.length
+    const n = this.translatedSourcePoints.length
 
     // Format: [n, rbfWx[n], rbfWy[n], affineWx[3], affineWy[3]]
     const weights = new Float64Array(1 + 2 * n + 6)
@@ -344,13 +388,14 @@ export class RBF extends BaseIndependentLinearWeightsTransformation {
     // Flatten source points
     const flatSourcePoints = new Float64Array(n * 2)
     for (let i = 0; i < n; i++) {
-      flatSourcePoints[i * 2] = this.sourcePoints[i][0]
-      flatSourcePoints[i * 2 + 1] = this.sourcePoints[i][1]
+      flatSourcePoints[i * 2] = this.translatedSourcePoints[i][0]
+      flatSourcePoints[i * 2 + 1] = this.translatedSourcePoints[i][1]
     }
 
     return {
       weights,
-      sourcePoints: flatSourcePoints
+      sourcePoints: flatSourcePoints,
+      ...this.getMidPointsAsFloat64Arrays()
     }
   }
 }

@@ -342,7 +342,12 @@ export class WarpedMapLayer
     const canvas = this.map.getCanvas()
     const viewportSize = [canvas.offsetWidth, canvas.offsetHeight] as Size
 
-    const geoCenterAsLngLat = this.map.getCenter()
+    // Unproject the canvas centre rather than using map.getCenter(),
+    // which is offset by camera padding (map.setPadding, fitBounds, easeTo)
+    const geoCenterAsLngLat = this.map.unproject([
+      viewportSize[0] / 2,
+      viewportSize[1] / 2
+    ])
     const projectedGeoCenter = lonLatToWebMercator([
       geoCenterAsLngLat.lng,
       geoCenterAsLngLat.lat

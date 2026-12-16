@@ -15,15 +15,15 @@ import Matrix, {
  */
 export function solveJointlyPseudoInverse(
   coefsArrayMatrices: [number[][], number[][]],
-  destinationPointsArrays: [number[], number[]]
+  translatedDestinationPointsArrays: [number[], number[]]
 ): number[] {
   const coefsMatrix = new Matrix([
     ...coefsArrayMatrices[0],
     ...coefsArrayMatrices[1]
   ])
   const destinationPointsMatrix = Matrix.columnVector([
-    ...destinationPointsArrays[0],
-    ...destinationPointsArrays[1]
+    ...translatedDestinationPointsArrays[0],
+    ...translatedDestinationPointsArrays[1]
   ])
 
   const pseudoInverseCoefsMatrix = pseudoInverse(coefsMatrix)
@@ -51,12 +51,12 @@ export function solveJointlyPseudoInverse(
  */
 export function solveIndependentlyPseudoInverse(
   coefsArrayMatrix: number[][],
-  destinationPointsArrays: [number[], number[]]
+  translatedDestinationPointsArrays: [number[], number[]]
 ): [number[], number[]] {
   const coefsMatrix = new Matrix(coefsArrayMatrix)
   const destinationPointsMatrices = [
-    Matrix.columnVector(destinationPointsArrays[0]),
-    Matrix.columnVector(destinationPointsArrays[1])
+    Matrix.columnVector(translatedDestinationPointsArrays[0]),
+    Matrix.columnVector(translatedDestinationPointsArrays[1])
   ]
 
   const pseudoInverseCoefsMatrix = pseudoInverse(coefsMatrix)
@@ -85,12 +85,12 @@ export function solveIndependentlyPseudoInverse(
  */
 export function solveIndependentlyInverse(
   coefsArrayMatrix: number[][],
-  destinationPointsArrays: [number[], number[]]
+  translatedDestinationPointsArrays: [number[], number[]]
 ): [number[], number[]] {
   const coefsMatrix = new Matrix(coefsArrayMatrix)
   const destinationPointsMatrices = [
-    Matrix.columnVector(destinationPointsArrays[0]),
-    Matrix.columnVector(destinationPointsArrays[1])
+    Matrix.columnVector(translatedDestinationPointsArrays[0]),
+    Matrix.columnVector(translatedDestinationPointsArrays[1])
   ]
 
   const inverseCoefsMatrix = inverse(coefsMatrix)

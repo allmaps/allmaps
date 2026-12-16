@@ -3,6 +3,33 @@
 See [Hyperdrive setup](../HYPERDRIVE.md) for database connections and local
 development, and [cache policies](../CACHE-POLICIES.md) for the endpoint audit.
 
+## Statistics
+
+The Console homepage reads daily snapshots and activity from the statistics API.
+Signed-in users can list their available organizations with `GET /statistics/scopes`.
+Admins and collaborators can read global counts at `GET /statistics` and the
+organization breakdown at `GET /statistics/organizations`. Organization members,
+admins and collaborators can read `GET /organizations/:organizationId/statistics`.
+Organization totals follow the organization's currently configured domains.
+
+Admins and collaborators can list domains with images or manifests at
+`GET /statistics/domains`. The latest daily snapshot supplies counts and the
+percentage of images georeferenced. Maps count toward the image domain and
+manifests toward their own domain. Organization links reflect current assignments.
+
+Append `/history` to either counts endpoint and pass inclusive UTC dates in
+`from` and `through` plus an `interval` of `day`, `week`, `month` or `year`.
+For example, `GET /statistics/history?from=2026-01-01&through=2026-03-31&interval=month`
+returns one entry per month with recorded data. Ranges are limited to ten years.
+Weeks start on Monday. The first and last periods include only days inside
+the requested range. `availableDays` counts days with data.
+
+Activity counts use the earliest retained records. Each period includes the
+last measured totals (`stockDay` and `measuredAt`), or nulls when only activity
+was backfilled. The snapshot and breakdown endpoints return HTTP 503 before
+the first snapshot. The breakdown includes unassigned domains under a null ID.
+All statistics endpoints require a session and return `private, no-store`.
+
 ## Inferred map year
 
 REST maps can include an inferred year in `_allmaps.year`.
@@ -204,8 +231,9 @@ authentication and permissions.
 
 Administrators can assign the Collaborator role through the Console user profile
 or `POST /auth/admin/set-role`. REST includes `collaborator` as the account's role
-in user and session responses. Collaborators currently have the same access as
-regular users.
+in user and session responses. Collaborators can list user accounts and organizations.
+Listing accounts includes email addresses, memberships and ban details.
+Access to another user’s individual account page remains restricted to admins.
 
 ## API item and page limits
 
@@ -235,12 +263,29 @@ including when the caller reaches their page cap.
 
 | API                  | Collection                              | Supported filters for browsing                                                     |
 | -------------------- | --------------------------------------- | ---------------------------------------------------------------------------------- |
-| REST                 | `/users` (admins)                       | Account directory in creation order                                                |
-| REST                 | `/organizations`                        | Existing directory filters, in organization name order                             |
+| REST                 | `/users` (admins and collaborators)     | Sort by `name`, `email`, `role`, `organizations` or `createdAt`                    |
+| REST                 | `/organizations`                        | Sort by `name`, `plan`, `slug`, `domains`, `members` or `createdAt`                |
 | REST                 | `/organizations/:organizationId/images` | Requires `georeferenced=false`, in image ID order                                  |
 | REST and Annotations | `/maps`                                 | Recent edits, optionally filtered by `modifiedAfter`                               |
 | Annotations          | `/organizations/:slug`                  | Recent organization edits, optionally filtered by `modifiedAfter`                  |
 | Annotations          | `/maps`                                 | `intersects=latitude,longitude` with optional `maxArea`, in descending scale order |
+
+Admins and collaborators can use `limit=-1` on `/users` and `/organizations` to
+return every matching record in one response. Omit `cursor` for these requests.
+Positive limits and other endpoints retain the caps above.
+
+The `organizations`, `domains` and `members` sort keys use counts. Sorting by
+member count requires access to every requested organization's member list.
+
+Both directories default to `sort=name` and `dir=asc`, with or without a cursor.
+Text comparisons ignore case. Set `dir=desc` to reverse the order. For example,
+`/users?sort=createdAt&dir=desc&limit=20&cursor=*`
+starts with the newest accounts. `/organizations?sort=plan&dir=desc&cursor=*`
+lists Innovators, Supporters, Contributors, then organizations without a plan.
+Ties use the record ID in the same direction. Start with `cursor=*` again when
+changing the sort column or direction. For user name and email sorts, the API
+looks up the previous page’s last account by ID to keep personal details out
+of links. If that account is removed, restart pagination.
 
 An ordinary request uses the existing query and item limit. Explicit cursor
 requests on unsupported endpoints or with unsupported filters return HTTP 400.
@@ -300,10 +345,13 @@ refresh an existing IIIF resource.
 Georeference imports through `POST /maps` and `PATCH /maps/:mapId` require an
 Allmaps admin. `POST /maps` validates the complete upload (up to 100 KiB) and
 returns an empty HTTP 202 after the IIIF queue accepts it. The processing Worker
-resolves image services, replaces the maps in Live, and schedules parent manifest
-imports. Concurrent replacements for the same image apply in completion order.
-Use `POST /maps/if-empty` with the same body to skip images that already have
-maps at save time. The Console uses this endpoint for “Import only images without maps”.
+resolves image services, saves maps in Live, and schedules parent manifest imports.
+By default (`overwrite=true`), each upload replaces all maps on each submitted
+image. Concurrent replacements for the same image apply in completion order.
+Use `POST /maps?overwrite=false` with the same body to skip images that already
+have maps at save time. Console uses this option for “Import only images without maps”.
+Invalid or repeated `overwrite` values return HTTP 400 before queueing.
+
 `PATCH /maps/:mapId` waits for Live to save the update and returns the saved map.
 REST, the processing Worker and Live use the same `LIVE_IMPORT_SECRET`.
 See the [Live API setup instructions](../live/README.md#configure-http-imports).

@@ -1,60 +1,88 @@
 <script lang="ts" generics="T extends string">
-  import { Select } from 'bits-ui'
+  import * as Select from '@allmaps/ui/select'
 
-  type Item = { value: T; label: string }
+  import type { Snippet } from 'svelte'
 
   let {
     value = $bindable(),
     items,
-    placeholder = 'Select…',
+    itemContent,
+    itemSuffix,
+    name,
     disabled = false,
     id,
+    'aria-label': ariaLabel,
     onchange,
-    class: className = 'w-full'
+    class: className
   }: {
     value: T
-    items: Item[]
-    placeholder?: string
+    items: readonly { value: T; label: string; shortLabel?: string }[]
+    itemContent?: Snippet<[T, string]>
+    itemSuffix?: Snippet<[T]>
+    name?: string
     disabled?: boolean
     id?: string
+    'aria-label'?: string
     onchange?: (value: T) => void
     class?: string
   } = $props()
 
-  let selectedLabel = $derived(
-    items.find((i) => i.value === value)?.label ?? placeholder
-  )
+  const selected = $derived(items.find((item) => item.value === value))
+
+  function select(next: string) {
+    const item = items.find((item) => item.value === next)
+    if (!item) return
+    value = item.value
+    onchange?.(value)
+  }
 </script>
 
 <Select.Root
   type="single"
-  bind:value
-  onValueChange={(v) => onchange?.(v as T)}
+  {items}
+  {value}
+  {name}
   {disabled}
+  onValueChange={select}
 >
   <Select.Trigger
     {id}
-    class="{className} flex items-center justify-between gap-2 px-3 py-2 border border-gray-300 rounded bg-white text-sm text-left focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+    aria-label={ariaLabel}
+    class={selected?.shortLabel ? '@container ' + (className ?? '') : className}
   >
-    <span>{selectedLabel}</span>
-    <span class="text-gray-400 text-xs">▾</span>
+    {#if selected && itemContent}
+      <Select.Value
+        >{@render itemContent(selected.value, selected.label)}</Select.Value
+      >
+    {:else if selected?.shortLabel}
+      <Select.Value title={selected.label}>
+        <span class="@min-[11.75rem]:hidden">{selected.shortLabel}</span>
+        <span class="@max-[11.75rem]:hidden">{selected.label}</span>
+      </Select.Value>
+    {:else}
+      <Select.Value />
+    {/if}
   </Select.Trigger>
-  <Select.Portal>
-    <Select.Content
-      class="z-50 w-[var(--bits-select-anchor-width)] min-w-[var(--bits-select-anchor-width)] rounded-xl border border-gray-200 bg-white shadow-lg py-1 outline-none"
-      sideOffset={4}
-    >
-      <Select.Viewport>
-        {#each items as item (item.value)}
-          <Select.Item
-            value={item.value}
-            label={item.label}
-            class="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 cursor-pointer select-none outline-none hover:bg-gray-50 data-[highlighted]:bg-gray-50 data-[state=checked]:text-blue-600 data-[state=checked]:font-medium"
-          >
+  <Select.Content>
+    {#each items as item (item.value)}
+      <Select.Item
+        value={item.value}
+        label={item.label}
+        class={itemSuffix ? '[&>.allmaps-select-item-text]:flex-1' : undefined}
+      >
+        <span
+          class={itemSuffix
+            ? 'flex items-center justify-between gap-2'
+            : undefined}
+        >
+          {#if itemContent}
+            {@render itemContent(item.value, item.label)}
+          {:else}
             {item.label}
-          </Select.Item>
-        {/each}
-      </Select.Viewport>
-    </Select.Content>
-  </Select.Portal>
+          {/if}
+          {@render itemSuffix?.(item.value)}
+        </span>
+      </Select.Item>
+    {/each}
+  </Select.Content>
 </Select.Root>

@@ -182,6 +182,8 @@ impl RenderContext {
         transform_type: &str,
         transform_args: &[f64],
         source_points: &[f64],
+        source_mid_point: &[f64],
+        destination_mid_point: &[f64],
         mask_polygon: &[f64],
         canvas_to_geo: &[f64],
         render_min_x: u32,
@@ -222,7 +224,13 @@ impl RenderContext {
             ));
         }
 
-        let transform = Transform::parse(transform_type, transform_args, source_points);
+        let transform = Transform::parse(
+            transform_type,
+            transform_args,
+            source_points,
+            source_mid_point,
+            destination_mid_point,
+        );
 
         render_into(
             &decoded_tiles,
@@ -349,6 +357,8 @@ pub fn render_warped_tile_rgba_direct(
     transform_type: &str,
     transform_args: &[f64],
     source_points: &[f64],
+    source_mid_point: &[f64],
+    destination_mid_point: &[f64],
     mask_polygon: &[f64],
     canvas_to_geo: &[f64],
     output_width: u32,
@@ -383,7 +393,13 @@ pub fn render_warped_tile_rgba_direct(
     }
 
     // Parse transform
-    let transform = Transform::parse(transform_type, transform_args, source_points);
+    let transform = Transform::parse(
+        transform_type,
+        transform_args,
+        source_points,
+        source_mid_point,
+        destination_mid_point,
+    );
 
     // Render and return raw RGBA pixels
     render(
@@ -412,6 +428,8 @@ pub fn render_warped_tile_rgba(
     transform_type: &str,
     transform_args: &[f64],
     source_points: &[f64],
+    source_mid_point: &[f64],
+    destination_mid_point: &[f64],
     mask_polygon: &[f64],
     canvas_to_geo: &[f64],
     output_width: u32,
@@ -457,7 +475,13 @@ pub fn render_warped_tile_rgba(
     }
 
     // Parse transform
-    let transform = Transform::parse(transform_type, transform_args, source_points);
+    let transform = Transform::parse(
+        transform_type,
+        transform_args,
+        source_points,
+        source_mid_point,
+        destination_mid_point,
+    );
 
     // Render and return raw RGBA pixels
     render(
@@ -544,6 +568,8 @@ pub fn render_warped_tile(
     transform_type: &str,
     transform_args: &[f64],
     source_points: &[f64],
+    source_mid_point: &[f64],
+    destination_mid_point: &[f64],
     mask_polygon: &[f64],
     canvas_to_geo: &[f64],
     output_width: u32,
@@ -586,7 +612,13 @@ pub fn render_warped_tile(
     }
 
     // Parse transform
-    let transform = Transform::parse(transform_type, transform_args, source_points);
+    let transform = Transform::parse(
+        transform_type,
+        transform_args,
+        source_points,
+        source_mid_point,
+        destination_mid_point,
+    );
 
     // Render
     let pixels = render(
@@ -616,6 +648,8 @@ pub fn render_warped_tile_webp(
     transform_type: &str,
     transform_args: &[f64],
     source_points: &[f64],
+    source_mid_point: &[f64],
+    destination_mid_point: &[f64],
     mask_polygon: &[f64],
     canvas_to_geo: &[f64],
     output_width: u32,
@@ -658,7 +692,13 @@ pub fn render_warped_tile_webp(
     }
 
     // Parse transform
-    let transform = Transform::parse(transform_type, transform_args, source_points);
+    let transform = Transform::parse(
+        transform_type,
+        transform_args,
+        source_points,
+        source_mid_point,
+        destination_mid_point,
+    );
 
     // Render
     let pixels = render(
@@ -688,6 +728,8 @@ pub fn render_warped_tile_jpeg(
     transform_type: &str,
     transform_args: &[f64],
     source_points: &[f64],
+    source_mid_point: &[f64],
+    destination_mid_point: &[f64],
     mask_polygon: &[f64],
     canvas_to_geo: &[f64],
     output_width: u32,
@@ -731,7 +773,13 @@ pub fn render_warped_tile_jpeg(
     }
 
     // Parse transform
-    let transform = Transform::parse(transform_type, transform_args, source_points);
+    let transform = Transform::parse(
+        transform_type,
+        transform_args,
+        source_points,
+        source_mid_point,
+        destination_mid_point,
+    );
 
     // Render
     let pixels = render(

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { createTestContext } from './helpers/context.ts'
 
-it('enforces organization ownership for imports and limits bypasses through Better Auth', async () => {
+async function setup() {
   const context = await createTestContext({ seed: 'demo' })
   const origin = context.env.PUBLIC_REST_BASE_URL
   const request = (path: string, init?: RequestInit) =>
@@ -18,6 +18,49 @@ it('enforces organization ownership for imports and limits bypasses through Bett
       'Content-Type': 'application/json'
     }
   }
+  return { context, request, login }
+}
+
+it('links one domain without replacing others and rolls back conflicting creation', async () => {
+  const { context, request, login } = await setup()
+  try {
+    const headers = await login('local-admin')
+    const post = (path: string, body: unknown) =>
+      request(path, { method: 'POST', headers, body: JSON.stringify(body) })
+    const create = (slug: string, domains: string[]) =>
+      post('/organizations', { name: slug, slug, domains, plan: null })
+    const first = await create('first-library', ['first.example'])
+    expect(first.status).toBe(200)
+    const organization = await first.json()
+    const path = new URL(organization.id).pathname
+    const domain = 'maps.example'
+    const linked = await post(path + '/domains', { domain })
+    expect(linked.status).toBe(200)
+    expect((await linked.json()).domains.sort()).toEqual([
+      'first.example',
+      domain
+    ])
+    expect((await post(path + '/domains', { domain })).status).toBe(409)
+    const [existing] = context.seedCatalog!.organizations
+    expect(
+      (await post(`/organizations/${existing.id}/domains`, { domain })).status
+    ).toBe(409)
+    expect(
+      (await create('second-library', ['free.example', domain])).status
+    ).toBe(409)
+    const second = await create('second-library', ['free.example'])
+    expect(second.status).toBe(200)
+    expect((await second.json()).domains).toEqual(['free.example'])
+    expect((await create('second-library', [])).status).toBe(409)
+    const lookup = await request('/organizations?domain=' + domain, { headers })
+    expect(await lookup.json()).toMatchObject([{ id: organization.id }])
+  } finally {
+    await context.close()
+  }
+})
+
+it('enforces organization ownership for imports and limits bypasses through Better Auth', async () => {
+  const { context, request, login } = await setup()
   try {
     const catalog = context.seedCatalog!
     const [memberOrganization, ownedOrganization] = catalog.organizations
