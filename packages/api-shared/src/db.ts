@@ -81,6 +81,7 @@ export {
   queryOrganizationById,
   queryOrganizationByIdWithUsers,
   queryOrganizationBySlug,
+  addOrganizationDomain,
   createOrganization,
   updateOrganization,
   deleteOrganization
@@ -109,6 +110,7 @@ export {
 
 export {
   queryStatistics,
+  queryStatisticsDomains,
   queryStatisticsScopes,
   queryStatisticsHistory,
   queryStatisticsOrganizations

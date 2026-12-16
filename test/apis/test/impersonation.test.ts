@@ -106,7 +106,7 @@ describe('Console impersonation', () => {
       }
       expect((await request(start, { userId })).status).toBe(200)
       const active = await session()
-      expect((await request('/users')).status).toBe(401)
+      expect((await request('/users')).status).toBe(403)
       expect(active).toMatchObject({
         user: { id: userId, role: 'user' },
         session: { impersonatedBy: adminId }

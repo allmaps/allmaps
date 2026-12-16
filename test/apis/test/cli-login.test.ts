@@ -126,7 +126,7 @@ describe('CLI login with migrated PGlite and the REST API', () => {
     expect((await request(`/users/${userId}`, undefined, token)).status).toBe(
       200
     )
-    expect((await request('/users', undefined, token)).status).toBe(401)
+    expect((await request('/users', undefined, token)).status).toBe(403)
     expect(
       (await request('/auth/list-sessions', undefined, token)).status
     ).toBe(403)

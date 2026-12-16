@@ -81,6 +81,29 @@ test('moving the range keeps the new page focused and disables the final step', 
   assert.deepEqual(changes, [6, 12])
 })
 
+test('uses named, icon-only arrows around numbered pages', async () => {
+  const changes = await setup(100, 1)
+  for (const label of ['Previous', 'Next']) {
+    const button = control(label)
+    assert.equal(button.textContent.trim(), '')
+    assert.ok(button.querySelector('svg[aria-hidden="true"]'))
+  }
+  control('Previous').click()
+  await tick()
+  assert.equal(control('Page 1').getAttribute('aria-current'), 'page')
+  assert.deepEqual(changes, [0])
+})
+
+for (const count of [0, 20]) {
+  test(`keeps both arrows disabled for ${count} items on a single page`, async () => {
+    await setup(count)
+    assert.equal(document.querySelectorAll('button').length, 3)
+    assert.equal(control('Page 1').getAttribute('aria-current'), 'page')
+    assert.equal(control('Previous').getAttribute('aria-disabled'), 'true')
+    assert.equal(control('Next').getAttribute('aria-disabled'), 'true')
+  })
+}
+
 test('a cursor page only offers adjacent steps and the current page', async () => {
   const changes = await setup(null, 2)
   assert.equal(document.querySelectorAll('button').length, 3)

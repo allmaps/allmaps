@@ -1,10 +1,17 @@
 import { z } from 'zod'
 
-import { appEnvSchema, appPublicEnvSchema } from './fragments.js'
+import {
+  appEnvSchema,
+  appPublicEnvSchema,
+  impersonationOriginSchema
+} from './fragments.js'
 import { parseEnvSchema } from './shared.js'
 
-export const consoleEnvSchema = appEnvSchema
-export const consolePublicEnvSchema = appPublicEnvSchema
+const consoleSettings = {
+  PUBLIC_IMPERSONATION_ORIGIN: impersonationOriginSchema
+}
+export const consoleEnvSchema = appEnvSchema.extend(consoleSettings)
+export const consolePublicEnvSchema = appPublicEnvSchema.extend(consoleSettings)
 
 export type ConsoleEnv = z.infer<typeof consoleEnvSchema>
 export type ConsolePublicEnv = z.infer<typeof consolePublicEnvSchema>

@@ -6,11 +6,19 @@ export type Ordering<Field extends string> = {
 }
 
 export const DIRECTORY_ORDER = { sort: 'name', dir: 'asc' } as const
-export const USER_SORT_FIELDS = ['name', 'email', 'createdAt'] as const
+export const USER_SORT_FIELDS = [
+  'name',
+  'email',
+  'role',
+  'organizations',
+  'createdAt'
+] as const
 export const ORGANIZATION_SORT_FIELDS = [
   'name',
   'plan',
   'slug',
+  'domains',
+  'members',
   'createdAt'
 ] as const
 

@@ -1,0 +1,45 @@
+---
+title: SegmentedControl
+description: Choose one of a few options in a row.
+sections: [Playground, Usage, Props]
+---
+
+import UsageCode from '../../../starlight/components/UsageCode.astro'
+import ComponentPage from '../../../starlight/components/ComponentPage.astro'
+import SegmentedControlPlayground, {
+  formatUsage
+} from '../../../starlight/components/SegmentedControlPlayground.svelte'
+
+<ComponentPage>
+<div slot="playground">
+
+<SegmentedControlPlayground client:load />
+
+</div>
+<div slot="usage">
+
+Use a segmented control when switching options updates the view immediately. Tab focuses the current option. The arrow keys change the selection and skip disabled options.
+
+Each segment displays its label by default. To customize the content, supply a `children(item)` snippet. Keep the label visible or include it as screen-reader text when showing an icon alone. Each segment is already a button, so keep its contents non-interactive.
+
+Set an item's `color` to choose the Allmaps color for its selected text. The selection indicator uses a 10% tint of the same color. Items without a color use `pink`.
+
+Each option has the same width. The indicator slides to the selected option, or moves immediately when the user prefers reduced motion.
+
+<UsageCode live code={formatUsage()} />
+
+</div>
+<div slot="props">
+
+| Prop | Behavior |
+| --- | --- |
+| `aria-label` | Give the group an accessible name. |
+| `items` | Supply a unique string `value` and a `label` for each option. Optional fields are `disabled` and an Allmaps `color` name. |
+| `children` | Optional snippet that receives the item and renders the contents of its segment. |
+| `value` | Bind the selected item's value with `bind:value`. |
+| `onValueChange` | Receive the newly selected value. |
+| `disabled` | Disable the entire group. |
+| `name` | Submit the selected value under this form field name. |
+
+</div>
+</ComponentPage>

@@ -6,14 +6,8 @@ import {
   CollectionSchema
 } from '../schemas/iiif.js'
 
-import {
-  EmbeddedCollection2Schema,
-  EmbeddedManifest2Schema
-} from '../schemas/presentation.2.js'
-import {
-  EmbeddedCollection3Schema,
-  EmbeddedManifest3Schema
-} from '../schemas/presentation.3.js'
+import { EmbeddedCollection2Schema } from '../schemas/presentation.2.js'
+import { EmbeddedCollection3Schema } from '../schemas/presentation.3.js'
 
 import { EmbeddedManifest, Manifest } from './manifest.js'
 import type { Image, EmbeddedImage } from './image.js'
@@ -55,20 +49,7 @@ type EmbeddedCollectionType =
   | z.infer<typeof EmbeddedCollection2Schema>
   | z.infer<typeof EmbeddedCollection3Schema>
 
-type EmbeddedManifestType =
-  | z.infer<typeof EmbeddedManifest2Schema>
-  | z.infer<typeof EmbeddedManifest3Schema>
-
 const CollectionTypeString = 'collection'
-
-const defaultFetch = globalThis.fetch
-
-const defaulfFetchNextOptions = {
-  maxDepth: Number.POSITIVE_INFINITY,
-  fetchCollections: true,
-  fetchManifests: true,
-  fetchImages: false
-}
 
 export class EmbeddedCollection {
   uri: string
@@ -153,6 +134,8 @@ export class EmbeddedCollection {
  */
 export class Collection extends EmbeddedCollection {
   source?: unknown
+  #pageUrls: string[] = []
+  #loadedPageUrls = new Set<string>()
 
   items: (Collection | EmbeddedCollection | Manifest | EmbeddedManifest)[] = []
 
@@ -187,24 +170,9 @@ export class Collection extends EmbeddedCollection {
       this.homepage = parseVersion2Related(parsedCollection.related)
       this.rights = parsedCollection.license?.[0]
 
-      const manifests =
-        'manifests' in parsedCollection && parsedCollection.manifests
-          ? parsedCollection.manifests
-          : []
-
-      const collections =
-        'collections' in parsedCollection && parsedCollection.collections
-          ? parsedCollection.collections
-          : []
-
-      const members =
-        'members' in parsedCollection && parsedCollection.members
-          ? parsedCollection.members
-          : []
-
-      const items = [...manifests, ...collections, ...members]
-
-      this.items = items.map((item) => this.#itemConstructor(item))
+      // Pop first before next, including when a page points back to the first.
+      if (parsedCollection.next) this.#pageUrls.push(parsedCollection.next)
+      if (parsedCollection.first) this.#pageUrls.push(parsedCollection.first)
     } else if ('type' in parsedCollection) {
       // IIIF Presentation API 3.0
 
@@ -217,49 +185,56 @@ export class Collection extends EmbeddedCollection {
       this.provider = parsedCollection.provider
 
       this.annotations = parsedCollection.annotations
-
-      if ('items' in parsedCollection) {
-        this.items = parsedCollection.items.map((item) =>
-          this.#itemConstructor(item)
-        )
-      }
-    } else {
-      // TODO: improve error message
-      throw new Error('Unsupported Collection')
-    }
-  }
-
-  #itemConstructor(
-    parsedItem: EmbeddedCollectionType | CollectionType | EmbeddedManifestType
-  ) {
-    if ('@type' in parsedItem) {
-      if (parsedItem['@type'] === 'sc:Collection') {
-        const hasItems =
-          'manifests' in parsedItem ||
-          'collections' in parsedItem ||
-          'members' in parsedItem
-
-        if (hasItems) {
-          return new Collection(parsedItem)
-        } else {
-          return new EmbeddedCollection(parsedItem)
-        }
-      } else if (parsedItem['@type'] === 'sc:Manifest') {
-        return new EmbeddedManifest(parsedItem)
-      }
-    } else if ('type' in parsedItem) {
-      if (parsedItem.type === 'Collection') {
-        if ('items' in parsedItem) {
-          return new Collection(parsedItem)
-        } else {
-          return new EmbeddedCollection(parsedItem)
-        }
-      } else if (parsedItem.type === 'Manifest') {
-        return new EmbeddedManifest(parsedItem)
-      }
     }
 
-    throw new Error('Unsupported Collection item')
+    // Only the current level goes through Zod and the constructor at once.
+    // Embedded references stay unfetched until fetchAllItems is called.
+    const pending: [Collection, CollectionType][] = [[this, parsedCollection]]
+    while (pending.length) {
+      const [parent, source] = pending.pop()!
+      if ('@type' in source) {
+        // Presentation 2 members supersede both legacy lists, even when empty.
+        const items = source.members ?? [
+          ...(source.manifests ?? []),
+          ...(source.collections ?? [])
+        ]
+        for (const item of items) {
+          if (item['@type'] === 'sc:Manifest') {
+            parent.items.push(new EmbeddedManifest(item))
+          } else if (
+            item.members != null ||
+            item.manifests != null ||
+            item.collections != null ||
+            item.first != null ||
+            item.next != null
+          ) {
+            const parsed = Collection2Schema.parse(item)
+            const child = new Collection({ ...parsed, members: [] })
+            parent.items.push(child)
+            pending.push([child, parsed])
+          } else {
+            parent.items.push(
+              new EmbeddedCollection(EmbeddedCollection2Schema.parse(item))
+            )
+          }
+        }
+      } else {
+        for (const item of source.items) {
+          if (item.type === 'Manifest') {
+            parent.items.push(new EmbeddedManifest(item))
+          } else if (item.items != null) {
+            const parsed = Collection3Schema.parse(item)
+            const child = new Collection({ ...parsed, items: [] })
+            parent.items.push(child)
+            pending.push([child, parsed])
+          } else {
+            parent.items.push(
+              new EmbeddedCollection(EmbeddedCollection3Schema.parse(item))
+            )
+          }
+        }
+      }
+    }
   }
 
   /**
@@ -291,6 +266,26 @@ export class Collection extends EmbeddedCollection {
     )
   }
 
+  /** Distinct manifests in document order, including references in loaded subcollections. */
+  get manifests(): (Manifest | EmbeddedManifest)[] {
+    const manifests = new Map<string, Manifest | EmbeddedManifest>()
+    const stack = [this.items.values()]
+    while (stack.length) {
+      const next = stack[stack.length - 1].next()
+      if (next.done) {
+        stack.pop()
+      } else if (next.value instanceof Collection) {
+        stack.push(next.value.items.values())
+      } else if (next.value.type === 'manifest') {
+        const manifest = next.value
+        if (!manifests.has(manifest.uri) || manifest instanceof Manifest) {
+          manifests.set(manifest.uri, manifest)
+        }
+      }
+    }
+    return [...manifests.values()]
+  }
+
   get canvases(): Canvas[] {
     const initialValue: Canvas[] = []
 
@@ -311,6 +306,19 @@ export class Collection extends EmbeddedCollection {
     return this.canvases.map((canvas) => canvas.image)
   }
 
+  async #fetchCollection(uri: string, fetchFn: typeof fetch) {
+    try {
+      const response = await fetchFn(uri)
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      return Collection.parse(await response.json(), {
+        keepSource: this.source !== undefined
+      })
+    } catch (cause) {
+      if (cause instanceof Error && cause.name === 'AbortError') throw cause
+      throw new Error(`Could not read IIIF collection ${uri}`, { cause })
+    }
+  }
+
   async fetchItemWithIndex(index: number, fetchFn = fetch) {
     const item = this.items[index]
 
@@ -326,14 +334,7 @@ export class Collection extends EmbeddedCollection {
 
       this.items[index] = newParsedManifest
     } else if (item.type === 'collection' && item.embedded === true) {
-      const collectionUri = item.uri
-      const iiifCollection = await fetchFn(collectionUri).then((response) =>
-        response.json()
-      )
-      const newParsedCollection = Collection.parse(iiifCollection, {
-        keepSource: this.source !== undefined
-      })
-      this.items[index] = newParsedCollection
+      this.items[index] = await this.#fetchCollection(item.uri, fetchFn)
     }
 
     return this.items[index]
@@ -385,6 +386,13 @@ export class Collection extends EmbeddedCollection {
     }
   }
 
+  /**
+   * Fetch linked items in depth-first order. Use `fetchManifests: false` to
+   * load collections and their pages without downloading individual manifests.
+   * Read the resulting references from `collection.manifests`.
+   * @param options - Choose which resources to fetch, the maximum depth and a custom fetch function.
+   * @returns Fetched items with their depth and parent.
+   */
   async fetchAllItems(
     options?: Partial<FetchNextItemOptions>
   ): Promise<FetchNextItemResults<Collection | Manifest | Image>[]> {
@@ -405,86 +413,85 @@ export class Collection extends EmbeddedCollection {
     void,
     void
   > {
-    options = {
-      ...defaulfFetchNextOptions,
-      ...options
-    }
+    const {
+      fetchFn = globalThis.fetch,
+      maxDepth = Infinity,
+      fetchCollections = true,
+      fetchManifests = true,
+      fetchImages = false,
+      sourceUrl
+    } = options ?? {}
+    if (Number.isNaN(maxDepth) || depth >= maxDepth) return
 
-    if (Number.isNaN(options.maxDepth)) {
-      return
-    }
-
-    if (options.maxDepth === undefined) {
-      options.maxDepth = defaulfFetchNextOptions.maxDepth
-    }
-
-    if (options.fetchImages === undefined) {
-      options.fetchImages = defaulfFetchNextOptions.fetchImages
-    }
-
-    if (options.fetchManifests === undefined) {
-      options.fetchManifests = defaulfFetchNextOptions.fetchManifests
-    }
-
-    const fetchFn = options.fetchFn || defaultFetch
-
-    if (depth >= options.maxDepth) {
-      return
-    }
-
-    for (const [index, item] of this.items.entries()) {
-      if (item instanceof Manifest) {
-        if (options.fetchImages) {
-          yield* item.fetchNextItem(fetchFn, depth + 1)
+    const visited = new Set([this.uri])
+    if (sourceUrl) visited.add(sourceUrl)
+    // Keep one cursor per level. Linked collections can be very deep.
+    const stack: { collection: Collection; index: number }[] = [
+      { collection: this, index: 0 }
+    ]
+    while (stack.length) {
+      const frame = stack[stack.length - 1]
+      const { collection, index } = frame
+      const itemDepth = depth + stack.length
+      if (index >= collection.items.length) {
+        // Pages extend the current list without adding a level of nesting.
+        const url = fetchCollections && collection.#pageUrls.at(-1)
+        if (!url) {
+          stack.pop()
+          continue
         }
-      } else if (
-        item.type === 'manifest' &&
-        item.embedded === true &&
-        options.fetchManifests
-      ) {
-        const newParsedManifest = await this.fetchItemWithIndex(
-          index,
-          options.fetchFn || fetch
-        )
+        if (visited.has(url) || collection.#loadedPageUrls.has(url)) {
+          collection.#pageUrls.pop()
+          continue
+        }
+        const page = await collection.#fetchCollection(url, fetchFn)
+        // Another traversal may have advanced the page list during the fetch.
+        if (collection.#pageUrls.at(-1) !== url) continue
+        collection.#pageUrls.pop()
+        if (
+          !visited.has(page.uri) &&
+          !collection.#loadedPageUrls.has(page.uri)
+        ) {
+          visited.add(page.uri)
+          collection.#loadedPageUrls.add(page.uri)
+          for (const item of page.items) collection.items.push(item)
+          collection.#pageUrls.push(...page.#pageUrls)
+        }
+        collection.#loadedPageUrls.add(url)
+        visited.add(url)
+        continue
+      }
 
-        if (newParsedManifest instanceof Manifest) {
+      frame.index++
+      let item = collection.items[index]
+      if (item.type === 'collection') {
+        if (!fetchCollections || visited.has(item.uri)) continue
+        visited.add(item.uri)
+      } else if (item.embedded && !fetchManifests) {
+        continue
+      }
+
+      if (item.embedded) {
+        const uri = item.uri
+        item = await collection.fetchItemWithIndex(index, fetchFn)
+        if (item instanceof Collection && item.uri !== uri) {
+          if (visited.has(item.uri)) continue
+          visited.add(item.uri)
+        }
+        if (item instanceof Collection || item instanceof Manifest) {
           yield {
-            item: newParsedManifest,
-            depth: depth + 1,
-            parent: {
-              uri: this.uri,
-              type: this.type
-            }
-          }
-
-          if (depth + 1 < options.maxDepth && options.fetchImages) {
-            yield* newParsedManifest.fetchNextItem(fetchFn, depth + 2)
+            item,
+            depth: itemDepth,
+            parent: { uri: collection.uri, type: collection.type }
           }
         }
-      } else if (
-        item.type === 'collection' &&
-        item.embedded === true &&
-        options.fetchCollections
-      ) {
-        const newParsedCollection = await this.fetchItemWithIndex(
-          index,
-          options.fetchFn || fetch
-        )
+      }
 
-        if (newParsedCollection instanceof Collection) {
-          yield {
-            item: newParsedCollection,
-            depth: depth + 1,
-            parent: {
-              uri: this.uri,
-              type: this.type
-            }
-          }
-
-          if (depth + 1 < options.maxDepth) {
-            yield* newParsedCollection.fetchNextItem(options, depth + 2)
-          }
-        }
+      if (itemDepth >= maxDepth) continue
+      if (item instanceof Collection) {
+        stack.push({ collection: item, index: 0 })
+      } else if (item instanceof Manifest && fetchImages) {
+        yield* item.fetchNextItem(fetchFn, itemDepth + 1)
       }
     }
   }

@@ -1,11 +1,11 @@
+import { redirectLegacyDirectory } from '$lib/server/directory.js'
 import { restFetch } from '$lib/server/rest.js'
-import { CONSOLE_LIST_LIMIT } from '$lib/limits.js'
 
 import type { ConsoleUser } from '$lib/types.js'
-import type { PageServerLoad } from './$types'
+import type { PageServerLoad } from './$types.js'
 
-export const load: PageServerLoad = async () => {
-  return {
-    users: await restFetch<ConsoleUser[]>(`/users?limit=${CONSOLE_LIST_LIMIT}`)
-  }
+export const load: PageServerLoad = async ({ url, setHeaders }) => {
+  redirectLegacyDirectory(url, '/users')
+  setHeaders({ 'cache-control': 'private, no-store' })
+  return { users: await restFetch<ConsoleUser[]>('/users?limit=-1') }
 }

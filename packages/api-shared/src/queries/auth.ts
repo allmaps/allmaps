@@ -4,7 +4,8 @@ import * as authSchema from '@allmaps/db/schema/auth'
 
 import { DIRECTORY_ORDER, type UserOrdering } from '../ordering.js'
 import { ResponseError } from '../shared/errors.js'
-import { clampLimit } from '../shared/limits.js'
+import { isOrganizationPlan } from '../shared/tiers.js'
+import { directoryLimit } from '../shared/limits.js'
 
 import { paginationWhere, cursorTimestamp } from '../shared/pagination.js'
 import type { Pagination } from '../shared/pagination.js'
@@ -12,30 +13,27 @@ import type { Pagination } from '../shared/pagination.js'
 import type { Db } from '@allmaps/db'
 import type { UserRole } from '../shared/limits.js'
 
+type MembershipOrganization = {
+  id: string
+  name: string
+  slug: string
+  logo: string | null
+  createdAt: Date
+  plan?: string | null
+}
+
 type DbUser = typeof authSchema.users.$inferSelect & {
   members?: {
     role: string
     createdAt?: Date
-    organization: {
-      id: string
-      name: string
-      slug: string
-      logo: string | null
-      createdAt: Date
-    } | null
+    organization: MembershipOrganization | null
   }[]
 }
 
 function fromDbOrganizationMembership(
   restBaseUrl: string,
   memberCreatedAt: Date | undefined,
-  organization: {
-    id: string
-    name: string
-    slug: string
-    logo?: string | null
-    createdAt?: Date
-  },
+  organization: MembershipOrganization,
   userRole: string
 ) {
   return {
@@ -45,8 +43,14 @@ function fromDbOrganizationMembership(
       id: `${restBaseUrl}/organizations/${organization.id}`,
       name: organization.name,
       slug: organization.slug,
-      logo: organization.logo ?? null,
-      createdAt: organization.createdAt
+      logo: organization.logo,
+      createdAt: organization.createdAt,
+      ...(organization.plan !== undefined && {
+        plan:
+          organization.plan && isOrganizationPlan(organization.plan)
+            ? organization.plan
+            : null
+      })
     }
   }
 }
@@ -370,10 +374,17 @@ export async function queryUsers(
   { sort = DIRECTORY_ORDER.sort, dir = DIRECTORY_ORDER.dir }: UserOrdering = {}
 ) {
   const field = sort === 'name' ? 'fullName' : sort
-  const orderKey = (users: typeof authSchema.users) =>
-    field === 'createdAt'
-      ? users.createdAt
-      : sql<string>`lower(${users[field]})`
+  const orderKey = (users: typeof authSchema.users) => {
+    if (field === 'createdAt') return users.createdAt
+    if (field === 'role')
+      return sql<string>`lower(coalesce(${users.role}, 'user'))`
+    if (field === 'organizations')
+      return sql<number>`(
+        select count(*)::int from ${authSchema.members}
+        where ${authSchema.members.userId} = ${users.id}
+      )`
+    return sql<string>`lower(${users[field]})`
+  }
 
   // Cursors are signed but readable. Keep names and email addresses out of URLs.
   let seek = pagination
@@ -384,7 +395,8 @@ export async function queryUsers(
     const boundary = await db.query.users.findFirst({
       columns: { id: true },
       extras: {
-        sortValue: (users) => sql<string>`${orderKey(users)}`.as('sortValue')
+        sortValue: (users) =>
+          sql<string | number>`${orderKey(users)}`.as('sortValue')
       },
       where: { id: { eq: id }, isAnonymous: { eq: false } }
     })
@@ -416,6 +428,7 @@ export async function queryUsers(
                   id: true,
                   name: true,
                   slug: true,
+                  plan: true,
                   logo: true,
                   createdAt: true
                 }
@@ -436,7 +449,7 @@ export async function queryUsers(
       const order = operators[dir]
       return [order(orderKey(users)), order(users.id)]
     },
-    limit: pagination?.fetchLimit ?? clampLimit(limit, userRole)
+    limit: pagination?.fetchLimit ?? directoryLimit(limit, userRole)
   })
 
   if (pagination)

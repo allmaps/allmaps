@@ -191,42 +191,32 @@ export const EmbeddedCollection2Schema = z.object({
   navPlace: optionalValue(NavPlaceSchema)
 })
 
+// Validate one level at a time. Collection processes inline children iteratively.
+const collectionItems = optionalValue(
+  z.array(
+    z.discriminatedUnion('@type', [
+      EmbeddedManifest2Schema,
+      EmbeddedCollection2Schema.pick({ '@id': true, '@type': true }).loose()
+    ])
+  )
+)
+
+const collectionPage = optionalValue(
+  z.union([
+    z.string().url(),
+    z.object({ '@id': z.string().url() }).transform((page) => page['@id']),
+    z.object({ id: z.string().url() }).transform((page) => page.id)
+  ])
+)
+
 export const Collection2Schema = z.object({
+  first: collectionPage,
+  next: collectionPage,
   '@id': z.string().url(),
   '@type': z.literal('sc:Collection'),
-  get manifests() {
-    return optionalValue(
-      z.array(
-        z.union([
-          EmbeddedManifest2Schema,
-          Collection2Schema,
-          EmbeddedCollection2Schema
-        ])
-      )
-    )
-  },
-  get collections() {
-    return optionalValue(
-      z.array(
-        z.union([
-          EmbeddedManifest2Schema,
-          Collection2Schema,
-          EmbeddedCollection2Schema
-        ])
-      )
-    )
-  },
-  get members() {
-    return optionalValue(
-      z.array(
-        z.union([
-          EmbeddedManifest2Schema,
-          Collection2Schema,
-          EmbeddedCollection2Schema
-        ])
-      )
-    )
-  },
+  manifests: collectionItems,
+  collections: collectionItems,
+  members: collectionItems,
   label: optionalValue(PossibleLanguageValue2Schema),
   description: optionalValue(PossibleLanguageValue2Schema),
   metadata: optionalValue(Metadata2Schema),

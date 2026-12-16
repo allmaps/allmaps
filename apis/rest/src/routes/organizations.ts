@@ -7,6 +7,7 @@ import {
   ORGANIZATION_PLANS,
   getUserLimitRole,
   isOrganizationManager,
+  ResponseError,
   normalizeOrganizationsQueryParams,
   setCacheControl
 } from '@allmaps/api-shared'
@@ -27,6 +28,7 @@ import type { RestEnv } from '@allmaps/env/rest'
 import {
   normalizeOrganizationSlug,
   normalizeHomepageUrl,
+  normalizeDomain,
   normalizeDomains,
   normalizeOrganizationLocation,
   listOrganizations,
@@ -36,6 +38,7 @@ import {
   queryOrganizationByIdWithUsers,
   queryOrganizationIdsByUserId,
   queryOrganizationMemberByUserId,
+  addOrganizationDomain,
   createOrganization,
   updateOrganization,
   deleteOrganization,
@@ -54,6 +57,7 @@ import {
   iiifImportBodySchema,
   organizationImageImportExample,
   organizationManifestImportExample,
+  directoryLimitSchema,
   resourceLimitSchema
 } from '../openapi.js'
 
@@ -193,6 +197,12 @@ async function listOrganizationsForRequest({
     ordering
   }
   const userRole = getUserLimitRole(session?.user)
+  if (queryParams.limit === -1 && !isOrganizationManager(userRole)) {
+    throw new ResponseError(
+      'Only admins and collaborators can request all organizations.',
+      403
+    )
+  }
   const pagination =
     cursor === undefined
       ? undefined
@@ -214,21 +224,33 @@ async function listOrganizationsForRequest({
     })
   }
 
-  if (session) {
-    const organizationIds = await queryOrganizationIdsByUserId(
-      db,
-      session.user.id
-    )
+  const organizationIds = session
+    ? await queryOrganizationIdsByUserId(db, session.user.id)
+    : []
 
-    if (organizationIds.length > 0) {
-      setCacheControl(set, 'private-no-store')
-      return listOrganizationsWithUsersByOrganizationIds(
-        db,
-        env.PUBLIC_REST_BASE_URL,
-        organizationIds,
-        { ...queryParams, userRole, pagination }
+  // Member counts are visible in the ordering and in readable cursors.
+  if (ordering?.sort === 'members') {
+    setCacheControl(set, 'private-no-store')
+    const visibleIds = new Set(organizationIds)
+    if (
+      !queryParams.organizationIds?.length ||
+      !queryParams.organizationIds.every((id) => visibleIds.has(id))
+    ) {
+      throw new ResponseError(
+        'Sorting by members requires access to every requested member list.',
+        403
       )
     }
+  }
+
+  if (organizationIds.length > 0) {
+    setCacheControl(set, 'private-no-store')
+    return listOrganizationsWithUsersByOrganizationIds(
+      db,
+      env.PUBLIC_REST_BASE_URL,
+      organizationIds,
+      { ...queryParams, userRole, pagination }
+    )
   }
 
   if (!pagination) {
@@ -284,6 +306,7 @@ export function createOrganizationsRoutes(
       {
         query: t.Object({
           ...organizationsQuerySchema.properties,
+          limit: directoryLimitSchema,
           ...directoryOrderingSchema(ORGANIZATION_SORT_FIELDS),
           ...paginationQueryProperties
         }),
@@ -291,7 +314,7 @@ export function createOrganizationsRoutes(
           ...paginationDetail,
           summary: 'List organizations',
           description:
-            'List organizations in name order by default. Filter by ID, slug, plan, exact configured domain, or collection visibility. Repeat `plan` to match several plans. For example, `GET /organizations?plan=supporter&plan=innovator&limit=10`.',
+            'List organizations in name order by default. Sort by `domains` or `members` for counts. Member sorting requires access to the member lists. Non-managers must filter by their organization IDs. Filter by ID, slug, plan, exact configured domain, or collection visibility. Repeat `plan` to match several plans. For example, `GET /organizations?plan=supporter&plan=innovator&limit=10`.',
           tags: ['Organizations']
         }
       }
@@ -699,6 +722,37 @@ export function createOrganizationsRoutes(
           summary: 'Create an organization',
           description:
             'Create an organization with a name and a unique slug. Optionally configure its homepage, IIIF domains, and location as a GeoJSON `Point` in longitude–latitude order. Allmaps admins only.',
+          tags: ['Organizations']
+        }
+      }
+    )
+    .post(
+      '/organizations/:organizationId/domains',
+      async ({ db, env, params, body, set, status }) => {
+        setCacheControl(set, 'private-no-store')
+        const domain = normalizeDomain(body.domain)
+        if (!domain) return status(400, { error: 'Invalid domain' })
+        const organization = await addOrganizationDomain(
+          db,
+          env.PUBLIC_REST_BASE_URL,
+          params.organizationId,
+          domain
+        )
+        if (!organization)
+          return status(404, { error: 'Organization not found' })
+        return organization
+      },
+      {
+        organizationManager: true,
+        params: organizationWriteParams,
+        body: t.Object({
+          domain: t.String({ examples: ['maps.example.org'] })
+        }),
+        detail: {
+          summary: 'Link a domain to an organization',
+          description:
+            'Admins and collaborators can add one domain without replacing existing domains. Returns the updated organization, or 409 if the domain is already linked.',
+          security: sessionSecurity,
           tags: ['Organizations']
         }
       }

@@ -64,6 +64,11 @@
       "svelte": "./dist/combobox.js",
       "default": "./dist/combobox.js"
     },
+    "./dropzone": {
+      "types": "./dist/dropzone.d.ts",
+      "svelte": "./dist/dropzone.js",
+      "default": "./dist/dropzone.js"
+    },
     "./pagination": {
       "types": "./dist/pagination.d.ts",
       "svelte": "./dist/pagination.js",
@@ -117,6 +122,16 @@
       "svelte": "./dist/north-arrow.js",
       "default": "./dist/north-arrow.js"
     },
+    "./input": {
+      "types": "./dist/input.d.ts",
+      "svelte": "./dist/input.js",
+      "default": "./dist/input.js"
+    },
+    "./date-picker": {
+      "types": "./dist/date-picker.d.ts",
+      "svelte": "./dist/date-picker.js",
+      "default": "./dist/date-picker.js"
+    },
     "./otp-input": {
       "types": "./dist/otp-input.d.ts",
       "svelte": "./dist/otp-input.js",
@@ -131,6 +146,11 @@
       "types": "./dist/checkbox.d.ts",
       "svelte": "./dist/checkbox.js",
       "default": "./dist/checkbox.js"
+    },
+    "./segmented-control": {
+      "types": "./dist/segmented-control.d.ts",
+      "svelte": "./dist/segmented-control.js",
+      "default": "./dist/segmented-control.js"
     },
     "./toggle": {
       "types": "./dist/toggle.d.ts",
