@@ -1,4 +1,4 @@
-import type { ProcessingQueue } from '@allmaps/api-shared/processing'
+import type { ProcessingQueues } from '@allmaps/api-shared/processing'
 import { schema } from '@allmaps/db'
 import { inject } from 'vitest'
 import { openAsBlob } from 'node:fs'
@@ -29,7 +29,7 @@ export async function createTestContext(
   options: {
     dataDir?: string
     seed?: 'map' | 'demo'
-    processingQueue?: ProcessingQueue
+    processingQueues?: ProcessingQueues
     thumbnailsEnabled?: boolean
   } = {},
   template?: Blob
@@ -47,7 +47,7 @@ export async function createTestContext(
       (options.dataDir
         ? undefined
         : await openAsBlob(inject('databaseTemplate'))),
-    processingQueue: options.processingQueue,
+    processingQueues: options.processingQueues,
     environment: apiEnvironment(
       createTestEnvironment({
         THUMBNAILS_ENABLED: String(options.thumbnailsEnabled ?? false)

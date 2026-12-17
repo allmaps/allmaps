@@ -21,7 +21,7 @@ import {
   createBetterAuthRoutes as createSharedBetterAuthRoutes
 } from './elysia.js'
 
-import type { ProcessingQueue } from '@allmaps/api-shared/processing'
+import type { ProcessingQueues } from '@allmaps/api-shared/processing'
 import { createIiifImportRoutes } from './routes/internal/iiif-imports.js'
 import { createMapProcessingRoute } from './routes/map-processing.js'
 import type { BetterAuthContext } from '@allmaps/db/auth'
@@ -68,7 +68,7 @@ const browseRoutes = new Set([
 export function createApp(
   env: RestEnv,
   betterAuth: BetterAuthContext,
-  queue?: ProcessingQueue
+  queues?: ProcessingQueues
 ) {
   const apiDocsUrl = new URL('/apis', env.PUBLIC_DOCS_BASE_URL).href
   const termsUrl = new URL(
@@ -169,16 +169,16 @@ export function createApp(
     )
     .use(createSharedBetterAuthRoutes(betterAuth))
     .use(createAuthRoutes(env, betterAuth))
-    .use(createMapsRoutes(betterAuth, env.PUBLIC_SCHEMAS_BASE_URL, queue))
+    .use(createMapsRoutes(betterAuth, env.PUBLIC_SCHEMAS_BASE_URL, queues))
     .use(createListsRoutes(betterAuth))
     .use(createStatisticsRoutes(betterAuth))
-    .use(createOrganizationsRoutes(env, betterAuth, queue))
-    .use(createManifestsRoutes(env, betterAuth, queue))
+    .use(createOrganizationsRoutes(env, betterAuth, queues?.bulk))
+    .use(createManifestsRoutes(env, betterAuth, queues?.bulk))
     .use(createCanvasesRoutes(env, betterAuth))
-    .use(createImagesRoutes(env, betterAuth, queue))
-    .use(createMapProcessingRoute('thumbnails', queue))
-    .use(createMapProcessingRoute('map-analysis', queue))
-    .use(createIiifImportRoutes(queue))
+    .use(createImagesRoutes(env, betterAuth, queues?.bulk))
+    .use(createMapProcessingRoute('thumbnails', queues))
+    .use(createMapProcessingRoute('map-analysis', queues))
+    .use(createIiifImportRoutes(queues?.interactive))
     .use(projections)
     .get(
       '/',

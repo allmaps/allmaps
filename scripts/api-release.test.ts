@@ -36,9 +36,7 @@ const environment = {
 const noSleep = async () => {}
 const developmentHyperdriveId = '1'.repeat(32)
 const productionHyperdriveId = '2'.repeat(32)
-const readFixtureConfig = (
-  api: 'rest' | 'annotations' | 'iiif-processing'
-) => ({
+const readFixtureConfig = (api: 'rest' | 'annotations' | 'processing') => ({
   name: api,
   hyperdrive: [{ binding: 'HYPERDRIVE', id: productionHyperdriveId }],
   env: {
@@ -177,11 +175,11 @@ test('only branch pushes and manual branch releases can select deployment target
   assert.deepEqual(releaseTarget(environment).workers, [
     'rest-develop',
     'annotations-develop',
-    'iiif-processing-develop'
+    'processing-develop'
   ])
   assert.deepEqual(
     releaseTarget({ ...environment, GITHUB_REF: 'refs/heads/main' }).workers,
-    ['rest', 'annotations', 'iiif-processing']
+    ['rest', 'annotations', 'processing']
   )
   for (const ref of [
     'refs/heads/auto-migrate',
@@ -286,20 +284,48 @@ test('preflight permits unrelated changes after the tested commit and rejects st
   )
 })
 
-test('both IIIF deployments configure a concurrency limit on their own Workflow', () => {
+test('REST targets separate interactive and bulk Workflows in both environments', () => {
   const config = readWorkerConfiguration(
-    new URL('../workers/iiif-processing/wrangler.jsonc', import.meta.url)
+    new URL('../workers/processing/wrangler.jsonc', import.meta.url)
   )
-  for (const [target, name] of [
-    [config, 'iiif-processing'],
-    [config.env?.dev, 'iiif-processing-dev']
+  const rest = readWorkerConfiguration(
+    new URL('../apis/rest/wrangler.jsonc', import.meta.url)
+  )
+  for (const [target, producer, suffix] of [
+    [config, rest, ''],
+    [config.env?.dev, rest.env?.dev, '-dev']
   ] as const) {
-    const workflow = target?.workflows?.find(
-      ({ binding }) => binding === 'PROCESS'
-    )
-    assert.equal(workflow?.name, name)
-    const limit = workflow?.concurrency?.limit
-    assert.ok(limit && Number.isSafeInteger(limit) && limit > 0)
+    const interactive = 'processing-interactive' + suffix
+    const bulk = 'processing-bulk' + suffix
+    assert.deepEqual(producer?.queues?.producers, [
+      { binding: 'INTERACTIVE_QUEUE', queue: interactive },
+      { binding: 'BULK_QUEUE', queue: bulk }
+    ])
+    for (const [name, queueBinding, workflowBinding, className] of [
+      [
+        interactive,
+        'INTERACTIVE_QUEUE',
+        'INTERACTIVE_WORKFLOW',
+        'InteractiveProcessing'
+      ],
+      [bulk, 'BULK_QUEUE', 'BULK_WORKFLOW', 'BulkProcessing']
+    ]) {
+      const queue = target?.queues?.producers?.find(
+        ({ binding }) => binding === queueBinding
+      )
+      assert.equal(queue?.queue, name)
+      const consumer = target?.queues?.consumers?.find(
+        ({ queue }) => queue === name
+      )
+      assert.equal(consumer?.dead_letter_queue, name + '-dead')
+      const workflow = target?.workflows?.find(
+        ({ binding }) => binding === workflowBinding
+      )
+      assert.equal(workflow?.name, name)
+      assert.equal(workflow?.class_name, className)
+      const limit = workflow?.concurrency?.limit
+      assert.ok(limit && Number.isSafeInteger(limit) && limit > 0)
+    }
   }
 })
 
@@ -338,7 +364,7 @@ for (const branch of ['develop', 'main']) {
     assert.deepEqual(commands.slice(0, -2), [
       [
         '--filter',
-        '@allmaps/iiif-processing',
+        '@allmaps/processing',
         'exec',
         'wrangler',
         'deploy',
@@ -410,7 +436,7 @@ test('a failed IIIF deployment stops the release before the other services', asy
   assert.equal(commands.length, 1)
   assert.deepEqual(commands[0].slice(0, 5), [
     '--filter',
-    '@allmaps/iiif-processing',
+    '@allmaps/processing',
     'exec',
     'wrangler',
     'deploy'

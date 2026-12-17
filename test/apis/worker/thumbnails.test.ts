@@ -15,7 +15,7 @@ import {
   renderThumbnails,
   thumbnailSource
 } from '@allmaps/api-shared/thumbnails'
-import * as queueCodecs from '../../../workers/iiif-processing/src/encode-thumbnails.ts'
+import * as queueCodecs from '../../../workers/processing/src/encode-thumbnails.ts'
 import * as backfillCodecs from '../../../tools/apis/src/thumbnail-backfill.ts'
 
 it('encodes JPEGs and assembled tile pixels with the queue codecs', async () => {
@@ -342,7 +342,10 @@ it('queues thumbnails after an edit without a footprint commits and recovers on 
     .mockResolvedValue(undefined)
   const { db, close, rest, env } = await createTestContext({
     seed: 'map',
-    processingQueue: { sendBatch }
+    processingQueues: {
+      bulk: { sendBatch },
+      interactive: { sendBatch: vi.fn() }
+    }
   })
   const post = (imageId: string, authorization?: string) =>
     rest.handle(
@@ -404,7 +407,10 @@ it.for([true, false])(
     const { close } = await createTestContext({
       seed: 'map',
       thumbnailsEnabled: enabled,
-      processingQueue: { sendBatch }
+      processingQueues: {
+        bulk: { sendBatch },
+        interactive: { sendBatch: vi.fn() }
+      }
     })
     onTestFinished(close)
     if (enabled) {

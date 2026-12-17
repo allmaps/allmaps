@@ -33,7 +33,13 @@ import { deriveMetadata, type MetadataPage } from './derive-metadata.js'
 import { importResource } from './import-resource.js'
 import { publishThumbnails } from '@allmaps/api-shared/thumbnails'
 
-export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
+abstract class ProcessingWorkflow extends WorkflowEntrypoint<
+  Env,
+  ProcessingTask
+> {
+  protected abstract get processingQueue(): Queue
+  protected abstract get processingWorkflow(): Env['BULK_WORKFLOW']
+
   private get thumbnailsEnabled() {
     return this.env.THUMBNAILS_ENABLED === 'true'
   }
@@ -97,7 +103,7 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
     checksum: string,
     scanId: string
   ) {
-    const workflows = this.env.PROCESS
+    const workflows = this.processingWorkflow
     return step.do('Join manifest scan', async () => {
       const params = { type: 'scan-manifest', manifestId, checksum } as const
       const { errors } = await workflows.createBatch({
@@ -112,7 +118,7 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
   async run(event: WorkflowEvent<ProcessingTask>, step: WorkflowStep) {
     const parsed = processingTaskSchema.safeParse(event.payload)
     if (!parsed.success)
-      throw new NonRetryableError('Invalid IIIF processing message')
+      throw new NonRetryableError('Invalid processing message')
     const task = parsed.data
     if (task.type === 'map-analysis') {
       const { analyzeMap } = await import('./map-analysis.js')
@@ -147,7 +153,7 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
       await this.databaseStep(step, 'Queue parent manifests', async (db) => {
         const tasks = await uploadedMapManifestTasks(db, savedMaps)
         for (const batch of batchImportTasks(tasks))
-          await this.env.IIIF_QUEUE.sendBatch(batch)
+          await this.processingQueue.sendBatch(batch)
       })
       return
     }
@@ -168,7 +174,7 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
         publishThumbnails(db, this.env.THUMBNAILS, codecs, task.imageId)
       )
       await this.databaseStep(step, 'Queue prominent colors', (db) =>
-        enqueueMapColors(db, this.env.IIIF_QUEUE, task.imageId)
+        enqueueMapColors(db, this.processingQueue, task.imageId)
       )
       return
     }
@@ -208,7 +214,7 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
               { after, limit: 100 }
             )
             if (images.length) {
-              await this.env.IIIF_QUEUE.sendBatch(
+              await this.processingQueue.sendBatch(
                 images.map(({ id }) => ({
                   body: { type: 'thumbnail', imageId: id },
                   contentType: 'json'
@@ -225,10 +231,31 @@ export class IiifProcessing extends WorkflowEntrypoint<Env, ProcessingTask> {
   }
 }
 
+// Keep follow-up messages and shared manifest scans on the originating Workflow.
+export class BulkProcessing extends ProcessingWorkflow {
+  protected get processingQueue() {
+    return this.env.BULK_QUEUE
+  }
+
+  protected get processingWorkflow() {
+    return this.env.BULK_WORKFLOW
+  }
+}
+
+export class InteractiveProcessing extends ProcessingWorkflow {
+  protected get processingQueue() {
+    return this.env.INTERACTIVE_QUEUE
+  }
+
+  protected get processingWorkflow() {
+    return this.env.INTERACTIVE_WORKFLOW
+  }
+}
+
 // A later submission can retry an exhausted Workflow. Concurrent callers
 // choose the same successor and Cloudflare admits only one instance.
 async function joinWorkflow(
-  workflows: Env['PROCESS'],
+  workflows: Env['BULK_WORKFLOW'],
   baseId: string,
   params: ProcessingTask
 ) {
@@ -258,11 +285,16 @@ function workflowId({ id, body }: Message<ProcessingTask>) {
 
 export default {
   async queue(batch: MessageBatch<ProcessingTask>, env: Env) {
+    const workflows =
+      batch.queue === 'processing-interactive' ||
+      batch.queue === 'processing-interactive-dev'
+        ? env.INTERACTIVE_WORKFLOW
+        : env.BULK_WORKFLOW
     const instances = batch.messages.map((message) => ({
       id: workflowId(message),
       params: message.body
     }))
-    const { errors } = await env.PROCESS.createBatch({ instances })
+    const { errors } = await workflows.createBatch({ instances })
     const failed = new Set<number>()
     await Promise.all(
       errors.map(async ({ index, code }) => {
@@ -275,7 +307,7 @@ export default {
         const { id, params } = instances[index]
         if (id === batch.messages[index].id) return // ordinary redelivery
         try {
-          await joinWorkflow(env.PROCESS, id, params)
+          await joinWorkflow(workflows, id, params)
         } catch (error) {
           console.error('Failed to join analysis Workflow', id, error)
           failed.add(index)

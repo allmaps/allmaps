@@ -11,8 +11,11 @@ import {
   enqueueMapAnalysis,
   processMapAnalysis
 } from '@allmaps/api-shared/map-analysis'
-import { analyzeMap } from '../../../workers/iiif-processing/src/map-analysis.ts'
-import { createAnalysisPublisher } from '../../../apis/live/src/map-processing-publisher.ts'
+import { analyzeMap } from '../../../workers/processing/src/map-analysis.ts'
+import {
+  createAnalysisPublisher,
+  createThumbnailPublisher
+} from '../../../apis/live/src/map-processing-publisher.ts'
 import AllmapsShareDB from '../../../apis/live/src/sharedb/sharedb.ts'
 import { createTestContext } from '../test/helpers/context.ts'
 import { fixtureMap } from '../test/fixtures/map.ts'
@@ -58,6 +61,57 @@ it('saves later edits while analysis and thumbnail publication are pending', asy
   }
 })
 
+it('routes analysis and thumbnails with the last saved change on the sheet', async ({
+  onTestFinished
+}) => {
+  const bulk = {
+    sendBatch: vi
+      .fn<ProcessingQueue['sendBatch']>()
+      .mockResolvedValue(undefined)
+  }
+  const interactive = {
+    sendBatch: vi
+      .fn<ProcessingQueue['sendBatch']>()
+      .mockResolvedValue(undefined)
+  }
+  const { db, env, rest, close } = await createTestContext({
+    seed: 'map',
+    processingQueues: { bulk, interactive }
+  })
+  onTestFinished(close)
+  const transport = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation((input, init) => rest.handle(new Request(input, init)))
+  onTestFinished(() => transport.mockRestore())
+  const live = new AllmapsShareDB(
+    { db },
+    createThumbnailPublisher({ ...env, THUMBNAILS_ENABLED: true }),
+    undefined,
+    createAnalysisPublisher(env)
+  )
+  onTestFinished(() => live.close())
+  const map = structuredClone(fixtureMap)
+  map.gcps[0].geo = [4.88, 52.37]
+  await live.saveMaps([map])
+  await live.flushPendingSnapshots()
+  const types = (queue: typeof bulk) =>
+    queue.sendBatch.mock.calls
+      .flatMap(([batch]) => batch.map(({ body }) => body.type))
+      .sort()
+  expect(types(bulk)).toEqual(['map-analysis', 'thumbnail'])
+  expect(types(interactive)).toEqual([])
+
+  // A PATCH arriving during the import debounce supersedes the pending snapshot.
+  bulk.sendBatch.mockClear()
+  map.gcps[0].geo = [4.87, 52.37]
+  const [saved] = await live.saveMaps([map])
+  map.gcps[0].geo = [4.86, 52.37]
+  await live.updateMap(saved.mapIds[0], map)
+  await live.flushPendingSnapshots()
+  expect(types(interactive)).toEqual(['map-analysis', 'thumbnail'])
+  expect(types(bulk)).toEqual([])
+})
+
 it('analyzes only the current eligible revision and publishes a compact summary', async ({
   onTestFinished
 }) => {
@@ -67,7 +121,7 @@ it('analyzes only the current eligible revision and publishes a compact summary'
   const queue = { sendBatch }
   const { db, rest, annotations, env, close } = await createTestContext({
     seed: 'map',
-    processingQueue: queue
+    processingQueues: { interactive: queue, bulk: { sendBatch: vi.fn() } }
   })
   onTestFinished(close)
   const fetch = vi

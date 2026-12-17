@@ -9,8 +9,8 @@ const {
   targets = [],
   files = []
 } = JSON.parse(process.env.CHECKS)
-const allWorkspaces = ['test-apis', 'editor', 'iiif-processing']
-const workers = ['api-rest', 'api-annotations', 'iiif-processing']
+const allWorkspaces = ['test-apis', 'editor', 'processing']
+const workers = ['api-rest', 'api-annotations', 'processing']
 
 function pnpm(...args) {
   console.log('::group::pnpm ' + args.join(' '))
@@ -85,16 +85,12 @@ if (bundleWorkers) {
   for (const worker of workers.filter(
     (w) => !targets.length || targets.includes(w)
   )) {
-    const command =
-      worker === 'iiif-processing'
-        ? ['versions', 'upload', '--keep-vars']
-        : ['deploy']
     pnpm(
       '--filter',
       '@allmaps/' + worker,
       'exec',
       'wrangler',
-      ...command,
+      'deploy',
       '--dry-run',
       '--env',
       ''

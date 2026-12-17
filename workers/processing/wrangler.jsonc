@@ -6,7 +6,7 @@
   "observability": {
     "enabled": true
   },
-  "name": "iiif-processing",
+  "name": "processing",
   "limits": { "cpu_ms": 120000 },
   "vars": {
     "PUBLIC_LIVE_BASE_URL": "https://live.allmaps.org",
@@ -14,11 +14,21 @@
   },
   "secrets": { "required": ["LIVE_IMPORT_SECRET"] },
   "queues": {
-    "producers": [{ "binding": "IIIF_QUEUE", "queue": "iiif-processing" }],
+    "producers": [
+      { "binding": "BULK_QUEUE", "queue": "processing-bulk" },
+      { "binding": "INTERACTIVE_QUEUE", "queue": "processing-interactive" }
+    ],
     "consumers": [
       {
-        "queue": "iiif-processing",
-        "dead_letter_queue": "iiif-processing-dead",
+        "queue": "processing-bulk",
+        "dead_letter_queue": "processing-bulk-dead",
+        "max_batch_size": 10,
+        "max_retries": 6,
+        "max_concurrency": 4
+      },
+      {
+        "queue": "processing-interactive",
+        "dead_letter_queue": "processing-interactive-dead",
         "max_batch_size": 10,
         "max_retries": 6,
         "max_concurrency": 4
@@ -27,10 +37,16 @@
   },
   "workflows": [
     {
-      "name": "iiif-processing",
-      "binding": "PROCESS",
-      "class_name": "IiifProcessing",
+      "name": "processing-bulk",
+      "binding": "BULK_WORKFLOW",
+      "class_name": "BulkProcessing",
       "concurrency": { "limit": 5 }
+    },
+    {
+      "name": "processing-interactive",
+      "binding": "INTERACTIVE_WORKFLOW",
+      "class_name": "InteractiveProcessing",
+      "concurrency": { "limit": 2 }
     }
   ],
   "r2_buckets": [
@@ -44,7 +60,7 @@
   ],
   "env": {
     "dev": {
-      "name": "iiif-processing-develop",
+      "name": "processing-develop",
       "vars": {
         "PUBLIC_LIVE_BASE_URL": "https://dev.live.allmaps.org",
         "THUMBNAILS_ENABLED": "false"
@@ -55,15 +71,23 @@
       ],
       "queues": {
         "producers": [
+          { "binding": "BULK_QUEUE", "queue": "processing-bulk-dev" },
           {
-            "binding": "IIIF_QUEUE",
-            "queue": "iiif-processing-dev"
+            "binding": "INTERACTIVE_QUEUE",
+            "queue": "processing-interactive-dev"
           }
         ],
         "consumers": [
           {
-            "queue": "iiif-processing-dev",
-            "dead_letter_queue": "iiif-processing-dev-dead",
+            "queue": "processing-bulk-dev",
+            "dead_letter_queue": "processing-bulk-dev-dead",
+            "max_batch_size": 10,
+            "max_retries": 6,
+            "max_concurrency": 4
+          },
+          {
+            "queue": "processing-interactive-dev",
+            "dead_letter_queue": "processing-interactive-dev-dead",
             "max_batch_size": 10,
             "max_retries": 6,
             "max_concurrency": 4
@@ -72,9 +96,15 @@
       },
       "workflows": [
         {
-          "name": "iiif-processing-dev",
-          "binding": "PROCESS",
-          "class_name": "IiifProcessing",
+          "name": "processing-bulk-dev",
+          "binding": "BULK_WORKFLOW",
+          "class_name": "BulkProcessing",
+          "concurrency": { "limit": 2 }
+        },
+        {
+          "name": "processing-interactive-dev",
+          "binding": "INTERACTIVE_WORKFLOW",
+          "class_name": "InteractiveProcessing",
           "concurrency": { "limit": 2 }
         }
       ],

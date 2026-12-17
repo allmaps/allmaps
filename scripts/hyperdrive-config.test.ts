@@ -165,7 +165,7 @@ test('IIIF processing uses a separate pool from both public APIs', () => {
         ),
         environment
       ).id
-    const processing = poolId('workers/iiif-processing')
+    const processing = poolId('workers/processing')
     assert.notEqual(processing, poolId('apis/rest'))
     assert.notEqual(processing, poolId('apis/annotations'))
   }

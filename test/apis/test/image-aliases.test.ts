@@ -4,7 +4,7 @@ import {
   saveMapsToLive
 } from '@allmaps/api-shared/map-imports'
 import type { ProcessingTask } from '@allmaps/api-shared/processing'
-import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
+import { importResource } from '../../../workers/processing/src/import-resource.ts'
 import { generateChecksum } from '../../../packages/id/src/index.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -93,9 +93,12 @@ function addManifest(
 beforeAll(async () => {
   context = await createTestContext({
     seed: 'demo',
-    processingQueue: {
-      async sendBatch(batch) {
-        messages.push(...batch.map((message) => message.body))
+    processingQueues: {
+      interactive: { sendBatch: vi.fn() },
+      bulk: {
+        async sendBatch(batch) {
+          messages.push(...batch.map((message) => message.body))
+        }
       }
     }
   })
