@@ -100,6 +100,18 @@ describe('annotation query parameters', () => {
     }
   )
 
+  it('skips the map query for an unknown manifest', async ({
+    onTestFinished
+  }) => {
+    const queries = vi.spyOn(context.client, 'query')
+    onTestFinished(() => queries.mockRestore())
+
+    const response = await request('/manifests/0000000000000000')
+    expect(response.status).toBe(404)
+    expect(queries).toHaveBeenCalledTimes(1)
+    expect(queries.mock.calls[0][0]).toContain('from "iiif"."manifests"')
+  })
+
   it.each(['/organizations/missing', '/manifests/ffff'])(
     'retains 404 for unknown %s',
     async (path) => {
