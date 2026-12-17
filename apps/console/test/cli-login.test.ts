@@ -87,7 +87,7 @@ describe('CLI approval page', () => {
     const headers = new Headers(options?.headers)
     expect(headers.get('cookie')).toBe('browser-session=test')
     expect(headers.get('origin')).toBe('https://api.allmaps.test')
-    expect(options?.redirect).toBe('error')
+    expect(options?.redirect).toBe('manual')
     expect(request.setHeaders).toHaveBeenCalledWith(
       expect.objectContaining({
         'cache-control': 'private, no-store',
@@ -121,11 +121,36 @@ describe('CLI approval page', () => {
         `https://api.allmaps.test/auth/device/${decision}`,
         expect.objectContaining({
           method: 'POST',
+          redirect: 'manual',
           body: JSON.stringify({ userCode: 'ABCDEFGH' })
         })
       ])
     }
   )
+
+  test('stops at a redirect when verifying a device code', async () => {
+    const request = event({ code: 'ABCDEFGH' })
+    request.fetch.mockResolvedValue(Response.redirect('https://other.test/'))
+    await expect(page(request)).resolves.toMatchObject({
+      problem: 'Could not reach Allmaps. Try again.'
+    })
+    await expect(submit(request)).resolves.toMatchObject({
+      status: 400,
+      data: { completed: false }
+    })
+    expect(request.fetch).toHaveBeenCalledTimes(2)
+  })
+
+  test('does not report a redirected approval as successful', async () => {
+    const request = event({ code: 'ABCDEFGH' })
+    request.fetch
+      .mockResolvedValueOnce(Response.json({ status: 'pending' }))
+      .mockResolvedValueOnce(Response.redirect('https://other.test/', 307))
+    await expect(submit(request)).resolves.toMatchObject({
+      status: 400,
+      data: { completed: false }
+    })
+  })
 
   test('requires sign-in again when the browser session expires before approval', async () => {
     const request = event({ signedIn: false, code: 'ABCDEFGH' })

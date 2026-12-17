@@ -2,6 +2,7 @@
   "id": "https://annotations.allmaps.org/maps/c969e4bba21381cf",
   "type": "Annotation",
   "@context": [
+    "https://schemas.allmaps.org/annotation-metadata/1/context.json",
     "http://iiif.io/api/extension/georef/1/context.json",
     "http://iiif.io/api/presentation/3/context.json"
   ],
