@@ -30,6 +30,8 @@
   const variants: Record<ButtonVariant, string> = {
     default: '[--button-fill:var(--allmaps-ui-background)] text-foreground',
     primary: '[--button-fill:var(--allmaps-ui-primary)] text-white',
+    ghost:
+      '[--button-fill:transparent] text-foreground not-disabled:not-aria-disabled:hover:bg-foreground/5 focus-visible:outline-pink-600',
     destructive:
       '[--button-fill:var(--allmaps-ui-button-destructive)] text-white'
   }

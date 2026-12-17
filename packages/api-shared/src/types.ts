@@ -115,15 +115,15 @@ export type MapAnalysis = {
 }
 
 export type DbRow = {
-  analysis?: MapAnalysis['summary'] | null
+  analysis: MapAnalysis['summary'] | null
   map: DbMap
   geoMask: Polygon
-  prominentColors?: ProminentColor[] | null
+  prominentColors: ProminentColor[] | null
   image: {
     id: string
     uri: string
     embedded: boolean
-    thumbnails?: ThumbnailMetadata | null
+    thumbnails: ThumbnailMetadata | null
     organizationUrl: {
       url: string
       organization: {
@@ -149,7 +149,7 @@ export type DbRow = {
   imageChecksum: string
   createdAt: Date
   updatedAt: Date
-  year?: number | null
+  year: number | null
   scale: number | null
   area: number | null
 }

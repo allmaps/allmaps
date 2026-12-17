@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { Button } from '@allmaps/ui/button'
+  import DetailHeading from '$lib/components/DetailHeading.svelte'
   import { routes } from '$lib/routes.js'
 
   import type { PageProps } from './$types'
@@ -7,17 +9,9 @@
 </script>
 
 <div class="max-w-4xl mx-auto px-4 py-8">
-  <div class="mb-8">
-    <div class="flex items-center justify-between">
-      <h1 class="text-3xl font-bold">My Lists</h1>
-      <a
-        href={routes.newProfileList()}
-        class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
-      >
-        New List
-      </a>
-    </div>
-  </div>
+  <DetailHeading back="/profile" title="My lists">
+    <Button href={routes.newProfileList()} variant="primary">New List</Button>
+  </DetailHeading>
 
   <div class="bg-white rounded-lg shadow p-6">
     {#if data.lists.length === 0}

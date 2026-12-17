@@ -137,12 +137,13 @@ beforeAll(async () => {
       ]
     )
     await client.query(
-      'INSERT INTO users (id,full_name,email,created_at) VALUES ($1,$4,$2,$3)',
+      'INSERT INTO users (id,full_name,email,created_at,role) VALUES ($1,$4,$2,$3,$5)',
       [
         id,
         `${i % 2 ? 'Pagination' : 'pagination'}-${i}@example.test`,
         `2026-01-01 00:00:00.00000${i % 3}`,
-        names[i]
+        names[i],
+        [null, 'user', 'collaborator', 'admin'][i % 4]
       ]
     )
     const map = await toDbMap3({
@@ -188,6 +189,16 @@ beforeAll(async () => {
   await client.query(
     "INSERT INTO members (id,organization_id,user_id,role,created_at) VALUES ('pagination-member',$1,$2,'owner',now())",
     [ids[0], ids[0]]
+  )
+  await client.query(
+    `INSERT INTO members (id,organization_id,user_id,role,created_at) VALUES
+      ('member-a',$1,$2,'member',now()), ('member-b',$1,$3,'member',now())`,
+    [ids[3], ids[0], ids[5]]
+  )
+  await client.query(
+    `INSERT INTO organization_urls (organization_id,url,type) VALUES
+      ($1,'second.test','domain'), ($1,'third.test','domain')`,
+    [ids[5]]
   )
 }, 60000)
 
@@ -307,6 +318,85 @@ test('ordinary directory requests use the same name order as cursor requests', a
   )
 })
 
+test.each(['admin', 'collaborator'] as const)(
+  '%s directories can exceed the normal cap and retain memberships',
+  async (userRole) => {
+    await client.exec(`
+    INSERT INTO organizations (id, name, slug, created_at)
+    SELECT 'bulk-' || i, 'Bulk ' || i, 'bulk-' || i, now() FROM generate_series(1,501) i;
+    INSERT INTO users (id, full_name, email, created_at)
+    SELECT 'bulk-' || i, 'Bulk ' || i, 'bulk-' || i || '@example.test', now() FROM generate_series(1,501) i;
+  `)
+    try {
+      const organizations = await listOrganizationsWithUsers(db, base, {
+        userRole,
+        limit: -1,
+        ordering: { sort: 'name' }
+      })
+      const users = await queryUsers(db, base, -1, true, userRole)
+      expect(
+        organizations.filter((row) => row.name.startsWith('Bulk '))
+      ).toHaveLength(501)
+      expect(users.filter((row) => row.name?.startsWith('Bulk '))).toHaveLength(
+        501
+      )
+      expect(organizations.some((row) => row.users.length > 0)).toBe(true)
+      const member = users.find((user) => user.id === base + '/users/' + ids[0])
+      expect(member?.organizations).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            userRole: 'owner',
+            organization: expect.objectContaining({
+              id: base + '/organizations/' + ids[0],
+              plan: null
+            })
+          }),
+          expect.objectContaining({
+            userRole: 'member',
+            organization: expect.objectContaining({
+              id: base + '/organizations/' + ids[3],
+              plan: 'innovator'
+            })
+          })
+        ])
+      )
+      expect(await queryUsers(db, base, 501, true, userRole)).toHaveLength(500)
+      const filtered = await listOrganizationsWithUsers(db, base, {
+        userRole,
+        limit: -1,
+        organizationIds: ids.slice(0, 2)
+      })
+      expect(resourceIds(filtered)).toEqual(ids.slice(0, 2))
+    } finally {
+      await client.exec(`
+      DELETE FROM users WHERE id LIKE 'bulk-%';
+      DELETE FROM organizations WHERE id LIKE 'bulk-%';
+    `)
+    }
+  }
+)
+
+test('negative directory limits remain invalid outside privileged lists', async () => {
+  for (const limit of [-2, 0, 1.5]) {
+    await expect(queryUsers(db, base, limit, true, 'admin')).rejects.toThrow(
+      'positive integer'
+    )
+  }
+  await expect(queryUsers(db, base, -1, true, 'user')).rejects.toThrow(
+    'positive integer'
+  )
+  await expect(
+    listOrganizations(db, base, { limit: -1, userRole: 'user' })
+  ).rejects.toThrow('positive integer')
+  await expect(
+    listOrganizations(db, base, {
+      limit: -1,
+      userRole: 'admin',
+      ordering: null
+    })
+  ).rejects.toThrow('positive integer')
+})
+
 test('the GeoJSON export retains the original database name order', async () => {
   const expected = await client.query<{ name: string }>(
     'SELECT name FROM organizations WHERE id = ANY($1) ORDER BY name',
@@ -322,13 +412,15 @@ test('the GeoJSON export retains the original database name order', async () => 
 })
 
 for (const dir of ['asc', 'desc'] as const) {
-  test.each(['createdAt', 'email', 'name'] as const)(
+  test.each(['createdAt', 'email', 'name', 'role', 'organizations'] as const)(
     'paginates users by %s ' + dir,
     async (sort) => {
       const field = {
         createdAt: 'created_at',
         email: 'lower(email)',
-        name: 'lower(full_name)'
+        name: 'lower(full_name)',
+        role: "coalesce(role, 'user')",
+        organizations: '(select count(*) from members where user_id = users.id)'
       }[sort]
       const expected = await client.query<{ id: string }>(
         `SELECT id FROM users WHERE is_anonymous=false ORDER BY ${field} ${dir}, id ${dir}`
@@ -344,30 +436,36 @@ for (const dir of ['asc', 'desc'] as const) {
       )
     }
   )
-  test.each(['createdAt', 'slug', 'plan', 'name'] as const)(
-    'paginates organizations by %s ' + dir,
-    async (sort) => {
-      const expected = {
-        createdAt: [0, 3, 6, 1, 4, 7, 2, 5],
-        slug: [0, 1, 2, 3, 4, 5, 6, 7],
-        plan: [0, 4, 2, 6, 1, 5, 3, 7],
-        name: [6, 7, 0, 1, 2, 3, 4, 5]
-      }[sort].map((index) => ids[index])
-      const pages = await readPages(
-        `${base}/organizations?limit=1&sort=${sort}&dir=${dir}`,
-        'organizations:directory:v2',
-        (pagination) =>
-          listOrganizationsWithUsers(db, base, {
-            organizationIds: ids,
-            pagination,
-            ordering: { sort, dir }
-          })
-      )
-      expect(resourceIds(pages.flat())).toEqual(
-        dir === 'asc' ? expected : expected.reverse()
-      )
-    }
-  )
+  test.each([
+    'createdAt',
+    'slug',
+    'plan',
+    'name',
+    'domains',
+    'members'
+  ] as const)('paginates organizations by %s ' + dir, async (sort) => {
+    const expected = {
+      createdAt: [0, 3, 6, 1, 4, 7, 2, 5],
+      slug: [0, 1, 2, 3, 4, 5, 6, 7],
+      plan: [0, 4, 2, 6, 1, 5, 3, 7],
+      name: [6, 7, 0, 1, 2, 3, 4, 5],
+      domains: [2, 3, 4, 6, 7, 0, 1, 5],
+      members: [1, 2, 4, 5, 6, 7, 0, 3]
+    }[sort].map((index) => ids[index])
+    const pages = await readPages(
+      `${base}/organizations?limit=1&sort=${sort}&dir=${dir}`,
+      'organizations:directory:v2',
+      (pagination) =>
+        listOrganizationsWithUsers(db, base, {
+          organizationIds: ids,
+          pagination,
+          ordering: { sort, dir }
+        })
+    )
+    expect(resourceIds(pages.flat())).toEqual(
+      dir === 'asc' ? expected : expected.reverse()
+    )
+  })
 }
 
 test.each([false, true])(

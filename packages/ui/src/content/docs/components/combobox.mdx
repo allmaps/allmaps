@@ -1,0 +1,46 @@
+---
+title: Combobox
+description: Search a list by typing and choose one matching option.
+sections: [Playground, Usage, Props]
+---
+
+import UsageCode from '../../../starlight/components/UsageCode.astro'
+import ComponentPage from '../../../starlight/components/ComponentPage.astro'
+import ComboboxPlayground, {
+  formatUsage
+} from '../../../starlight/components/ComboboxPlayground.svelte'
+
+<ComponentPage>
+<div slot="playground">
+
+<ComboboxPlayground client:load />
+
+</div>
+<div slot="usage">
+
+Type **books** to find City Library by keyword. Press Enter to choose the highlighted result or Escape to restore the previous selection.
+
+<UsageCode live code={formatUsage()} />
+
+For custom rows, supply a `children` snippet to `Combobox.Content`. The component filters the list and calls the snippet once per match. The input shows the chosen label and the form submits its value.
+
+```svelte
+<Combobox.Content>
+  {#snippet children(item)}
+    <span class="flex-1">{item.label}</span>
+    {#if item.disabled}<span>Unavailable</span>{/if}
+  {/snippet}
+</Combobox.Content>
+```
+
+</div>
+<div slot="props">
+
+| Component | Props                                                                                                                                                                                                                            |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Root`    | Pass `items` with unique string values, labels and optional `keywords` and `disabled`. Bind `value` to a string or `null`. Set `name` for form submission and `status` to `idle`, `loading` or `error` for asynchronous results. |
+| `Input`   | Provide a visible label or `aria-label`, a `placeholder` and a `triggerLabel` for the dropdown button.                                                                                                                           |
+| `Content` | Customize the `empty`, `loading` and `error` messages and optionally render each item with the `children` snippet.                                                                                                               |
+
+</div>
+</ComponentPage>

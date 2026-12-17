@@ -1,7 +1,13 @@
 import { Elysia } from 'elysia'
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { Db } from '@allmaps/db'
-import { queryImages, queryMaps } from '@allmaps/api-shared/db'
+import {
+  listOrganizationsWithUsers,
+  queryUsers,
+  queryImages,
+  queryMaps,
+  queryOrganizationIdsByUserId
+} from '@allmaps/api-shared/db'
 import type { Pagination } from '@allmaps/api-shared'
 import { createApp as createRestApp } from '../src/app.js'
 import { createApp as createAnnotationsApp } from '../../annotations/src/app.js'
@@ -82,6 +88,10 @@ const routes = [
   ['rest', '/maps?modifiedAfter=2026-01-01'],
   ['rest', '/users'],
   ['rest', '/users?sort=email&dir=desc'],
+  ['rest', '/users?sort=role'],
+  ['rest', '/users?sort=organizations&dir=desc'],
+  ['rest', '/organizations?sort=domains'],
+  ['rest', '/organizations?sort=members&dir=desc'],
   ['rest', '/organizations?sort=plan&dir=desc&plan=supporter'],
   ['rest', '/organizations'],
   ['rest', '/organizations/org/images?georeferenced=false'],
@@ -210,6 +220,92 @@ test.each(['0', '-1', '1.5'])(
     )
     expect(response.status).toBe(400)
     expect(queryMaps).not.toHaveBeenCalled()
+  }
+)
+
+test('member counts can only order organizations with visible member lists', async () => {
+  const request = (filter: string) =>
+    new Request(
+      'https://api.example/organizations?sort=members&cursor=*' + filter
+    )
+  const guest = setup('rest', null)
+  expect((await guest.app.handle(request('&id=a'))).status).toBe(403)
+
+  const member = setup('rest', 'user')
+  for (const filter of ['', '&id=a&id=other', '&id=a&id=b']) {
+    vi.mocked(queryOrganizationIdsByUserId).mockResolvedValueOnce(['a', 'b'])
+    const response = await member.app.handle(request(filter))
+    expect(response.status).toBe(filter === '&id=a&id=b' ? 200 : 403)
+  }
+})
+
+test.each([
+  ['/users', 'admin'],
+  ['/users', 'collaborator'],
+  ['/organizations', 'admin'],
+  ['/organizations', 'collaborator']
+] as const)(
+  '%s passes %s limit=-1 through without cursor pagination',
+  async (path, role) => {
+    const { app } = setup('rest', role)
+    const response = await app.handle(
+      new Request(`https://api.example${path}?limit=-1&sort=name&dir=desc`)
+    )
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(response.headers.has('Link')).toBe(false)
+    const ordering = { sort: 'name', dir: 'desc' }
+    if (path === '/users') {
+      expect(vi.mocked(queryUsers).mock.calls[0].slice(2)).toEqual([
+        -1,
+        true,
+        role,
+        undefined,
+        ordering
+      ])
+    } else {
+      expect(
+        vi.mocked(listOrganizationsWithUsers).mock.calls[0][2]
+      ).toMatchObject({
+        limit: -1,
+        userRole: role,
+        pagination: undefined,
+        ordering
+      })
+    }
+    const invalid = await app.handle(
+      new Request(`https://api.example${path}?limit=-1&cursor=*`)
+    )
+    expect(invalid.status).toBe(400)
+  }
+)
+
+test('collaborators can browse users but cannot open another account', async () => {
+  const { app } = setup('rest', 'collaborator')
+  const page = await app.handle(
+    new Request('https://api.example/users?cursor=*&limit=2')
+  )
+  expect(page.status).toBe(200)
+  expect(page.headers.get('Cache-Control')).toBe('private, no-store')
+  expect(vi.mocked(queryUsers).mock.calls[0][4]).toBe('collaborator')
+  const detail = await app.handle(
+    new Request('https://api.example/users/another-account')
+  )
+  expect(detail.status).toBe(401)
+})
+
+test.each([null, 'user'])(
+  'role %s cannot request unlimited directories',
+  async (role) => {
+    const { app } = setup('rest', role)
+    for (const path of ['/users', '/organizations']) {
+      const response = await app.handle(
+        new Request(`https://api.example${path}?limit=-1`)
+      )
+      expect([401, 403]).toContain(response.status)
+    }
+    expect(queryUsers).not.toHaveBeenCalled()
+    expect(listOrganizationsWithUsers).not.toHaveBeenCalled()
   }
 )
 

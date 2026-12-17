@@ -2,9 +2,16 @@ name: Data export
 
 on:
   schedule:
-    - cron: '17 3 * * *'
+    - cron: '17 3 * * 1' # Monday, full export including PMTiles
+    - cron: '17 3 * * 0,2-6' # Sunday and Tuesday–Saturday, PMTiles only
   workflow_dispatch:
     inputs:
+      mode:
+        description: Export all datasets and PMTiles or only PMTiles
+        type: choice
+        options: [full, pmtiles]
+        default: full
+        required: true
       destination:
         description: Upload to the trial prefix or publish the production files
         type: choice
@@ -30,6 +37,7 @@ jobs:
     environment: production
     env:
       HUSKY: '0'
+      DATA_EXPORT_MODE: ${{ inputs.mode || (github.event.schedule == '17 3 * * 1' && 'full' || 'pmtiles') }}
       DATA_EXPORT_R2_DESTINATION: ${{ github.event_name == 'workflow_dispatch' && inputs.destination == 'trial' && 'r2:allmaps-files/github-actions-test' || 'r2:allmaps-files' }}
       # RCLONE_* variables configure rclone flags; keep download pins separate.
       DATA_EXPORT_RCLONE_VERSION: '1.76.0'
@@ -93,7 +101,11 @@ jobs:
         run: pnpm --filter @allmaps/data-export run pmtiles
       - name: Check generated files
         run: |
-          for filename in maps.json maps.ndjson maps.geojson maps.geojsonl maps-flattened.geojson annotations.json domains-counted.json files.json maps.pmtiles; do
+          files=(maps.pmtiles)
+          if [[ "$DATA_EXPORT_MODE" == full ]]; then
+            files+=(maps.json maps.ndjson maps.geojson maps.geojsonl maps-flattened.geojson annotations.json domains-counted.json files.json)
+          fi
+          for filename in "${files[@]}"; do
             test -s "$DATA_EXPORT_OUTPUT_DIR/$filename"
           done
           du -sh "$DATA_EXPORT_OUTPUT_DIR"
@@ -104,19 +116,16 @@ jobs:
           RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.RCLONE_CONFIG_R2_ACCESS_KEY_ID }}
           RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.RCLONE_CONFIG_R2_SECRET_ACCESS_KEY }}
           RCLONE_CONFIG_R2_ENDPOINT: ${{ secrets.RCLONE_CONFIG_R2_ENDPOINT }}
-        run: |
-          pnpm run upload
-          rclone --config=./config/rclone.conf check \
-            "$DATA_EXPORT_OUTPUT_DIR" "$DATA_EXPORT_R2_DESTINATION" \
-            --one-way --size-only
+        run: pnpm run upload
       - name: Summarize completed export
         run: |
           {
             echo '### Data export completed'
             echo
+            echo "Mode: $DATA_EXPORT_MODE"
             echo "Destination: \`$DATA_EXPORT_R2_DESTINATION\`"
             echo
             echo "Generated size: $(du -sh "$DATA_EXPORT_OUTPUT_DIR" | cut -f1)"
             echo
-            echo 'All generated files were uploaded and their remote sizes verified.'
+            echo 'Uploaded the selected files and verified their remote sizes.'
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,7 @@
 import { t } from 'elysia'
 import {
   queryStatistics,
+  queryStatisticsDomains,
   queryStatisticsOrganizations,
   queryStatisticsHistory,
   queryStatisticsScopes
@@ -68,6 +69,16 @@ export function createStatisticsRoutes(betterAuth: BetterAuthContext) {
       detail: {
         ...globalDetail,
         summary: 'Get the latest global snapshot'
+      }
+    })
+    .get('/statistics/domains', ({ db }) => queryStatisticsDomains(db), {
+      organizationManager: true,
+      detail: {
+        ...globalDetail,
+        summary:
+          'List image and manifest domains with their linked organizations',
+        description:
+          'Admins and collaborators only. Counts use the latest daily snapshot. Images and maps follow the image domain, manifests follow the manifest domain, and organization links are current.'
       }
     })
     .get(

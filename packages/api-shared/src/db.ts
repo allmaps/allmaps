@@ -26,6 +26,9 @@ export {
 } from './queries/georeferencing.js'
 
 export { queryMaps } from './queries/maps.js'
+export { mapYear } from './queries/map-year.js'
+export { currentMapAnalysis } from './queries/map-analysis.js'
+export { currentMapColors } from './queries/map-processes.js'
 export { archiveMap, archiveImage } from './queries/archive.js'
 
 export { queryChecksums, queryImageChecksums } from './queries/versions.js'
@@ -78,6 +81,7 @@ export {
   queryOrganizationById,
   queryOrganizationByIdWithUsers,
   queryOrganizationBySlug,
+  addOrganizationDomain,
   createOrganization,
   updateOrganization,
   deleteOrganization
@@ -92,7 +96,12 @@ export {
 } from './queries/upload-manifests.js'
 export { findMatchingSource } from './queries/freshness.js'
 export { manifestNeedsYears } from './queries/missing-years.js'
-export { missingThumbnails, thumbnailEligible } from './queries/thumbnails.js'
+export {
+  currentThumbnailMetadata,
+  missingThumbnails,
+  thumbnailEligible,
+  thumbnailProcessorVersion
+} from './queries/thumbnails.js'
 
 export {
   backfillDailyStatistics,
@@ -101,6 +110,7 @@ export {
 
 export {
   queryStatistics,
+  queryStatisticsDomains,
   queryStatisticsScopes,
   queryStatisticsHistory,
   queryStatisticsOrganizations

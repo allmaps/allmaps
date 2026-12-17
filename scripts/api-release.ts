@@ -66,9 +66,10 @@ function releaseConfiguration(
 ) {
   const target = releaseTarget(environment)
   const profile = target.branch === 'develop' ? '.env.dev' : '.env.production'
-  const { THUMBNAILS_ENABLED: thumbnailsEnabled } = parseEnv(
-    readFileSync(new URL('../' + profile, import.meta.url), 'utf8')
-  )
+  const {
+    THUMBNAILS_ENABLED: thumbnailsEnabled,
+    PUBLIC_IMPERSONATION_ORIGIN: impersonationOrigin
+  } = parseEnv(readFileSync(new URL('../' + profile, import.meta.url), 'utf8'))
   if (thumbnailsEnabled !== 'true' && thumbnailsEnabled !== 'false')
     throw new Error('Set THUMBNAILS_ENABLED to true or false in ' + profile)
 
@@ -90,6 +91,7 @@ function releaseConfiguration(
     target,
     workers,
     thumbnailsEnabled,
+    impersonationOrigin,
     databaseUrl: required(environment, 'DATABASE_URL'),
     cloudflareAccountId: required(environment, 'CLOUDFLARE_ACCOUNT_ID'),
     cloudflareApiToken: required(environment, 'CLOUDFLARE_API_TOKEN'),
@@ -385,7 +387,17 @@ export async function deploy(
     '--var',
     'THUMBNAILS_ENABLED:' + configuration.thumbnailsEnabled
   ])
-  await deployWorker('@allmaps/api-rest')
+  // Override a previously configured dev origin even when the profile removes it.
+  await deployWorker(
+    '@allmaps/api-rest',
+    target.branch === 'develop'
+      ? [
+          '--var',
+          'PUBLIC_IMPERSONATION_ORIGIN:' +
+            (configuration.impersonationOrigin ?? '')
+        ]
+      : []
+  )
   await deployWorker('@allmaps/api-annotations')
   const railwayTarget = [
     '--project',

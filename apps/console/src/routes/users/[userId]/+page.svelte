@@ -1,11 +1,17 @@
 <script lang="ts">
+  import { Button } from '@allmaps/ui/button'
+  import { Input } from '@allmaps/ui/input'
+  import { page } from '$app/state'
   import { goto, invalidateAll } from '$app/navigation'
-  import { Combobox } from 'bits-ui'
+  import * as Combobox from '@allmaps/ui/combobox'
 
   import { getOrganizationId } from '$lib/organizations.js'
   import { submitRemoteFormWithoutReset } from '$lib/remote-form.js'
+  import DetailHeading from '$lib/components/DetailHeading.svelte'
+  import { directoryBack } from '$lib/directory-navigation.js'
   import { routes } from '$lib/routes.js'
 
+  import ImpersonationButton from '$lib/components/ImpersonationButton.svelte'
   import UserLists from '$lib/components/UserLists.svelte'
   import AppSelect from '$lib/components/AppSelect.svelte'
   import { userRoleItems, orgMemberRoleItems } from '$lib/select-items'
@@ -18,6 +24,11 @@
   import type { PageProps } from './$types'
 
   let { data }: PageProps = $props()
+  const back = $derived(
+    data.isCurrentUser && page.url.searchParams.get('from') !== 'users'
+      ? undefined
+      : directoryBack('/users')
+  )
 
   const userId = $derived(data.userId)
   const user = $derived(data.user)
@@ -33,8 +44,7 @@
     (user.role as 'user' | 'collaborator' | 'admin') ?? 'user'
   )
   let isChangingRole = $state(false)
-  let selectedOrganizationId = $state('')
-  let organizationSearchValue = $state('')
+  let selectedOrganizationId = $state<string | null>(null)
   let selectedOrganizationRole = $state<'owner' | 'member'>('member')
   let isAddingToOrganization = $state(false)
   let removingOrganizationId = $state<string | null>(null)
@@ -53,28 +63,16 @@
       .map((organization) => ({
         value: organization.id,
         label: organization.name,
-        name: organization.name,
-        isMember: userOrganizationIdSet.has(getOrganizationId(organization.id))
+        disabled: userOrganizationIdSet.has(getOrganizationId(organization.id))
       }))
       .sort((firstOrganization, secondOrganization) =>
         firstOrganization.label.localeCompare(secondOrganization.label)
       )
   )
-  const filteredOrganizationItems = $derived(
-    organizationSearchValue.trim()
-      ? organizationItems.filter((organization) =>
-          organization.label
-            .toLowerCase()
-            .includes(organizationSearchValue.trim().toLowerCase())
-        )
-      : organizationItems
-  )
-
   $effect.pre(() => {
     // Reset transient UI state when navigating between user routes.
     void userId
-    selectedOrganizationId = ''
-    organizationSearchValue = ''
+    selectedOrganizationId = null
     selectedOrganizationRole = 'member'
     isChangingRole = false
     isAddingToOrganization = false
@@ -130,8 +128,7 @@
       })
 
       await invalidateAll()
-      selectedOrganizationId = ''
-      organizationSearchValue = ''
+      selectedOrganizationId = null
       selectedOrganizationRole = 'member'
     } catch (err) {
       error =
@@ -178,16 +175,21 @@
   }
 
   function cancel() {
-    void goto(data.isCurrentUser ? routes.home() : routes.users())
+    void goto(back?.href ?? routes.home())
   }
 </script>
 
 <div class="max-w-3xl mx-auto px-4 py-8">
-  <div class="mb-8">
-    <h1 class="text-3xl font-bold">
-      {data.isCurrentUser ? 'My Profile' : 'Edit User'}
-    </h1>
-  </div>
+  <DetailHeading
+    {back}
+    title={data.isCurrentUser
+      ? 'My profile'
+      : user.name || user.email || 'User'}
+  >
+    {#if data.canImpersonateUser}
+      <ImpersonationButton target={user} />
+    {/if}
+  </DetailHeading>
 
   {#if error}
     <div
@@ -201,6 +203,7 @@
     {...updateUserForm.enhance(submitRemoteFormWithoutReset)}
     class="bg-white rounded-lg shadow p-6"
   >
+    <input type="hidden" name="returnTo" value={back?.href} />
     <input type="hidden" name="userId" value={userId} />
     <div class="space-y-6">
       <div>
@@ -210,12 +213,11 @@
         >
           Name
         </label>
-        <input
+        <Input
           id="userName"
           type="text"
           name="name"
           bind:value={editUserName}
-          class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder="John Doe"
         />
       </div>
@@ -227,13 +229,12 @@
         >
           Email
         </label>
-        <input
+        <Input
           id="userEmail"
           type="email"
           name="email"
           bind:value={editUserEmail}
           required
-          class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder="john@example.com"
         />
       </div>
@@ -245,14 +246,13 @@
         >
           Slug
         </label>
-        <input
+        <Input
           id="userSlug"
           type="text"
           name="slug"
           bind:value={editUserSlug}
           disabled={!data.isAdmin}
           pattern={slugPattern}
-          class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder="username"
         />
       </div>
@@ -272,15 +272,15 @@
             disabled={!data.isAdmin}
           />
           {#if data.isAdmin}
-            <button
+            <Button
               type="button"
               onclick={changeRole}
               disabled={isChangingRole ||
                 editUserRole === (user.role || 'user')}
-              class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition disabled:opacity-50 cursor-pointer"
+              variant="primary"
             >
               {isChangingRole ? 'Saving…' : 'Save'}
-            </button>
+            </Button>
           {/if}
         </div>
       </div>
@@ -333,7 +333,7 @@
                 membership.organization.id
               )}
               <div
-                class="flex items-center justify-between px-3 py-2 rounded border border-gray-200 hover:bg-gray-50 transition"
+                class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded border border-gray-200 hover:bg-gray-50 transition"
               >
                 <a
                   href={routes.organization(membershipOrganizationId)}
@@ -356,21 +356,21 @@
                     >{membership.userRole}</span
                   >
                   {#if data.isAdmin}
-                    <button
+                    <Button
                       type="button"
                       onclick={() =>
                         removeFromOrganization(
                           membership.organization.id,
                           membership.organization.name
                         )}
-                      class="text-xs text-red-600 hover:text-red-800 cursor-pointer disabled:opacity-50"
+                      variant="destructive"
                       disabled={removingOrganizationId ===
                         membershipOrganizationId}
                     >
                       {removingOrganizationId === membershipOrganizationId
                         ? 'Removing...'
                         : 'Remove'}
-                    </button>
+                    </Button>
                   {/if}
                 </div>
               </div>
@@ -391,68 +391,22 @@
                 Select Organization
               </label>
               <Combobox.Root
-                type="single"
                 bind:value={selectedOrganizationId}
                 items={organizationItems}
-                onOpenChangeComplete={(open) => {
-                  if (!open) organizationSearchValue = ''
-                }}
               >
-                <div class="relative">
-                  <Combobox.Input
-                    autocomplete="off"
-                    id="orgSelect"
-                    oninput={(event) =>
-                      (organizationSearchValue = event.currentTarget.value)}
-                    class="w-full px-3 py-2 pr-9 border border-gray-300 rounded bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                    placeholder="Search organizations"
-                    aria-label="Search organizations"
-                  />
-                  <Combobox.Trigger
-                    class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 text-xs disabled:opacity-50 cursor-pointer"
-                    aria-label="Show organizations"
-                  >
-                    ▾
-                  </Combobox.Trigger>
-                </div>
-                <Combobox.Portal>
-                  <Combobox.Content
-                    class="z-50 w-[var(--bits-combobox-anchor-width)] min-w-[var(--bits-combobox-anchor-width)] rounded-xl border border-gray-200 bg-white shadow-lg py-1 outline-none"
-                    sideOffset={4}
-                  >
-                    <Combobox.Viewport class="max-h-72 overflow-y-auto">
-                      {#if filteredOrganizationItems.length === 0}
-                        <div class="px-3 py-2 text-sm text-gray-500">
-                          No organizations found.
-                        </div>
-                      {:else}
-                        {#each filteredOrganizationItems as organization (organization.value)}
-                          <Combobox.Item
-                            value={organization.value}
-                            label={organization.label}
-                            disabled={organization.isMember}
-                            class="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 cursor-pointer select-none outline-none hover:bg-gray-50 data-[highlighted]:bg-gray-50 data-[state=checked]:text-blue-600 data-[state=checked]:font-medium data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[disabled]:hover:bg-white"
-                          >
-                            {#snippet children({ selected })}
-                              <span class="min-w-0 flex-1 truncate">
-                                {organization.name}
-                              </span>
-                              {#if organization.isMember}
-                                <span class="shrink-0 text-xs text-gray-400">
-                                  Member
-                                </span>
-                              {:else if selected}
-                                <span class="shrink-0 text-xs text-blue-600">
-                                  Selected
-                                </span>
-                              {/if}
-                            {/snippet}
-                          </Combobox.Item>
-                        {/each}
-                      {/if}
-                    </Combobox.Viewport>
-                  </Combobox.Content>
-                </Combobox.Portal>
+                <Combobox.Input
+                  id="orgSelect"
+                  placeholder="Search organizations"
+                  triggerLabel="Show organizations"
+                />
+                <Combobox.Content empty="No organizations found.">
+                  {#snippet children(item)}
+                    <span class="min-w-0 flex-1 truncate">{item.label}</span>
+                    {#if item.disabled}
+                      <span class="shrink-0 text-xs">Member</span>
+                    {/if}
+                  {/snippet}
+                </Combobox.Content>
               </Combobox.Root>
             </div>
             <div>
@@ -468,36 +422,36 @@
                 items={orgMemberRoleItems}
               />
             </div>
-            <button
+            <Button
               type="button"
               onclick={addToOrganization}
-              class="w-full px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 transition disabled:opacity-50 cursor-pointer"
+              variant="primary"
+              class="w-full"
               disabled={!selectedOrganizationId || isAddingToOrganization}
             >
               {isAddingToOrganization ? 'Adding...' : 'Add to Organization'}
-            </button>
+            </Button>
           </div>
         </div>
       {/if}
     </div>
 
     {#if data.isAdmin}
-      <div class="flex gap-3 justify-end mt-8 pt-6 border-t">
-        <button
+      <div class="flex flex-wrap gap-3 justify-end mt-8 pt-6 border-t">
+        <Button
           type="button"
           onclick={cancel}
-          class="px-4 py-2 bg-gray-200 text-gray-800 rounded hover:bg-gray-300 transition cursor-pointer"
           disabled={!!updateUserForm.pending}
         >
           Cancel
-        </button>
-        <button
+        </Button>
+        <Button
           type="submit"
-          class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition disabled:opacity-50 cursor-pointer"
+          variant="primary"
           disabled={!editUserEmail || !!updateUserForm.pending}
         >
           {updateUserForm.pending ? 'Updating...' : 'Update User'}
-        </button>
+        </Button>
       </div>
     {/if}
   </form>

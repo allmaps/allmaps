@@ -22,6 +22,7 @@
     "./elysia": "./dist/elysia.js",
     "./shared": "./dist/shared.js",
     "./ordering": "./dist/ordering.js",
+    "./permissions": "./dist/shared/permissions.js",
     "./tiers": "./dist/shared/tiers.js",
     "./types": "./dist/types.js",
     "./projections": "./dist/projections.js",
