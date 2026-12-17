@@ -35,6 +35,7 @@ it.each([
     '/users?sort=role&dir=desc&q=A%26B+Library&organization=with&role=admin&page=3'
   ],
   [createOrganizationForm, '/organizations?plan=contributor&page=2'],
+  [updateOrganizationForm, '/'],
   [updateOrganizationForm, '/organizations?sort=name&q=Library&page=4'],
   [updateOrganizationForm, '/domains?kind=manifest&link=linked&page=3']
 ] as const)(

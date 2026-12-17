@@ -6,6 +6,7 @@
   import type { Snippet } from 'svelte'
 
   const labels = {
+    '/': 'Statistics',
     '/users': 'Users',
     '/domains': 'Domains',
     '/organizations': 'Organizations',
@@ -19,7 +20,7 @@
     subtitle,
     children
   }: {
-    back?: DirectoryBack | '/profile' | '/profile/lists'
+    back?: DirectoryBack | '/' | '/profile' | '/profile/lists'
     title: string
     subtitle?: string
     children?: Snippet

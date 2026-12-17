@@ -1,7 +1,7 @@
 import { impersonationConsoleOrigin } from '@allmaps/env/better-auth'
 import { getConsoleAccess } from '$lib/server/access.js'
 import { redirect } from '@sveltejs/kit'
-import { getUserId } from '$lib/organizations.js'
+import { getOrganizationId, getUserId } from '$lib/organizations.js'
 import { restFetch } from '$lib/server/rest.js'
 import type { ConsoleUser } from '$lib/types.js'
 import { consoleEnv } from '$lib/server/console-env.js'
@@ -32,8 +32,15 @@ export const load: LayoutServerLoad = async ({ locals, route, url }) => {
           `/users/${encodeURIComponent(getUserId(user.id))}`
         )
       : null
+  const memberships = profile?.organizations ?? []
   const canViewOrganizations =
-    access.canViewAllOrganizations || !!profile?.organizations?.length
+    access.canViewAllOrganizations || memberships.length > 0
+  const canListOrganizations =
+    access.canViewAllOrganizations || memberships.length > 1
+  if (routeId === '/organizations' && memberships.length === 1) {
+    const id = getOrganizationId(memberships[0].organization.id)
+    redirect(303, `/organizations/${encodeURIComponent(id)}`)
+  }
   if (
     !canViewOrganizations &&
     (routeId === '/organizations' || routeId?.startsWith('/organizations/'))
@@ -47,6 +54,7 @@ export const load: LayoutServerLoad = async ({ locals, route, url }) => {
     canImpersonate,
     isImpersonating,
     ...access,
+    canListOrganizations,
     canViewOrganizations
   }
 }

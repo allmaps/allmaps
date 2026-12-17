@@ -5,6 +5,7 @@ export const routes = {
   profile: () => resolve('/profile'),
   users: () => resolve('/users'),
   domains: () => resolve('/domains'),
+  import: () => resolve('/import'),
   user: (userId: string) => resolve('/users/[userId]', { userId }),
   organizations: () => resolve('/organizations'),
   newOrganization: () => resolve('/organizations/new'),
