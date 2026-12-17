@@ -43,3 +43,21 @@ export const zoomEnter = (_node: Element, options: ZoomOptions) =>
   zoom(options, true)
 export const zoomExit = (_node: Element, options: ZoomOptions) =>
   zoom(options, false)
+
+export const tileDuration = 420
+
+// Resize the rectangle itself so its label never stretches with the tile.
+export function moveTile(
+  _node: Element,
+  { from, to }: { from: DOMRect; to: DOMRect },
+  enabled: boolean
+) {
+  return {
+    duration: enabled ? tileDuration : 0,
+    easing: cubicInOut,
+    css: (t: number, u: number) =>
+      `transform: translate(${(from.left - to.left) * u}px, ${(from.top - to.top) * u}px);
+       width: ${from.width * u + to.width * t}px;
+       height: ${from.height * u + to.height * t}px`
+  }
+}

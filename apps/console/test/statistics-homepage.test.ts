@@ -112,10 +112,7 @@ describe('homepage statistics', () => {
     'keeps the overview global when a %s selects an organization in the treemap',
     async (role) => {
       const range = 'from=2025-12-01&through=2026-01-04&interval=day'
-      const dashboard = await homepage(
-        role,
-        '?historyOrganization=two&' + range
-      )
+      const dashboard = await homepage(role, '?filter=two&' + range)
       expect(dashboard).toMatchObject({
         dashboard: {
           organization: null,
@@ -141,16 +138,14 @@ describe('homepage statistics', () => {
   )
 
   it('validates treemap selections and keeps the page scope authoritative', async () => {
-    await expect(
-      homepage('admin', '?historyOrganization=unknown')
-    ).rejects.toMatchObject({ status: 404 })
-    await expect(
-      homepage('user', '?historyOrganization=unknown')
-    ).resolves.toMatchObject({
+    await expect(homepage('admin', '?filter=unknown')).rejects.toMatchObject({
+      status: 404
+    })
+    await expect(homepage('user', '?filter=unknown')).resolves.toMatchObject({
       dashboard: { historyOrganization: organizations[0] }
     })
     await expect(
-      homepage('admin', '?organization=two&historyOrganization=one')
+      homepage('admin', '?organization=two&filter=one')
     ).resolves.toMatchObject({
       dashboard: { historyOrganization: organizations[1] }
     })
