@@ -15,11 +15,13 @@
   let {
     history,
     organization,
-    onClearOrganization
+    onClearOrganization,
+    loading
   }: {
     history: StatisticsHistory
     organization: StatisticsScope | null
     onClearOrganization?: () => void
+    loading: boolean
   } = $props()
   const selectClass = 'gap-1 px-2 @min-[57rem]:gap-2 @min-[57rem]:px-3'
   let form: HTMLFormElement
@@ -68,10 +70,10 @@
   aria-label="Statistics over time"
 >
   <div class="@container">
-    <div class="flex items-center gap-1">
-      <h2 class="min-w-0 text-xl font-semibold" aria-live="polite">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <h2 class="text-xl font-semibold">
         Statistics over time
-        {#if organization}
+        {#if organization && !onClearOrganization}
           <span class="ml-1 font-normal wrap-anywhere text-gray-700"
             >{organization.name}</span
           >
@@ -80,17 +82,27 @@
       {#if organization && onClearOrganization}
         <button
           type="button"
-          class="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-gray-700 hover:bg-gray-100 hover:text-pink focus-visible:outline-pink-600"
-          aria-label="Show statistics for all of Allmaps"
-          title="Show statistics for all of Allmaps"
+          class="group inline-flex min-h-8 max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-full border border-pink-200 bg-pink/5 py-1 pr-1.5 pl-3 text-sm font-medium text-gray-800 transition-colors hover:border-pink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pink-600 pointer-coarse:min-h-11"
+          aria-label={`Clear ${organization.name} filter and show statistics for all of Allmaps`}
+          title={`Clear filter: ${organization.name}`}
           onclick={onClearOrganization}
         >
-          <XIcon class="size-4" weight="bold" aria-hidden="true" />
+          <span class="truncate">{organization.name}</span>
+          <span
+            class="grid size-5 shrink-0 place-items-center rounded-full bg-pink-100 text-pink-800 group-hover:bg-pink group-hover:text-white"
+          >
+            <XIcon class="block size-3.5" weight="bold" aria-hidden="true" />
+          </span>
         </button>
       {/if}
+      <span role="status" class="sr-only">
+        {loading ? 'Loading' : 'Showing'} statistics for {organization?.name ??
+          'all of Allmaps'}
+      </span>
     </div>
     <form
       bind:this={form}
+      inert={loading}
       method="GET"
       novalidate={period !== 'custom'}
       data-sveltekit-noscroll
@@ -100,7 +112,7 @@
       {#if organization}
         <input
           type="hidden"
-          name={onClearOrganization ? 'historyOrganization' : 'organization'}
+          name={onClearOrganization ? 'filter' : 'organization'}
           value={organization.id}
         />
       {/if}
@@ -179,14 +191,21 @@
       </p>
     {/if}
   </div>
-  {#each series.keys() as index (index)}
-    <div class="border-t border-gray-200 pt-5">
-      <StatisticsChart
-        history={chartHistory}
-        {series}
-        chartIndex={index}
-        bind:selection
-      />
-    </div>
-  {/each}
+  <div
+    class="space-y-5 motion-safe:transition-opacity"
+    class:opacity-25={loading}
+    aria-busy={loading}
+    inert={loading}
+  >
+    {#each series.keys() as index (index)}
+      <div class="border-t border-gray-200 pt-5">
+        <StatisticsChart
+          history={chartHistory}
+          {series}
+          chartIndex={index}
+          bind:selection
+        />
+      </div>
+    {/each}
+  </div>
 </section>

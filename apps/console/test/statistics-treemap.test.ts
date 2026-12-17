@@ -45,13 +45,14 @@ describe('organization treemap', () => {
       'unassigned'
     ])
     expect(first.tiles[1]).toMatchObject({
-      name: 'Other (2)',
+      name: 'Other',
       images: 8,
       maps: 6,
       georeferencedImages: 5,
-      other: true
+      otherCount: 2
     })
     expect(groupAt(1, 1).tiles.map((tile) => tile.key)).toEqual(['B', 'other'])
+    expect(groupAt(1, 1).tiles[1].otherCount).toBe(1)
     expect(groupAt(2, 1)).toMatchObject({
       tiles: [{ key: 'C' }],
       next: null,
@@ -87,7 +88,7 @@ describe('organization treemap', () => {
       const resized = groupAt(anchor, after)
       expect(resized.tiles.map((tile) => tile.id)).toContain(rows[anchor].id)
       const ids = (group: typeof resized) =>
-        group.tiles.filter((tile) => !tile.other).map((tile) => tile.id)
+        group.tiles.filter((tile) => !tile.otherCount).map((tile) => tile.id)
       const visited = ids(resized)
       let group = resized
       while (group.previous !== null) {

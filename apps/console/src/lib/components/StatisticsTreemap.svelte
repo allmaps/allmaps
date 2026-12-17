@@ -2,7 +2,8 @@
   import { Button } from '@allmaps/ui/button'
   import { SegmentedControl } from '@allmaps/ui/segmented-control'
   import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon'
-  import { tick } from 'svelte'
+  import { onDestroy, tick } from 'svelte'
+  import { fade } from 'svelte/transition'
   import { prefersReducedMotion } from 'svelte/motion'
   import { hierarchy, treemap } from 'd3-hierarchy'
   import { statisticsColors } from '$lib/colors.js'
@@ -12,6 +13,8 @@
   } from '$lib/organization-plans.js'
   import {
     fullZoomBox,
+    moveTile,
+    tileDuration,
     zoomEnter,
     zoomExit,
     type ZoomBox
@@ -28,10 +31,12 @@
   let {
     distribution,
     selectedOrganizationId,
+    loading,
     onSelectOrganization
   }: {
     distribution: StatisticsOrganizations
     selectedOrganizationId?: string
+    loading: boolean
     onSelectOrganization: (id: string | null) => void
   } = $props()
   const tooltipId = $props.id()
@@ -42,6 +47,8 @@
   let direction = $state<'forward' | 'back' | 'reset'>('reset')
   let zoomBox = $state<ZoomBox>(fullZoomBox)
   let animating = $state(false)
+  let switchTimer = $state<ReturnType<typeof setTimeout>>()
+  onDestroy(() => clearTimeout(switchTimer))
   let layer = $state<HTMLDivElement>()
   const count = (value: number) => value.toLocaleString('en')
   const percentage = (value: number, total: number) =>
@@ -55,6 +62,10 @@
     const large = width >= 200 && height >= 100
     const showProgress = metric === 'images' && width >= 140 && height >= 86
     const value = count(tile.data[metric])
+    const remaining = tile.data.otherCount
+    const accessibleName = remaining
+      ? `${count(remaining)} other ${remaining === 1 ? 'organization' : 'organizations'}`
+      : tile.data.name
     const compact = width < 125 || height < 70
     // Compact tiles use 4px padding and a 14px line height.
     const nameLines = compact
@@ -63,13 +74,13 @@
         ? 3
         : 2
     const showName = width >= 46 && nameLines > 0
-    const compactOther = tile.data.other && width < 90
     return {
       large,
       compact,
       nameLines,
       showProgress,
-      name: compactOther ? 'Other' : tile.data.name,
+      accessibleName,
+      showOtherCount: width >= 90,
       showName,
       showPlan: width >= 16 && height >= 16,
       canFitPill: height >= 30,
@@ -126,7 +137,11 @@
     }
   }
 
-  function reset() {
+  function switchMetric() {
+    clearTimeout(switchTimer)
+    switchTimer = prefersReducedMotion.current
+      ? undefined
+      : setTimeout(() => (switchTimer = undefined), tileDuration)
     anchor = 0
     dismiss()
     direction = 'reset'
@@ -137,7 +152,7 @@
     if (animating || next === null) return
     // Zoom through the Other tile of the parent at its current size.
     if (move === 'back') anchor = next
-    const other = layout.find((tile) => tile.data.other)
+    const other = layout.find((tile) => tile.data.otherCount)
     if (other && other.x1 > other.x0 && other.y1 > other.y0) {
       zoomBox = {
         x: other.x0 / width,
@@ -166,6 +181,14 @@
   }
 </script>
 
+{#snippet tileName(tile: TreemapTile, showCount = true)}
+  {tile.name}
+  {#if tile.otherCount && showCount}<span
+      class="font-normal tabular-nums opacity-70">{count(tile.otherCount)}</span
+    >
+  {/if}
+{/snippet}
+
 {#snippet planPill(plan: OrganizationPlan)}
   {@const details = organizationPlanDetails[plan]}
   <span
@@ -190,9 +213,9 @@
   class="flex flex-col gap-4 rounded-xl border border-gray-200 bg-white p-5 font-sans"
   aria-label="Distribution by organization"
 >
-  <div class="flex flex-wrap items-center justify-between gap-3">
+  <div class="flex flex-wrap items-center gap-2 sm:gap-3">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <h2 class="text-xl font-semibold">By organization</h2>
+      <h2 class="text-lg font-semibold sm:text-xl">By organization</h2>
       {#if group.previous !== null}
         <button
           type="button"
@@ -207,6 +230,7 @@
       {/if}
     </div>
     <SegmentedControl
+      class="ml-auto"
       aria-label="Size tiles by"
       items={[
         { value: 'images', label: 'Images', color: 'purple' },
@@ -214,7 +238,7 @@
       ]}
       disabled={animating}
       bind:value={metric}
-      onValueChange={reset}
+      onValueChange={switchMetric}
     />
   </div>
   <div class="relative">
@@ -223,7 +247,7 @@
       class="relative w-full overflow-hidden rounded-lg"
       style:height={`${height}px`}
     >
-      {#key `${metric}:${anchor}`}
+      {#key anchor}
         <div
           bind:this={layer}
           class="absolute inset-0"
@@ -242,144 +266,165 @@
           {#each layout as tile (tile.data.key)}
             {@const labels = tileLabels(tile)}
             {@const plan = tile.data.plan}
+            {@const selected = tile.data.id === selectedOrganizationId}
             {@const accent = tile.data.id
               ? statisticsColors[metric]
               : statisticsColors.neutral}
-            <Button
-              class="group absolute min-h-0 overflow-hidden border-0 p-0 text-left focus-visible:outline-none pointer-coarse:min-h-0 pointer-coarse:min-w-0"
-              aria-pressed={tile.data.id
-                ? selectedOrganizationId === tile.data.id
-                : undefined}
+            <div
+              class="absolute has-aria-pressed:z-10"
               style={`left: ${(tile.x0 / width) * 100}%; top: ${tile.y0}px; width: ${((tile.x1 - tile.x0) / width) * 100}%; height: ${tile.y1 - tile.y0}px`}
-              data-other={tile.data.other ? 'true' : undefined}
-              disabled={animating}
-              aria-label={`${tile.data.name}: ${count(tile.data[metric])} ${metric}${metric === 'images' ? `, ${progress(tile.data).toFixed(1)}% georeferenced` : ''}${plan ? ', ' + organizationPlanDetails[plan].label : ''}${tile.data.other ? '. Show more organizations' : tile.data.id ? '. Filter statistics over time' : '. Show details'}`}
-              aria-describedby={activeId === tile.data.key
-                ? tooltipId
-                : undefined}
-              onpointerenter={() => {
-                if (!animating) activeId = tile.data.key
+              animate:moveTile={!!switchTimer}
+              in:fade={{
+                duration: switchTimer ? 220 : 0,
+                delay: switchTimer ? 160 : 0
               }}
-              onpointerleave={(
-                event: PointerEvent & { currentTarget: HTMLButtonElement }
-              ) => {
-                if (
-                  activeId === tile.data.key &&
-                  !event.currentTarget.matches(':focus-visible')
-                )
-                  activeId = null
-              }}
-              onfocus={() => {
-                if (!animating) activeId = tile.data.key
-              }}
-              onblur={() => {
-                if (activeId === tile.data.key) dismiss()
-              }}
-              onkeydown={escape}
-              onclick={() => {
-                if (tile.data.other) return navigate(group.next, 'forward')
-                if (tile.data.id) {
-                  onSelectOrganization(
-                    tile.data.id === selectedOrganizationId
-                      ? null
-                      : tile.data.id
-                  )
-                } else {
-                  activeId = tile.data.key
-                }
-              }}
+              out:fade={{ duration: switchTimer ? 140 : 0 }}
             >
-              <span
-                class={[
-                  'pointer-events-none absolute inset-0',
-                  tile.data.id && metric === 'maps'
-                    ? 'bg-[color-mix(in_srgb,var(--accent)_15%,white)]'
-                    : 'bg-[color-mix(in_srgb,var(--accent)_10%,white)]'
-                ]}
-                style:--accent={accent}
+              <Button
+                class="group relative size-full min-h-0 overflow-hidden border-0 p-0 text-left focus-visible:outline-none pointer-coarse:min-h-0 pointer-coarse:min-w-0"
+                aria-pressed={tile.data.id ? selected : undefined}
+                aria-busy={selected && loading ? true : undefined}
+                data-other={tile.data.otherCount ? 'true' : undefined}
+                disabled={animating}
+                aria-label={`${labels.accessibleName}: ${count(tile.data[metric])} ${metric}${metric === 'images' ? `, ${progress(tile.data).toFixed(1)}% georeferenced` : ''}${plan ? ', ' + organizationPlanDetails[plan].label : ''}${tile.data.otherCount ? '. Show more organizations' : selected ? '. Clear statistics filter' : tile.data.id ? '. Filter statistics over time' : '. Show details'}`}
+                aria-describedby={activeId === tile.data.key
+                  ? tooltipId
+                  : undefined}
+                onpointerenter={() => {
+                  if (!animating) activeId = tile.data.key
+                }}
+                onpointerleave={(
+                  event: PointerEvent & { currentTarget: HTMLButtonElement }
+                ) => {
+                  if (
+                    activeId === tile.data.key &&
+                    !event.currentTarget.matches(':focus-visible')
+                  )
+                    activeId = null
+                }}
+                onfocus={() => {
+                  if (!animating) activeId = tile.data.key
+                }}
+                onblur={() => {
+                  if (activeId === tile.data.key) dismiss()
+                }}
+                onkeydown={escape}
+                onclick={() => {
+                  if (tile.data.otherCount)
+                    return navigate(group.next, 'forward')
+                  if (tile.data.id) {
+                    dismiss()
+                    onSelectOrganization(selected ? null : tile.data.id)
+                  } else {
+                    activeId = tile.data.key
+                  }
+                }}
               >
-                {#if metric === 'images'}
+                <span
+                  class={[
+                    'pointer-events-none absolute inset-0 motion-safe:transition-colors motion-safe:duration-300',
+                    tile.data.id && metric === 'maps'
+                      ? 'bg-[color-mix(in_srgb,var(--accent)_15%,white)]'
+                      : 'bg-[color-mix(in_srgb,var(--accent)_10%,white)]'
+                  ]}
+                  style:--accent={accent}
+                >
                   <span
                     class={[
-                      'absolute inset-y-0 left-0',
+                      'absolute inset-y-0 left-0 motion-safe:transition-opacity motion-safe:duration-300',
+                      metric === 'maps' && 'opacity-0',
                       tile.data.id
                         ? 'bg-[color-mix(in_srgb,var(--accent)_35%,white)]'
                         : 'bg-[color-mix(in_srgb,var(--accent)_30%,white)]'
                     ]}
                     style:width={progress(tile.data) + '%'}
+                    style:--accent={tile.data.id
+                      ? statisticsColors.images
+                      : statisticsColors.neutral}
                   ></span>
-                {/if}
-              </span>
-              <span
-                class={[
-                  'pointer-events-none absolute inset-0 flex flex-col rounded-[inherit] text-xs group-hover:inset-ring-2 group-hover:inset-ring-black/60 group-focus-visible:inset-ring-3 group-focus-visible:inset-ring-black group-aria-pressed:inset-ring-3 group-aria-pressed:inset-ring-black',
-                  // Wrap the count outside the clipped tile if the name needs its space.
-                  labels.compact
-                    ? 'flex-wrap content-start gap-x-2 p-1'
-                    : labels.large
-                      ? 'p-3'
-                      : 'p-1.5'
-                ]}
-              >
-                {#if labels.showName}
-                  <span
-                    class={[
-                      'flex w-full shrink-0 items-start',
-                      labels.compact ? 'gap-0.5' : 'gap-1.5'
-                    ]}
-                  >
+                </span>
+                <span
+                  class={[
+                    'pointer-events-none absolute inset-0 flex flex-col rounded-[inherit] text-xs group-hover:inset-ring-2 group-hover:inset-ring-black/60 group-focus-visible:inset-ring-3 group-focus-visible:inset-ring-black',
+                    // Wrap the count outside the clipped tile if the name needs its space.
+                    labels.compact
+                      ? 'flex-wrap content-start gap-x-2 p-1'
+                      : labels.large
+                        ? 'p-3'
+                        : 'p-1.5'
+                  ]}
+                >
+                  {#if labels.showName}
                     <span
                       class={[
-                        'line-clamp-(--name-lines) min-w-0 font-semibold text-ellipsis text-black',
-                        labels.compact
-                          ? 'text-xs leading-[14px]'
-                          : labels.large
-                            ? 'text-base leading-5'
-                            : 'text-sm leading-4'
+                        'flex w-full shrink-0 items-start',
+                        labels.compact ? 'gap-0.5' : 'gap-1.5'
                       ]}
-                      style:--name-lines={labels.nameLines}
                     >
-                      {labels.name}
-                    </span>
-                    {#if plan}
-                      <!-- Only expand the dot when there's room after the name. -->
                       <span
                         class={[
-                          'flex min-w-2 flex-1 justify-end',
-                          labels.canFitPill && '@container/plan'
+                          'line-clamp-(--name-lines) min-w-0 font-semibold text-ellipsis text-black',
+                          labels.compact
+                            ? 'text-xs leading-[14px]'
+                            : labels.large
+                              ? 'text-base leading-5'
+                              : 'text-sm leading-4'
                         ]}
+                        style:--name-lines={labels.nameLines}
                       >
-                        <span class="mt-1 @min-[5.25rem]/plan:hidden"
-                          >{@render planDot(plan)}</span
-                        >
-                        <span class="hidden @min-[5.25rem]/plan:flex"
-                          >{@render planPill(plan)}</span
-                        >
+                        {@render tileName(tile.data, labels.showOtherCount)}
                       </span>
-                    {/if}
-                  </span>
-                {:else if plan && labels.showPlan}
-                  <span class="absolute top-1 right-1"
-                    >{@render planDot(plan)}</span
-                  >
-                {/if}
-                {#if labels.showCount}
+                      {#if plan}
+                        <!-- Only expand the dot when there's room after the name. -->
+                        <span
+                          class={[
+                            'flex min-w-2 flex-1 justify-end',
+                            labels.canFitPill && '@container/plan'
+                          ]}
+                        >
+                          <span class="mt-1 @min-[5.25rem]/plan:hidden"
+                            >{@render planDot(plan)}</span
+                          >
+                          <span class="hidden @min-[5.25rem]/plan:flex"
+                            >{@render planPill(plan)}</span
+                          >
+                        </span>
+                      {/if}
+                    </span>
+                  {:else if plan && labels.showPlan}
+                    <span class="absolute top-1 right-1"
+                      >{@render planDot(plan)}</span
+                    >
+                  {/if}
+                  {#if labels.showCount}
+                    <span
+                      class={[
+                        'mt-auto w-full shrink-0 whitespace-nowrap text-gray-800 tabular-nums',
+                        labels.large && 'text-base leading-5 font-semibold'
+                      ]}
+                    >
+                      {labels.value}
+                    </span>
+                  {/if}
+                  {#if labels.showProgress}
+                    <span class="text-purple-800 tabular-nums"
+                      >{progress(tile.data).toFixed(1)}% georeferenced</span
+                    >
+                  {/if}
+                </span>
+                {#if selected}
                   <span
+                    aria-hidden="true"
                     class={[
-                      'mt-auto w-full shrink-0 whitespace-nowrap text-gray-800 tabular-nums',
-                      labels.large && 'text-base leading-5 font-semibold'
+                      'pointer-events-none absolute inset-0 rounded-[inherit] border-pink group-hover:border-pink-600',
+                      loading
+                        ? 'border-4 motion-safe:animate-pulse motion-safe:[animation-duration:900ms]'
+                        : 'border-3'
                     ]}
-                  >
-                    {labels.value}
-                  </span>
+                  ></span>
                 {/if}
-                {#if labels.showProgress}
-                  <span class="text-purple-800 tabular-nums"
-                    >{progress(tile.data).toFixed(1)}% georeferenced</span
-                  >
-                {/if}
-              </span>
-            </Button>
+              </Button>
+            </div>
           {/each}
           {#if !group.tiles.length}<p class="p-4 text-sm text-gray-600">
               No {metric} in this snapshot.
@@ -387,7 +432,7 @@
         </div>
       {/key}
     </div>
-    {#if active && !animating}
+    {#if active && !animating && !switchTimer}
       {@const tile = active.data}
       {@const coverage = progress(tile)}
       <div
@@ -400,7 +445,8 @@
         style:transform={`translate(-50%,${tooltipAbove ? '-100%' : '0'})`}
       >
         <div class="flex items-center justify-between gap-2">
-          <strong class="min-w-0 truncate" title={tile.name}>{tile.name}</strong
+          <strong class="min-w-0 truncate" title={tile.name}
+            >{@render tileName(tile)}</strong
           >
           {#if tile.plan}
             {@render planPill(tile.plan)}
@@ -433,7 +479,7 @@
             </div>
           {/if}
         </div>
-        {#if tile.other}
+        {#if tile.otherCount}
           <span class="text-xs text-gray-300"
             >Select to see more organizations</span
           >

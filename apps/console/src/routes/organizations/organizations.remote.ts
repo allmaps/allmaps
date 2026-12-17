@@ -162,7 +162,12 @@ export const updateOrganizationForm = form(
       json: organization
     })
 
-    redirectToDirectory(returnTo, routes.organizations(), routes.domains())
+    redirectToDirectory(
+      returnTo,
+      routes.organizations(),
+      routes.domains(),
+      routes.home()
+    )
   }
 )
 

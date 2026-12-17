@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { handle } from '../src/hooks.server.js'
 import { load as loadLayout } from '../src/routes/+layout.server.js'
+import { load as loadImport } from '../src/routes/import/+page.server.js'
 import { load as loadProfile } from '../src/routes/profile/+page.server.js'
 import { load as loadUser } from '../src/routes/users/[userId]/+page.server.js'
 import { restFetch } from '../src/lib/server/rest.js'
@@ -37,7 +38,8 @@ function event(role: string | null, path = '/') {
       } as unknown as Parameters<typeof loadLayout>[0]),
     setHeaders: vi.fn()
   } as unknown as Parameters<typeof loadProfile>[0] &
-    Parameters<typeof loadUser>[0]
+    Parameters<typeof loadUser>[0] &
+    Parameters<typeof loadImport>[0]
 }
 
 it.each(['admin', 'collaborator'])(
@@ -48,6 +50,7 @@ it.each(['admin', 'collaborator'])(
       canListUsers: true,
       canViewDomains: true,
       canViewAllOrganizations: true,
+      canListOrganizations: true,
       canViewOrganizations: true,
       canViewGlobalStatistics: true,
       canImportFromAnyDomain: true
@@ -56,16 +59,74 @@ it.each(['admin', 'collaborator'])(
   }
 )
 
+describe('general import page', () => {
+  it.each(['admin', 'collaborator'])(
+    'allows %s without loading statistics',
+    async (role) => {
+      const request = event(role, '/import')
+      await loadImport(request)
+      expect(request.setHeaders).toHaveBeenCalledWith({
+        'cache-control': 'private, no-store'
+      })
+      expect(fetch).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(['user', null])('redirects %s to the homepage', async (role) => {
+    await expect(loadImport(event(role, '/import'))).rejects.toMatchObject({
+      status: 303,
+      location: '/'
+    })
+  })
+})
+
 it.each(['user', null])('limits %s access to memberships', async (role) => {
   await expect(event(role).parent()).resolves.toMatchObject({
     isAdmin: false,
     canListUsers: false,
     canViewDomains: false,
     canViewAllOrganizations: false,
+    canListOrganizations: false,
     canViewOrganizations: role === 'user',
     canViewGlobalStatistics: false,
     canImportFromAnyDomain: false
   })
+})
+
+it('sends a single member directly to their organization and keeps detail access', async () => {
+  fetch.mockResolvedValueOnce({
+    id: userId,
+    organizations: [
+      { organization: { id: 'https://api.example/organizations/one' } }
+    ]
+  })
+  await expect(event('user', '/organizations').parent()).rejects.toMatchObject({
+    status: 303,
+    location: '/organizations/one'
+  })
+  await expect(
+    event('user', '/organizations/one').parent()
+  ).resolves.toMatchObject({
+    canListOrganizations: false,
+    canViewOrganizations: true
+  })
+})
+
+it('keeps the directory for users with multiple memberships', async () => {
+  fetch.mockResolvedValueOnce({
+    id: userId,
+    organizations: [
+      { organization: { id: 'one' } },
+      { organization: { id: 'two' } }
+    ]
+  })
+  await expect(event('user', '/organizations').parent()).resolves.toMatchObject(
+    {
+      canListOrganizations: true,
+      canViewOrganizations: true,
+      canViewAllOrganizations: false
+    }
+  )
 })
 
 it('redirects nonmembers away from the organization directory', async () => {

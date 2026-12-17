@@ -16,7 +16,6 @@ export const PAGE_SIZE = 20
 
 export type TableColumn<Sort extends string = string> = {
   label: string
-  shortLabel?: string
   sort: Sort
   sortTitle?: string
   width?: string

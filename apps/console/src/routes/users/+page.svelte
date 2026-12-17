@@ -25,14 +25,14 @@
     title={data.isAdmin ? 'Manage Users' : 'Users'}
     directory={userDirectory}
     rows={data.users}
-    minWidth="min-w-[50rem]"
+    minWidth="min-w-[50rem] @max-[50rem]:scrollable-directory"
     columns={[
       { label: 'User', sort: 'name', sortTitle: 'Sort by name' },
       { label: 'Role', sort: 'role', width: 'w-36' },
       {
         label: 'Organizations',
         sort: 'organizations',
-        width: 'w-[39%]',
+        width: '@min-[50rem]:w-[39%]',
         sortTitle: 'Sort by number of organizations'
       },
       { label: 'Created', sort: 'createdAt', width: 'w-32' }
@@ -43,7 +43,7 @@
       {@const name =
         user.name?.trim() || user.email || user.slug || 'Unnamed user'}
       {@const memberships = visibleMemberships(user, filters.organization)}
-      <tr class="hover:bg-gray-50 transition">
+      <tr class="bg-white hover:bg-gray-100 transition">
         <td class="px-3 py-2 @lg:px-4">
           {#snippet identity()}
             <span

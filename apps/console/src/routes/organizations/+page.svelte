@@ -38,14 +38,18 @@
     title="Manage Organizations"
     directory={organizationDirectory}
     rows={data.organizations}
-    minWidth={data.canViewGlobalStatistics ? 'min-w-[64rem]' : 'min-w-[52rem]'}
+    minWidth={data.canViewGlobalStatistics
+      ? 'min-w-[64rem] @max-[64rem]:scrollable-directory'
+      : 'min-w-[52rem] @max-[52rem]:scrollable-directory'}
     columns={[
       { label: 'Organization', sort: 'name' },
       { label: 'Plan', sort: 'plan', width: 'w-30' },
       {
         label: 'Domains',
         sort: 'domains',
-        width: data.canViewGlobalStatistics ? 'w-[17%]' : 'w-[24%]',
+        width: data.canViewGlobalStatistics
+          ? '@min-[64rem]:w-[17%]'
+          : '@min-[52rem]:w-[24%]',
         sortTitle: 'Sort by number of domains'
       },
       {
@@ -80,7 +84,7 @@
     {/snippet}
 
     {#snippet children(organization, { maxima })}
-      <tr class="hover:bg-gray-50 transition">
+      <tr class="bg-white hover:bg-gray-100 transition">
         <td class="px-3 py-2 @lg:px-4 whitespace-nowrap">
           <a
             href={directoryDetail(
