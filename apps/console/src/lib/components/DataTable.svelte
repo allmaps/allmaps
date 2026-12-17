@@ -15,7 +15,6 @@
     filters,
     columns,
     minWidth,
-    stacked = false,
     searchValue,
     placeholder,
     onsearch,
@@ -34,8 +33,7 @@
     actions?: Snippet
     filters?: Snippet
     columns: readonly TableColumn<Sort>[]
-    minWidth?: string
-    stacked?: boolean
+    minWidth: string
     searchValue: string
     placeholder: string
     onsearch: (value: string) => void
@@ -71,22 +69,13 @@
     {@render filters?.()}
   </div>
 
-  <div class="overflow-x-auto">
+  <div class="isolate overflow-x-auto scroll-ps-36">
     <table
-      class={[
-        'w-full table-fixed text-left',
-        minWidth,
-        stacked && 'max-md:block'
-      ]}
+      class={['w-full table-fixed text-left', minWidth]}
       aria-label={label}
     >
-      <thead class={['bg-gray-50 text-gray-700', stacked && 'max-md:block']}>
-        <tr
-          class={[
-            'border-y border-gray-100',
-            stacked && 'max-md:flex max-md:flex-wrap'
-          ]}
-        >
+      <thead class="text-gray-700">
+        <tr class="border-y border-gray-100 bg-gray-100">
           {#each columns as column (column.sort)}
             {@const active = column.sort === sortBy}
             {@const SortIcon = !active
@@ -104,31 +93,19 @@
               class={[
                 'font-medium',
                 column.width,
-                stacked
-                  ? 'px-1 md:px-3 lg:px-5'
-                  : column.numeric
-                    ? 'px-2'
-                    : 'px-3 @lg:px-4'
+                column.numeric ? 'px-2' : 'px-3 @lg:px-4'
               ]}
             >
               <button
                 type="button"
                 class={[
                   'flex min-h-11 w-full cursor-pointer items-center gap-1 hover:text-gray-900',
-                  stacked && 'max-md:justify-center max-md:text-xs',
-                  column.numeric && (stacked ? 'md:justify-end' : 'justify-end')
+                  column.numeric && 'justify-end'
                 ]}
                 title={column.sortTitle}
                 onclick={() => onsort(column.sort)}
               >
-                {#if column.shortLabel}
-                  <span class="max-sm:sr-only">{column.label}</span>
-                  <span aria-hidden="true" class="sm:hidden"
-                    >{column.shortLabel}</span
-                  >
-                {:else}
-                  {column.label}
-                {/if}
+                {column.label}
                 <SortIcon
                   size={14}
                   weight={active ? 'bold' : 'regular'}
@@ -140,24 +117,16 @@
           {/each}
         </tr>
       </thead>
-      <tbody class={['divide-y divide-gray-100', stacked && 'max-md:block']}>
+      <tbody class="divide-y divide-gray-100">
         {#if count}
           {@render children()}
-        {:else}
-          <tr class={stacked ? 'max-md:block' : undefined}>
-            <td
-              colspan={columns.length}
-              class={[
-                'py-8 text-center text-gray-600',
-                stacked && 'max-md:block'
-              ]}
-              aria-live="polite">{empty}</td
-            >
-          </tr>
         {/if}
       </tbody>
     </table>
   </div>
+  {#if !count}
+    <p class="py-8 text-center text-gray-600" aria-live="polite">{empty}</p>
+  {/if}
 
   {#if count}
     <div

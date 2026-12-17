@@ -27,30 +27,15 @@
 
   const metricsByKind = {
     image: [
-      {
-        field: 'images',
-        label: 'Images',
-        width: 'max-md:w-[28.5%]'
-      },
-      {
-        field: 'maps',
-        label: 'Maps',
-        width: 'max-md:w-[28.5%]'
-      },
+      { field: 'images', label: 'Images' },
+      { field: 'maps', label: 'Maps' },
       {
         field: 'georeferencedPercentage',
         label: 'Georeferenced',
-        shortLabel: 'Georef. %',
-        width: 'w-[43%] md:w-40 lg:w-48'
+        width: 'w-40 @5xl:w-48'
       }
     ],
-    manifest: [
-      {
-        field: 'manifests',
-        label: 'Manifests',
-        width: 'max-md:w-1/3'
-      }
-    ]
+    manifest: [{ field: 'manifests', label: 'Manifests' }]
   } as const
   const format = new Intl.NumberFormat('en').format
 
@@ -66,12 +51,17 @@
   }
 
   const metrics = $derived(metricsByKind[kind])
-  const textWidth = $derived(
-    kind === 'image' ? 'w-1/2 md:w-[26%]' : 'max-md:w-1/3'
-  )
   const columns = $derived([
-    { sort: 'domain', label: 'Domain', width: textWidth },
-    { sort: 'organization', label: 'Organization', width: textWidth },
+    {
+      sort: 'domain',
+      label: 'Domain',
+      width: kind === 'image' ? 'w-[26%]' : 'w-[34%]'
+    },
+    {
+      sort: 'organization',
+      label: 'Organization',
+      width: kind === 'image' ? 'w-[27%]' : 'w-[40%]'
+    },
     ...metrics.map((metric) => ({
       ...metric,
       sort: metric.field,
@@ -107,7 +97,9 @@
   <DataTable
     title="Domains"
     label={kind === 'image' ? 'Image domains' : 'Manifest domains'}
-    stacked
+    minWidth={kind === 'image'
+      ? 'min-w-[50rem] @max-[50rem]:scrollable-directory'
+      : 'min-w-[40rem] @max-[40rem]:scrollable-directory'}
     {columns}
     {searchValue}
     placeholder="Domain or organization"
@@ -167,15 +159,14 @@
       </SegmentedControl>
     {/snippet}
     {#each visible as row (row.domain)}
-      <tr
-        class="hover:bg-gray-50 max-md:grid max-md:grid-cols-3 max-md:gap-y-1 max-md:px-3 max-md:py-3"
-      >
-        <th
-          scope="row"
-          class="col-span-3 font-medium wrap-anywhere md:px-3 md:py-4 lg:px-5"
-          >{row.domain}</th
-        >
-        <td class="col-span-3 md:px-3 md:py-4 lg:px-5">
+      <tr class="bg-white hover:bg-gray-100">
+        <th scope="row" class="px-3 py-3 font-medium @lg:px-4">
+          <span
+            class="block truncate @min-[50rem]:whitespace-normal @min-[50rem]:wrap-anywhere"
+            title={row.domain}>{row.domain}</span
+          >
+        </th>
+        <td class="px-3 py-3 @lg:px-4">
           {#if row.organization}
             <a
               class="flex items-center gap-2 wrap-anywhere underline-offset-2 hover:underline"
@@ -204,19 +195,8 @@
             </button>
           {/if}
         </td>
-        {#each metrics as { field, label } (field)}
-          <td
-            class={[
-              'text-center tabular-nums max-md:py-1 md:px-3 md:py-4 md:text-right lg:px-5',
-              kind === 'manifest' &&
-                'col-span-3 max-md:flex max-md:justify-between'
-            ]}
-          >
-            <span
-              class="block text-xs text-gray-600 md:hidden"
-              aria-hidden="true"
-              >{field === 'georeferencedPercentage' ? 'Georef.' : label}</span
-            >
+        {#each metrics as { field } (field)}
+          <td class="px-2 py-3 text-right tabular-nums">
             <TableMetric
               {field}
               value={row[field]}
