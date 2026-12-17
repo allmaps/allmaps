@@ -6,11 +6,10 @@
   import { onNavigate } from '$app/navigation'
   import { navigating, page } from '$app/state'
 
-  import { getUserId } from '$lib/organizations.js'
   import { routes } from '$lib/routes.js'
   import favicon from '$lib/assets/favicon.png'
 
-  import { Header, PageLoadingBar } from '@allmaps/ui'
+  import { Logo, PageLoadingBar } from '@allmaps/ui'
 
   import ConsoleUserMenu from '$lib/components/ConsoleUserMenu.svelte'
   import DotsPattern from '$lib/components/DotsPattern.svelte'
@@ -57,14 +56,8 @@
   const homeUrl = $derived(new URL('/', page.url).href)
   const imageUrl = $derived(new URL('/allmaps-console.jpg', page.url).href)
 
-  const user = $derived(page.data.session?.user)
-  const profileHome = $derived(
-    !!page.data.profile && !page.data.canViewOrganizations
-  )
-  const isProfile = $derived(
-    (profileHome && page.route.id === '/') ||
-      page.route.id?.startsWith('/profile') ||
-      page.data.isCurrentUser
+  const showNavigation = $derived(
+    page.data.session?.user && page.data.canViewOrganizations
   )
 </script>
 
@@ -97,77 +90,81 @@
 {#snippet menuLink(label: string, href: string, current: boolean)}
   <a
     {href}
-    aria-current={current ? 'true' : undefined}
-    class="py-2.5 font-sans text-sm font-medium text-gray-600 hover:text-pink aria-[current=true]:text-black aria-[current=true]:underline aria-[current=true]:decoration-pink aria-[current=true]:decoration-2 aria-[current=true]:underline-offset-8"
+    aria-current={current ? 'page' : undefined}
+    class="flex min-h-11 items-center font-sans text-sm font-medium whitespace-nowrap text-gray-700 hover:text-pink aria-[current=page]:text-black aria-[current=page]:underline aria-[current=page]:decoration-pink aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-8 @max-[22rem]:text-[0.8125rem]"
     >{label}</a
   >
-{/snippet}
-
-{#snippet menuLinks()}
-  {#if user}
-    {@render menuLink(
-      'Profile',
-      profileHome
-        ? routes.home()
-        : page.data.isAdmin
-          ? routes.user(getUserId(user.id))
-          : routes.profile(),
-      !!isProfile
-    )}
-    {#if page.data.canListUsers}
-      {@render menuLink(
-        'Users',
-        routes.users(),
-        !!page.route.id?.startsWith('/users') && !isProfile
-      )}
-    {/if}
-    {#if page.data.canViewOrganizations}
-      {@render menuLink(
-        'Organizations',
-        routes.organizations(),
-        !!page.route.id?.startsWith('/organizations')
-      )}
-    {/if}
-    {#if page.data.canViewDomains}
-      {@render menuLink(
-        'Domains',
-        routes.domains(),
-        page.route.id === '/domains'
-      )}
-    {/if}
-  {/if}
 {/snippet}
 
 <div class="min-h-screen bg-gray-100 flex flex-col h-screen">
   {#if navigating.to && navigating.from?.url.pathname !== navigating.to.url.pathname}
     <PageLoadingBar />
   {/if}
-  <div class="sticky top-0 z-50 bg-white">
-    <Header appName="Console">
-      <div class="flex w-0 grow items-center justify-end gap-5">
-        <div
+  <header class="@container sticky top-0 z-50 bg-white shadow-sm">
+    <div
+      class="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 px-2 @max-[22rem]:gap-x-1 @max-[22rem]:px-1"
+    >
+      <a
+        href={routes.home()}
+        class="col-start-1 row-start-1 flex min-h-12 items-center gap-2 no-underline @max-[22rem]:gap-1"
+      >
+        <div class="w-8 @max-[22rem]:w-7"><Logo /></div>
+        <span
+          class="text-xl font-medium whitespace-nowrap @max-[22rem]:text-lg"
+        >
+          <span class="hidden @min-[40rem]:inline">Allmaps</span>
+          <span class="font-light">Console</span>
+        </span>
+      </a>
+      {#if showNavigation}
+        <nav
+          aria-label="Console"
           class={[
-            'hidden shrink-0 items-center gap-5',
-            page.data.isImpersonating ? 'md:flex' : 'sm:flex'
+            'flex justify-end gap-2 self-stretch @max-[22rem]:gap-1 @min-[24rem]:gap-4 @min-[31rem]:gap-5',
+            page.data.isImpersonating
+              ? page.data.canListUsers
+                ? '@max-[51rem]:col-span-full @max-[51rem]:row-start-2 @max-[51rem]:justify-evenly'
+                : '@max-[32rem]:col-span-full @max-[32rem]:row-start-2 @max-[32rem]:justify-evenly'
+              : page.data.canListUsers
+                ? '@max-[36rem]:col-span-full @max-[36rem]:row-start-2 @max-[36rem]:justify-evenly'
+                : page.data.canListOrganizations &&
+                  '@max-[19rem]:col-span-full @max-[19rem]:row-start-2 @max-[19rem]:justify-evenly'
           ]}
         >
-          {@render menuLinks()}
-        </div>
-        <ConsoleUserMenu />
-      </div>
-    </Header>
-    {#if user}
-      <nav
-        aria-label="Console"
-        class={[
-          'flex flex-wrap justify-center gap-x-3 border-t border-gray-100 bg-white shadow-md',
-          page.data.isImpersonating ? 'md:hidden' : 'sm:hidden'
-        ]}
-      >
-        {@render menuLinks()}
-      </nav>
-    {/if}
-  </div>
+          {@render menuLink('Statistics', routes.home(), page.route.id === '/')}
+          {#if page.data.canListUsers}
+            {@render menuLink(
+              'Users',
+              routes.users(),
+              !!page.route.id?.startsWith('/users') && !page.data.isCurrentUser
+            )}
+          {/if}
+          {#if page.data.canListOrganizations}
+            {@render menuLink(
+              'Organizations',
+              routes.organizations(),
+              !!page.route.id?.startsWith('/organizations')
+            )}
+          {/if}
+          {#if page.data.canViewDomains}
+            {@render menuLink(
+              'Domains',
+              routes.domains(),
+              page.route.id === '/domains'
+            )}
+          {/if}
+          {#if page.data.canImportFromAnyDomain}
+            {@render menuLink(
+              'Import',
+              routes.import(),
+              page.route.id === '/import'
+            )}
+          {/if}
+        </nav>
+      {/if}
+      <ConsoleUserMenu />
+    </div>
+  </header>
   <DotsPattern color="#d1d5db" opacity={0.9}>
     {@render pageChildren()}
   </DotsPattern>

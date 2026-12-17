@@ -3,7 +3,8 @@
   import { goto } from '$app/navigation'
   import { resolve } from '$app/paths'
   import { page } from '$app/state'
-  import { statisticsPath } from '$lib/routes.js'
+  import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon'
+  import { routes, statisticsPath } from '$lib/routes.js'
   import type { StatisticsScope } from '$lib/types.js'
 
   let {
@@ -49,7 +50,11 @@
     </Combobox.Root>
   </div>
 {:else if organization}
-  <span class="min-w-0 font-sans wrap-anywhere text-gray-700">
+  <a
+    href={routes.organization(organization.id)}
+    class="flex min-h-11 min-w-0 items-center justify-between gap-3 rounded-md border border-gray-200 bg-white px-3 py-2 font-sans font-medium wrap-anywhere text-gray-800 underline-offset-2 hover:underline max-sm:w-full"
+  >
     {organization.name}
-  </span>
+    <ArrowRightIcon size={18} class="shrink-0" aria-hidden="true" />
+  </a>
 {/if}

@@ -8,7 +8,6 @@
   import StatisticsHistory from '$lib/components/StatisticsHistory.svelte'
   import StatisticsScopePicker from '$lib/components/StatisticsScopePicker.svelte'
   import Profile from '$lib/components/Profile.svelte'
-  import MapImport from '$lib/components/MapImport.svelte'
 
   import type { PageProps } from './$types.js'
 
@@ -35,59 +34,47 @@
     </div>
   {:else if data.profile && !data.canViewOrganizations}
     <Profile user={data.profile} />
-  {:else}
-    <div class="space-y-5">
-      {#if data.dashboard}
-        {@const dashboard = data.dashboard}
-        <section class="space-y-5" aria-labelledby="statistics-title">
-          <div class="flex flex-wrap items-center justify-between gap-4">
-            <h1 id="statistics-title" class="text-3xl font-semibold">
-              Statistics
-            </h1>
-            <StatisticsScopePicker
-              organizations={dashboard.organizations}
-              organization={dashboard.organization}
-              canViewGlobal={data.canViewGlobalStatistics}
-            />
-          </div>
-          {#if dashboard.snapshot}
-            <StatisticsCards
-              statistics={dashboard.snapshot.statistics}
-              mapTrend={dashboard.snapshot.mapTrend}
-            />
-            {#if dashboard.snapshot.distribution}
-              <StatisticsTreemap
-                distribution={dashboard.snapshot.distribution}
-                selectedOrganizationId={dashboard.historyOrganization?.id}
-                onSelectOrganization={selectHistoryOrganization}
-              />
-            {/if}
-            <StatisticsHistory
-              history={dashboard.snapshot.history}
-              organization={dashboard.historyOrganization}
-              onClearOrganization={dashboard.snapshot.distribution
-                ? () => selectHistoryOrganization(null)
-                : undefined}
-            />
-          {:else}
-            <p class="text-gray-600">
-              Statistics will appear after the first daily snapshot.
-            </p>
-          {/if}
-        </section>
-      {:else if data.statisticsUnavailable}
-        <p class="font-sans text-gray-600">
-          Statistics are unavailable on the connected API.
+  {:else if data.dashboard}
+    {@const dashboard = data.dashboard}
+    <section class="space-y-5" aria-labelledby="statistics-title">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <h1 id="statistics-title" class="text-3xl font-semibold max-sm:sr-only">
+          Statistics
+        </h1>
+        <StatisticsScopePicker
+          organizations={dashboard.organizations}
+          organization={dashboard.organization}
+          canViewGlobal={data.canViewGlobalStatistics}
+        />
+      </div>
+      {#if dashboard.snapshot}
+        <StatisticsCards
+          statistics={dashboard.snapshot.statistics}
+          mapTrend={dashboard.snapshot.mapTrend}
+        />
+        {#if dashboard.snapshot.distribution}
+          <StatisticsTreemap
+            distribution={dashboard.snapshot.distribution}
+            selectedOrganizationId={dashboard.historyOrganization?.id}
+            onSelectOrganization={selectHistoryOrganization}
+          />
+        {/if}
+        <StatisticsHistory
+          history={dashboard.snapshot.history}
+          organization={dashboard.historyOrganization}
+          onClearOrganization={dashboard.snapshot.distribution
+            ? () => selectHistoryOrganization(null)
+            : undefined}
+        />
+      {:else}
+        <p class="text-gray-600">
+          Statistics will appear after the first daily snapshot.
         </p>
       {/if}
-
-      {#if data.canImportFromAnyDomain}
-        <MapImport
-          allowAnnotations={data.isAdmin}
-          annotationsBaseUrl={data.env.PUBLIC_ANNOTATIONS_BASE_URL}
-          viewerBaseUrl={data.env.PUBLIC_VIEWER_BASE_URL}
-        />
-      {/if}
-    </div>
+    </section>
+  {:else if data.statisticsUnavailable}
+    <p class="font-sans text-gray-600">
+      Statistics are unavailable on the connected API.
+    </p>
   {/if}
 </div>

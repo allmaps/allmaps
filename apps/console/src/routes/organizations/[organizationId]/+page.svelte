@@ -27,7 +27,12 @@
   import type { PageProps } from './$types.js'
 
   let { data }: PageProps = $props()
-  const back = $derived(directoryBack('/organizations', data.canViewDomains))
+  const back = $derived(
+    data.canListOrganizations
+      ? directoryBack('/organizations', data.canViewDomains)
+      : undefined
+  )
+  const returnTo = $derived(back?.href ?? routes.home())
   const organizationId = $derived(data.organizationId)
   const organization = $derived(data.organization)
 
@@ -159,7 +164,7 @@
     try {
       await deleteOrganizationCommand(organizationId)
 
-      await goto(back.href)
+      await goto(returnTo)
     } catch (err) {
       error =
         err instanceof Error ? err.message : 'Failed to delete organization'
@@ -256,12 +261,12 @@
   }
 
   function cancel() {
-    void goto(back.href)
+    void goto(returnTo)
   }
 </script>
 
 <div class="max-w-3xl mx-auto px-4 py-8">
-  <DetailHeading {back} title={editOrgName || 'Organization'} />
+  <DetailHeading back={back ?? '/'} title={editOrgName || 'Organization'} />
 
   {#if error}
     <div
@@ -275,7 +280,7 @@
     {...updateOrganizationForm.enhance(submitRemoteFormWithoutReset)}
     class="bg-white rounded-lg shadow p-6"
   >
-    <input type="hidden" name="returnTo" value={back.href} />
+    <input type="hidden" name="returnTo" value={returnTo} />
     <input type="hidden" name="organizationId" value={organizationId} />
     {#if data.permissions.canChangeDomains}
       <input type="hidden" name="domains" value={editDomains.join('\n')} />
