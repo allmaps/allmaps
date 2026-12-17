@@ -517,19 +517,28 @@ it('resolves alternate services, preserves pixel coordinates and moves the edite
   expect(await getImageMaps(canonical, 200)).toEqual(currentMaps)
   await getImageMaps(base + '/missing', 404)
 
-  const filtered = await context.annotations.handle(
-    new Request(
-      context.env.PUBLIC_ANNOTATIONS_BASE_URL +
-        '/images/' +
-        hash(v2) +
-        '?minArea=1e20'
+  const images = context.env.PUBLIC_ANNOTATIONS_BASE_URL + '/images/'
+  const alias = await context.annotations.handle(new Request(images + hash(v2)))
+  expect(alias.status).toBe(302)
+  expect(alias.headers.get('Location')).toBe(images + hash(moved))
+  expect(alias.headers.get('Cache-Control')).toBe('private, no-store')
+
+  for (const suffix of ['?minArea=1e20', '.geojson?minArea=1e20&limit=%32']) {
+    const response = await context.annotations.handle(
+      new Request(images + hash(v2) + suffix)
     )
-  )
-  expect(filtered.status).toBe(200)
-  expect(await filtered.json()).toMatchObject({
-    type: 'AnnotationPage',
-    items: []
-  })
+    expect(response.status).toBe(302)
+    const location = response.headers.get('Location')!
+    expect(location).toBe(images + hash(moved) + suffix)
+
+    const current = await context.annotations.handle(new Request(location))
+    expect(current.status).toBe(200)
+    expect(await current.json()).toMatchObject(
+      suffix.startsWith('.geojson')
+        ? { type: 'FeatureCollection', features: [] }
+        : { type: 'AnnotationPage', items: [] }
+    )
+  }
 
   const getStatus = async (uri: string) => {
     const response = await request('/images/' + hash(uri) + '/georeferenced')
@@ -565,6 +574,14 @@ it('resolves alternate services, preserves pixel coordinates and moves the edite
   const historical = await readVersion(savedVersionUrl)
   expect(historical.resource.id).toBe(original.resource.id)
   expect(historical.gcps).toEqual(original.gcps)
+  const historicalGeoJson = await context.annotations.handle(
+    new Request(savedVersionUrl + '.geojson')
+  )
+  expect(historicalGeoJson.status).toBe(200)
+  expect(await historicalGeoJson.json()).toMatchObject({
+    type: 'FeatureCollection',
+    features: [expect.any(Object)]
+  })
 
   const snapshots = await context.client.query<{
     doc_id: string
