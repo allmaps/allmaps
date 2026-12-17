@@ -20,16 +20,20 @@ async function deviceRequest(
   const verify = path === '/device'
   if (!verify) headers.set('content-type', 'application/json')
   try {
-    return await event.fetch(
+    const response = await event.fetch(
       `${consoleEnv.PUBLIC_REST_BASE_URL}/auth${path}${verify ? `?user_code=${encodeURIComponent(userCode)}` : ''}`,
       {
         method: verify ? 'GET' : 'POST',
         headers,
         ...(verify ? {} : { body: JSON.stringify({ userCode }) }),
-        redirect: 'error',
+        // Reject redirects below to keep the cookie on the API origin.
+        // The Console's Worker compatibility date lacks redirect: 'error'.
+        redirect: 'manual',
         signal: AbortSignal.timeout(10_000)
       }
     )
+    if (response.status >= 300 && response.status < 400) return null
+    return response
   } catch {
     return null
   }
