@@ -34,7 +34,10 @@ function createImportApp(
     .decorate('db', {} as Db)
     .decorate('env', { ...env, LIVE_IMPORT_SECRET: importSecret, ...overrides })
     .use(
-      createMapsRoutes(betterAuth, env.PUBLIC_SCHEMAS_BASE_URL, { sendBatch })
+      createMapsRoutes(betterAuth, env.PUBLIC_SCHEMAS_BASE_URL, {
+        bulk: { sendBatch },
+        interactive: { sendBatch: vi.fn() }
+      })
     )
   return { app, getSession, sendBatch }
 }
@@ -182,7 +185,10 @@ test('queues manifest work only after a map update succeeds', async () => {
     .decorate('db', {} as Db)
     .decorate('env', { ...env, LIVE_IMPORT_SECRET: importSecret })
     .use(
-      createMapsRoutes(betterAuth, env.PUBLIC_SCHEMAS_BASE_URL, { sendBatch })
+      createMapsRoutes(betterAuth, env.PUBLIC_SCHEMAS_BASE_URL, {
+        bulk: { sendBatch: vi.fn() },
+        interactive: { sendBatch }
+      })
     )
   const map = {
     ...fixtureMap,

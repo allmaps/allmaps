@@ -97,6 +97,9 @@ export type ProcessingQueue<T extends ProcessingTask = ProcessingTask> = {
   sendBatch(messages: ProcessingMessage<T>[]): Promise<unknown>
 }
 
+export type ProcessingLane = 'interactive' | 'bulk'
+export type ProcessingQueues = Record<ProcessingLane, ProcessingQueue>
+
 export type ImportQueue = ProcessingQueue<ImportTask>
 
 // Cloudflare measures KB in decimal bytes and includes internal message metadata.
@@ -137,17 +140,17 @@ export function batchImportTasks<T extends ProcessingTask>(tasks: T[]) {
 
 // Node API runners publish through the Cloudflare HTTP API.
 export function httpProcessingQueue(
-  environment: Record<string, string | undefined>
+  environment: Record<string, string | undefined>,
+  lane: ProcessingLane
 ): ProcessingQueue | undefined {
-  const {
-    CLOUDFLARE_ACCOUNT_ID: accountId,
-    IIIF_QUEUE_ID: queueId,
-    IIIF_QUEUE_TOKEN: token
-  } = environment
+  const { CLOUDFLARE_ACCOUNT_ID: accountId, IIIF_QUEUE_TOKEN: token } =
+    environment
+  const key = lane === 'bulk' ? 'BULK_QUEUE_ID' : 'INTERACTIVE_QUEUE_ID'
+  const queueId = environment[key]
   if (!queueId && !token) return
   if (!accountId || !queueId || !token)
     throw new Error(
-      'Set CLOUDFLARE_ACCOUNT_ID, IIIF_QUEUE_ID and IIIF_QUEUE_TOKEN together'
+      `Set CLOUDFLARE_ACCOUNT_ID, ${key} and IIIF_QUEUE_TOKEN together`
     )
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/queues/${encodeURIComponent(queueId)}/messages/batch`
   return {

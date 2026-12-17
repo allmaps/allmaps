@@ -2,14 +2,14 @@ import { enqueueMapAnalysis } from '@allmaps/api-shared/map-analysis'
 import { setCacheControl } from '@allmaps/api-shared'
 import {
   thumbnailTaskSchema,
-  type ProcessingQueue
+  type ProcessingQueues
 } from '@allmaps/api-shared/processing'
 import { matchesServiceAuthorization } from '@allmaps/api-shared/service-auth'
 import { createElysia, error } from '../elysia.js'
 
 export function createMapProcessingRoute(
   process: 'thumbnails' | 'map-analysis',
-  queue?: ProcessingQueue
+  queues?: ProcessingQueues
 ) {
   return createElysia({ name: 'internal-' + process }).post(
     `/internal/${process}/:imageId`,
@@ -28,7 +28,11 @@ export function createMapProcessingRoute(
         params.imageId
       )
       if (!imageId.success) return error(400, 'Invalid Allmaps image ID')
-      if (!queue) return error(503, 'IIIF queue is unavailable')
+      const queue =
+        request.headers.get('X-Allmaps-Processing') === 'bulk'
+          ? queues?.bulk
+          : queues?.interactive
+      if (!queue) return error(503, 'Processing queue is unavailable')
       try {
         if (process === 'map-analysis')
           await enqueueMapAnalysis(db, queue, { imageId: imageId.data })
@@ -41,7 +45,7 @@ export function createMapProcessingRoute(
           ])
       } catch (cause) {
         console.error(`${process} queue submission failed`, cause)
-        return error(503, 'IIIF queue is unavailable')
+        return error(503, 'Processing queue is unavailable')
       }
       return new Response(null, { status: 202 })
     },

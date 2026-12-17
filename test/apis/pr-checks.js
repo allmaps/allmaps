@@ -75,9 +75,9 @@ const owners = [
   ],
   [/^apps\/editor\/src\/lib\/shared\/(api|fetch)\.ts$/, ['image-aliases']],
   [
-    /^workers\/iiif-processing\/src\//,
+    /^workers\/processing\/src\//,
     ['worker/', 'image-aliases', 'image-contains-maps'],
-    ['iiif-processing']
+    ['processing']
   ]
 ]
 

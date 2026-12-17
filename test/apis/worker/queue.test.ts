@@ -1,13 +1,15 @@
 import { expect, it, vi } from 'vitest'
+import { enqueueMapColors } from '@allmaps/api-shared/map-processes'
 import {
   batchImportTasks,
   type ImportTask,
   type ProcessingTask
 } from '@allmaps/api-shared/processing'
 import worker, {
-  IiifProcessing
-} from '../../../workers/iiif-processing/src/worker.ts'
-import { IiifProcessing as LocalIiifProcessing } from '../../../workers/iiif-processing/src/local.ts'
+  InteractiveProcessing,
+  BulkProcessing
+} from '../../../workers/processing/src/worker.ts'
+import { BulkProcessing as LocalBulkProcessing } from '../../../workers/processing/src/local.ts'
 
 vi.mock('cloudflare:workers', () => ({
   WorkflowEntrypoint: class {
@@ -19,7 +21,20 @@ vi.mock('cloudflare:workers', () => ({
 }))
 vi.mock('cloudflare:workflows', () => ({ NonRetryableError: Error }))
 
-it('acknowledges running workflows on redelivery and retries failed starts', async () => {
+vi.mock('@allmaps/api-shared/map-processes', () => ({
+  enqueueMapColors: vi.fn()
+}))
+vi.mock('@allmaps/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@allmaps/db')>()),
+  getPgContext: () => ({ db: {}, close: async () => {} })
+}))
+
+it.each([
+  ['processing-interactive', 'INTERACTIVE_WORKFLOW'],
+  ['processing-interactive-dev', 'INTERACTIVE_WORKFLOW'],
+  ['processing-bulk', 'BULK_WORKFLOW'],
+  ['processing-bulk-dev', 'BULK_WORKFLOW']
+])('routes %s to %s and retries failed starts', async (queue, binding) => {
   const messages = ['new', 'already-started', 'failed'].map((id) => ({
     id,
     body: {
@@ -37,8 +52,8 @@ it('acknowledges running workflows on redelivery and retries failed starts', asy
     ]
   }))
   await worker.queue(
-    { messages } as unknown as MessageBatch<ImportTask>,
-    { PROCESS: { createBatch } } as unknown as Env
+    { queue, messages } as unknown as MessageBatch<ImportTask>,
+    { [binding]: { createBatch } } as unknown as Env
   )
   expect(createBatch).toHaveBeenCalledExactlyOnceWith({
     instances: messages.map(({ id, body }) => ({ id, params: body }))
@@ -74,7 +89,7 @@ it('shares analysis backfills across deliveries and retries exhausted instances 
     }
   )
   const env = {
-    PROCESS: {
+    BULK_WORKFLOW: {
       createBatch,
       get: async (id: string) => ({
         status: async () => ({ status: instances.get(id) })
@@ -89,7 +104,10 @@ it('shares analysis backfills across deliveries and retries exhausted instances 
       retry: vi.fn()
     }))
     await worker.queue(
-      { messages } as unknown as MessageBatch<ProcessingTask>,
+      {
+        queue: 'processing-bulk',
+        messages
+      } as unknown as MessageBatch<ProcessingTask>,
       env
     )
     for (const message of messages) {
@@ -143,13 +161,16 @@ it('retries only the backfill whose existing Workflow could not be checked', asy
     retry: vi.fn()
   }))
   const env = {
-    PROCESS: {
+    BULK_WORKFLOW: {
       createBatch: async () => ({ errors: [{ index: 0, code: 10405 }] }),
       get: async () => ({ status: async () => ({ status: 'unknown' }) })
     }
   } as unknown as Env
   await worker.queue(
-    { messages } as unknown as MessageBatch<ProcessingTask>,
+    {
+      queue: 'processing-bulk',
+      messages
+    } as unknown as MessageBatch<ProcessingTask>,
     env
   )
   expect(messages[0].retry).toHaveBeenCalledOnce()
@@ -159,15 +180,22 @@ it('retries only the backfill whose existing Workflow could not be checked', asy
 })
 
 it('validates a local import batch before sending it to the queue', async () => {
-  const local = (await import('../../../workers/iiif-processing/src/local.ts'))
+  const local = (await import('../../../workers/processing/src/local.ts'))
     .default
   const sendBatch = vi.fn()
-  const env = { IIIF_QUEUE: { sendBatch } } as unknown as Cloudflare.DevEnv
-  const post = (body: unknown) =>
+  const bulk = vi.fn()
+  const env = {
+    INTERACTIVE_QUEUE: { sendBatch },
+    BULK_QUEUE: { sendBatch: bulk }
+  } as unknown as Cloudflare.DevEnv
+  const post = (body: unknown, lane = 'interactive') =>
     local.fetch(
-      new Request('http://127.0.0.1/__dev/iiif-queue', {
+      new Request('http://127.0.0.1/__dev/processing', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Allmaps-Processing': lane
+        },
         body: JSON.stringify(body)
       }),
       env
@@ -184,6 +212,8 @@ it('validates a local import batch before sending it to the queue', async () => 
   expect((await post([...messages, { body: {} }])).status).toBe(400)
   expect(sendBatch).not.toHaveBeenCalled()
   expect((await post(messages)).status).toBe(204)
+  expect((await post(messages, 'bulk')).status).toBe(204)
+  expect(bulk).toHaveBeenCalledExactlyOnceWith(messages)
   expect(sendBatch).toHaveBeenCalledExactlyOnceWith(messages)
 })
 
@@ -217,7 +247,7 @@ it('processes every saved metadata page without running import or thumbnail step
     kind: 'year',
     manifestId: '0123456789abcdef'
   } as const
-  const workflow = new LocalIiifProcessing({} as ExecutionContext, {} as Env)
+  const workflow = new LocalBulkProcessing({} as ExecutionContext, {} as Env)
   await workflow.run(
     { payload: task } as Parameters<typeof workflow.run>[0],
     step as unknown as Parameters<typeof workflow.run>[1]
@@ -231,7 +261,7 @@ it('processes every saved metadata page without running import or thumbnail step
 it.each(['false', undefined])(
   'skips thumbnail jobs but still imports and inspects manifests with THUMBNAILS_ENABLED=%s',
   async (enabled) => {
-    const workflow = new IiifProcessing(
+    const workflow = new BulkProcessing(
       {} as ExecutionContext,
       {
         THUMBNAILS_ENABLED: enabled
@@ -262,7 +292,10 @@ it.each(['false', undefined])(
   }
 )
 
-it('continues both imports to thumbnails while their shared manifest scan is queued', async () => {
+it.each([
+  [BulkProcessing, 'BULK_WORKFLOW'],
+  [InteractiveProcessing, 'INTERACTIVE_WORKFLOW']
+] as const)('shares manifest scans within %s', async (Workflow, binding) => {
   const manifestId = '0123456789abcdef'
   const checksum = '00abcdef01234567'
   const scanId = 'scan-' + manifestId + '-' + checksum
@@ -276,9 +309,9 @@ it('continues both imports to thumbnails while their shared manifest scan is que
   const status = vi.fn().mockResolvedValue({ status: 'queued' })
   const env = {
     THUMBNAILS_ENABLED: 'true',
-    PROCESS: { createBatch, get: async () => ({ status }) }
+    [binding]: { createBatch, get: async () => ({ status }) }
   } as unknown as Env
-  const workflow = new IiifProcessing({} as ExecutionContext, env)
+  const workflow = new Workflow({} as ExecutionContext, env)
   const step = {
     do: vi.fn(async (name: string, operation: () => Promise<unknown>) => {
       if (name === 'Verify and save source') return { id: manifestId }
@@ -313,6 +346,33 @@ it('continues both imports to thumbnails while their shared manifest scan is que
   ).toHaveLength(2)
 })
 
+it.each([
+  [BulkProcessing, 'BULK_QUEUE'],
+  [InteractiveProcessing, 'INTERACTIVE_QUEUE']
+] as const)(
+  'queues colors on the thumbnail queue for %s',
+  async (Workflow, binding) => {
+    const env = {
+      THUMBNAILS_ENABLED: 'true',
+      HYPERDRIVE: { connectionString: 'test' },
+      BULK_QUEUE: { sendBatch: vi.fn() },
+      INTERACTIVE_QUEUE: { sendBatch: vi.fn() }
+    } as unknown as Env
+    const workflow = new Workflow({} as ExecutionContext, env)
+    const task = { type: 'thumbnail', imageId: '0123456789abcdef' } as const
+    const step = {
+      do: async (name: string, _options: unknown, run: () => Promise<void>) => {
+        if (name === 'Queue prominent colors') await run()
+      }
+    }
+    await workflow.run(
+      { payload: task } as Parameters<typeof workflow.run>[0],
+      step as unknown as Parameters<typeof workflow.run>[1]
+    )
+    expect(vi.mocked(enqueueMapColors).mock.lastCall?.[1]).toBe(env[binding])
+  }
+)
+
 it('processes the pages of a shared scan without starting another workflow', async () => {
   const checksum = '00abcdef01234567'
   const task = {
@@ -326,7 +386,7 @@ it('processes the pages of a shared scan without starting another workflow', asy
       .mockResolvedValueOnce({ offset: 128, checksum })
       .mockResolvedValueOnce(null)
   }
-  const workflow = new LocalIiifProcessing({} as ExecutionContext, {} as Env)
+  const workflow = new LocalBulkProcessing({} as ExecutionContext, {} as Env)
   await workflow.run(
     { payload: task } as Parameters<typeof workflow.run>[0],
     step as unknown as Parameters<typeof workflow.run>[1]
