@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation'
   import { resolve } from '$app/paths'
-  import { page } from '$app/state'
+  import { navigating, page } from '$app/state'
   import { statisticsPath } from '$lib/routes.js'
   import StatisticsCards from '$lib/components/StatisticsCards.svelte'
   import StatisticsTreemap from '$lib/components/StatisticsTreemap.svelte'
@@ -15,8 +15,26 @@
 
   const user = $derived(data.session?.user)
 
+  // Reflect the destination immediately, including when navigating back or clearing.
+  const historyOrganization = $derived.by(() => {
+    const dashboard = data.dashboard
+    const next = navigating.to
+    if (
+      dashboard?.snapshot?.distribution &&
+      next?.route.id === '/' &&
+      !next.url.searchParams.has('organization')
+    ) {
+      const id = next.url.searchParams.get('filter')
+      return dashboard.organizations.find((item) => item.id === id) ?? null
+    }
+    return dashboard?.historyOrganization ?? null
+  })
+  const historyLoading = $derived(
+    historyOrganization?.id !== data.dashboard?.historyOrganization?.id
+  )
+
   function selectHistoryOrganization(id: string | null) {
-    void goto(resolve(statisticsPath(page.url, 'historyOrganization', id)), {
+    void goto(resolve(statisticsPath(page.url, 'filter', id)), {
       noScroll: true,
       keepFocus: true
     })
@@ -55,13 +73,15 @@
         {#if dashboard.snapshot.distribution}
           <StatisticsTreemap
             distribution={dashboard.snapshot.distribution}
-            selectedOrganizationId={dashboard.historyOrganization?.id}
+            selectedOrganizationId={historyOrganization?.id}
+            loading={historyLoading}
             onSelectOrganization={selectHistoryOrganization}
           />
         {/if}
         <StatisticsHistory
           history={dashboard.snapshot.history}
-          organization={dashboard.historyOrganization}
+          organization={historyOrganization}
+          loading={historyLoading}
           onClearOrganization={dashboard.snapshot.distribution
             ? () => selectHistoryOrganization(null)
             : undefined}

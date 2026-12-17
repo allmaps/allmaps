@@ -42,9 +42,7 @@ export const load: PageServerLoad = async ({ parent, url, setHeaders }) => {
     error(canViewGlobalStatistics ? 404 : 403, 'Organization unavailable')
 
   // A treemap selection only filters the charts on the global dashboard.
-  const historyId = organization
-    ? null
-    : url.searchParams.get('historyOrganization')
+  const historyId = organization ? null : url.searchParams.get('filter')
   const historyOrganization =
     historyId === null
       ? organization

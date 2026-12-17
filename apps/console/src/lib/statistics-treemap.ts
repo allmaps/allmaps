@@ -2,7 +2,7 @@ import type { StatisticsOrganizations } from './types.js'
 
 type Organization = StatisticsOrganizations['organizations'][number]
 export type TreemapMetric = 'images' | 'maps'
-export type TreemapTile = Organization & { key: string; other?: boolean }
+export type TreemapTile = Organization & { key: string; otherCount?: number }
 
 export function createTreemapGroups(
   rows: Organization[],
@@ -25,9 +25,9 @@ export function createTreemapGroups(
     if (end < organizations.length) {
       const other: TreemapTile = {
         key: 'other',
-        other: true,
+        otherCount: organizations.length - end,
         id: null,
-        name: `Other (${organizations.length - end})`,
+        name: 'Other',
         plan: null,
         images: 0,
         maps: 0,
