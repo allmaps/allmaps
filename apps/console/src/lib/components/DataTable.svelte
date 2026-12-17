@@ -75,7 +75,7 @@
       aria-label={label}
     >
       <thead class="text-gray-700">
-        <tr class="border-y border-gray-100 bg-gray-100">
+        <tr class="border-y border-t-gray-100 border-b-gray-200 bg-white">
           {#each columns as column (column.sort)}
             {@const active = column.sort === sortBy}
             {@const SortIcon = !active
