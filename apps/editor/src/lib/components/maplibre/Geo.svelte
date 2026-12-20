@@ -135,7 +135,14 @@
 
   const viewport = initialViewport || defaultViewport
 
-  function addGeoreferencedMap(map: GeoreferencedMap) {
+  /**
+   * Adds a Georeferenced Map to the warped map layer.
+   *
+   * @param map - Georeferenced Map
+   * @returns True if the map was added to the layer, false if it wasn't (the
+   *   layer isn't ready yet, or the map can't be rendered, e.g. it has no GCPs)
+   */
+  function addGeoreferencedMap(map: GeoreferencedMap): boolean {
     if (!map.id) {
       throw new Error('Map is missing ID')
     }
@@ -144,11 +151,14 @@
       try {
         warpedMapLayer.addGeoreferencedMap(map)
         currentMapIds.add(map.id)
+        return true
       } catch {
         // Couldn't add Georeferenced Map. This probably means that
         // the map hasn't been fully georeferenced.
       }
     }
+
+    return false
   }
 
   function removeGeoreferencedMap(mapId: string) {
@@ -167,8 +177,10 @@
         throw new Error('Map is missing ID')
       }
 
-      if (!currentMapIds.has(map.id)) {
-        addGeoreferencedMap(map)
+      if (!currentMapIds.has(map.id) && addGeoreferencedMap(map)) {
+        // Only report a change if the map was actually added. A map that
+        // can't be added (e.g. it has a mask but no GCPs yet) is retried
+        // on the next run, and must not count as a change every time.
         currentMapIdsChanged = true
       }
 
