@@ -1,3 +1,4 @@
+import timers from 'node:timers/promises'
 import { AwsClient } from 'aws4fetch'
 import sharp from 'sharp'
 import {
@@ -45,11 +46,15 @@ export const encodeThumbnails: ThumbnailEncoder = async (input) => {
   return thumbnails
 }
 
-export class ThumbnailUploadError extends Error {}
+// Permanent R2 errors (e.g. invalid credentials) affect the entire run.
+export class ThumbnailBucketError extends Error {}
+
+const checkpointKey = '_backfill/after.txt'
+const maxRetries = 2
 
 export function productionThumbnailBucket(
   environment: Record<string, string | undefined>
-): ThumbnailBucket {
+) {
   const {
     CLOUDFLARE_ACCOUNT_ID: account,
     R2_ACCESS_KEY_ID: accessKeyId,
@@ -67,27 +72,61 @@ export function productionThumbnailBucket(
     retries: 0
   })
   const bucket = `https://${account}.r2.cloudflarestorage.com/allmaps-thumbnails`
+  async function request(key: string, init: RequestInit) {
+    for (let attempt = 0; ; attempt++) {
+      if (attempt) await timers.setTimeout(1000 * 2 ** (attempt - 1))
+      let response: Response
+      try {
+        response = await client.fetch(bucket + '/' + key, {
+          ...init,
+          signal: AbortSignal.timeout(10_000)
+        })
+      } catch (cause) {
+        if (attempt < maxRetries) continue
+        throw new Error('R2 request failed for ' + key, { cause })
+      }
+      if (response.ok) return response
+      await response.body?.cancel()
+      const status = response.status
+      if (init.method === 'GET' && status === 404) return
+      const message = 'R2 request failed for ' + key + ' (HTTP ' + status + ')'
+      if (status !== 408 && status !== 429 && status < 500)
+        throw new ThumbnailBucketError(message)
+      if (attempt === maxRetries) throw new Error(message)
+    }
+  }
+
+  const put: ThumbnailBucket['put'] = async (key, bytes, { httpMetadata }) => {
+    await request(key, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': httpMetadata.contentType,
+        'Cache-Control': httpMetadata.cacheControl
+      },
+      body: bytes
+    })
+  }
+
   return {
-    async put(key, bytes, { httpMetadata }) {
-      const response = await client
-        .fetch(`${bucket}/${key}`, {
+    put,
+    checkpoint: {
+      async load() {
+        const response = await request(checkpointKey, { method: 'GET' })
+        const after = await response?.text()
+        if (after && !/^[0-9a-f]{16}$/.test(after))
+          throw new Error('Invalid thumbnail backfill checkpoint')
+        return after || undefined
+      },
+      async save(after = '') {
+        await request(checkpointKey, {
           method: 'PUT',
           headers: {
-            'Content-Type': httpMetadata.contentType,
-            'Cache-Control': httpMetadata.cacheControl
+            'Content-Type': 'text/plain',
+            'Cache-Control': 'no-store'
           },
-          body: bytes,
-          signal: AbortSignal.timeout(30_000)
+          body: after
         })
-        .catch((cause) => {
-          throw new ThumbnailUploadError(`Could not upload ${key} to R2`, {
-            cause
-          })
-        })
-      if (!response.ok)
-        throw new ThumbnailUploadError(
-          `Could not upload ${key} to R2 (HTTP ${response.status})`
-        )
+      }
     }
   }
 }
