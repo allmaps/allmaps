@@ -1,6 +1,8 @@
 name: Backfill IIIF thumbnails
 
 on:
+  schedule:
+    - cron: '17 */6 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -21,8 +23,8 @@ jobs:
     uses: ./.github/workflows/iiif-backfill.yml
     with:
       kind: thumbnails
-      dry_run: ${{ inputs.dry_run }}
-      limit: ${{ inputs.limit }}
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      limit: ${{ inputs.limit || '' }}
     secrets:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       IIIF_QUEUE_TOKEN: ${{ secrets.IIIF_QUEUE_TOKEN }}

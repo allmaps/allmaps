@@ -155,9 +155,27 @@ This includes completed scans that found no years.
 The production thumbnail backfill uses Sharp on the GitHub runner. It pages
 through 100 eligible images at a time, processes one image at a time and
 spaces rounds for the same publisher by at least two seconds. It uploads
-the same three WebPs directly to the production R2 bucket. Rerunning after
-an interruption skips completed images and retries incomplete ones. The GitHub
-runner allows up to six hours for a thumbnail backfill.
+the same three WebPs directly to the production R2 bucket. R2 requests
+retry twice after a network error, timeout, HTTP 408, HTTP 429 or server
+error, waiting one second and then two seconds. If an upload still fails,
+the image stays eligible and the runner continues. Permission errors and
+other permanent R2 errors stop the run. Scheduled runs warn about individual
+failures, but fail if all attempts fail, a checkpoint request fails or the
+runner cannot enqueue colors for a published image.
+
+**Backfill IIIF thumbnails** runs on `main` every six hours at 00:17, 06:17,
+12:17 and 18:17 UTC. Scheduled and manual runs share a concurrency group.
+Only scheduled runs read and write `_backfill/after.txt` in the public
+`allmaps-thumbnails` bucket. It contains only the last image ID of a completed
+page. Each run aims to stop at a page boundary after 5½ hours. If GitHub
+stops it at six hours, the next run rechecks the interrupted page and
+skips images that already have current thumbnails.
+
+At the end of the scan, the runner clears the checkpoint. The next scheduled
+run starts from the beginning, including failed and deferred images. To start
+over sooner, remove the checkpoint between runs. To switch to daily recovery
+once the backlog clears, change the cron expression in
+`.github/workflows/backfill-iiif-thumbnails.yml` to `17 0 * * *`.
 
 A thumbnail backfill skips a publisher hostname for the rest of the run after
 HTTP 429 or an identifiable challenge page. Three consecutive image attempts

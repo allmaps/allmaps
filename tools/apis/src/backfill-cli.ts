@@ -141,6 +141,8 @@ export function backfillCommand() {
         if (job === 'thumbnails') {
           const backfill = await import('./thumbnail-backfill.ts')
           const bucket = backfill.productionThumbnailBucket(environment)
+          const scheduled =
+            environment.GITHUB_EVENT_NAME === 'schedule' && !options.limit
           const hosts = new ThumbnailBackfillHosts()
           let completed = 0
           let failures = 0
@@ -150,8 +152,9 @@ export function backfillCommand() {
               job,
               async (ids) => {
                 for (const id of ids) {
+                  let published = false
                   try {
-                    const processed = await hosts.publish((publisherFetch) =>
+                    published = await hosts.publish((publisherFetch) =>
                       publishThumbnails(
                         db,
                         bucket,
@@ -159,19 +162,29 @@ export function backfillCommand() {
                         id
                       )
                     )
-                    if (!processed) continue
+                    if (!published) continue
                     await enqueueMapColors(db, queue, id)
                     completed++
                   } catch (error) {
                     failures++
-                    if (error instanceof backfill.ThumbnailUploadError)
+                    // A published image is no longer eligible, so a failed
+                    // color enqueue cannot be recovered on the next pass.
+                    if (
+                      error instanceof backfill.ThumbnailBucketError ||
+                      (scheduled && published)
+                    )
                       throw error
                     console.error(id, safeError(error))
                   }
                 }
               },
               options.limit,
-              (hostname) => hosts.defer(hostname)
+              {
+                defer: (hostname) => hosts.defer(hostname),
+                checkpoint: scheduled ? bucket.checkpoint : undefined,
+                // Leave time for setup and the last page before the six-hour cutoff.
+                deadline: scheduled ? Date.now() + 330 * 60_000 : undefined
+              }
             )
           } finally {
             console.log(
@@ -183,8 +196,14 @@ export function backfillCommand() {
               )
             }
           }
-          if (failures)
+          if (failures && (!scheduled || !completed))
             throw new Error('Some thumbnails could not be published')
+          if (failures)
+            console.warn(
+              '::warning::' +
+                failures +
+                ' images failed during thumbnail backfill'
+            )
           return
         }
 
