@@ -92,7 +92,7 @@ export function backfillCommand() {
               : (thumbnails?.eligible ?? (await countCandidates(db, job)))
           if (thumbnails)
             console.log(
-              `${thumbnails.ready} ready to render, ${thumbnails.missingInfo} need info.json`
+              `${thumbnails.ready} with saved image info, ${thumbnails.missingInfo} without image info`
             )
           const selected = Math.min(eligible, options.limit ?? Infinity)
           console.log(

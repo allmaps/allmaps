@@ -75,10 +75,12 @@ version, including null results.
 
 The queue and the backfill generate one thumbnail set per active image used by
 a latest, non-archived map, including maps without a geographic footprint.
-When the image has no saved IIIF information, both fetch its service’s
-`info.json`, validate its identity, and save the document and checksum before
-rendering. A later retry reuses that document. The metadata request follows redirects on the service hostname. A conflicting
-service ID fails the job and leaves alias reconciliation to the IIIF import.
+When saved IIIF image information is missing or fails validation, both fetch
+the service’s `info.json`, validate its identity, and save the document and
+checksum before rendering. A later retry reuses that document. The metadata
+request follows redirects on the service hostname. An invalid response or a
+conflicting service ID fails the job and leaves the saved data unchanged.
+The IIIF import handles alias reconciliation.
 
 The workflow requests a JPEG close to 1024 pixels on the longest edge.
 For fixed-size services it chooses the closest supported rendition within
@@ -147,7 +149,10 @@ pnpm iiif:backfill thumbnails --env production
 
 A dry run counts eligible manifests or images and shows how many the limit
 would select. Thumbnail dry runs also report how many eligible images have saved
-image information and how many need a fetch. Each year message covers one saved manifest and its canvases.
+image information and how many lack it. Dry runs skip validation, so some
+saved records may still need a fetch.
+
+Each year message covers one saved manifest and its canvases.
 The backfill skips a manifest when its year row matches the saved source
 checksum and both the manifest and canvas processor versions are current.
 This includes completed scans that found no years.
