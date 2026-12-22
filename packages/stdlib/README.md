@@ -12,6 +12,146 @@ MIT
 
 Maximum number of maps available without authentication in the Allmaps APIs (`50`).
 
+### `new ResourceFetchError(kind, input, options)`
+
+###### Parameters
+
+* `kind` (`'http' | 'network-or-cors'`)
+* `input` (`URL | RequestInfo`)
+* `options` (`ResourceFetchErrorOptions | undefined`)
+
+###### Returns
+
+`ResourceFetchError`.
+
+###### Extends
+
+* `Error`
+
+### `ResourceFetchError#cause?`
+
+###### Type
+
+```ts
+unknown
+```
+
+### `ResourceFetchError#corsLikely`
+
+###### Type
+
+```ts
+boolean
+```
+
+### `ResourceFetchError#input`
+
+###### Type
+
+```ts
+URL | RequestInfo
+```
+
+### `ResourceFetchError#kind`
+
+###### Type
+
+```ts
+'http' | 'network-or-cors'
+```
+
+### `ResourceFetchError#status?`
+
+###### Type
+
+```ts
+number
+```
+
+### `ResourceFetchError#statusText?`
+
+###### Type
+
+```ts
+string
+```
+
+### `ResourceFetchError#url`
+
+###### Type
+
+```ts
+string
+```
+
+### `ResourceFetchErrorKind`
+
+###### Type
+
+```ts
+'http' | 'network-or-cors'
+```
+
+### `affineTransformBbox(affineTransform, bbox)`
+
+###### Parameters
+
+* `affineTransform` (`[number, number, number, number, number, number]`)
+* `bbox` (`[number, number, number, number]`)
+
+###### Returns
+
+`[number, number, number, number]`.
+
+### `affineTransformPoint(affineTransform, point)`
+
+###### Parameters
+
+* `affineTransform` (`[number, number, number, number, number, number]`)
+* `point` (`[number, number]`)
+
+###### Returns
+
+`[number, number]`.
+
+### `affineTransformPoints(affineTransform, points)`
+
+###### Parameters
+
+* `affineTransform` (`[number, number, number, number, number, number]`)
+* `points` (`T`)
+
+###### Returns
+
+`T`.
+
+### `affineTransformToMatrix4(affineTransform)`
+
+###### Parameters
+
+* `affineTransform` (`[number, number, number, number, number, number]`)
+
+###### Returns
+
+`[
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number
+]`.
+
 ### `angle(line)`
 
 ###### Parameters
@@ -287,11 +427,27 @@ Maximum number of maps available without authentication in the Allmaps APIs (`50
 
 `Bbox | undefined`.
 
+### `composeAffineTransform(dx1, dy1, sx, sy, angle, dx2, dy2)`
+
+###### Parameters
+
+* `dx1` (`number`)
+* `dy1` (`number`)
+* `sx` (`number`)
+* `sy` (`number`)
+* `angle` (`number`)
+* `dx2` (`number`)
+* `dy2` (`number`)
+
+###### Returns
+
+`[number, number, number, number, number, number]`.
+
 ### `computeBbox(geometry)`
 
 ###### Parameters
 
-* `geometry` (`Geometry | GeojsonGeometry`)
+* `geometry` (`GeojsonGeometry | Geometry`)
 
 ###### Returns
 
@@ -311,7 +467,7 @@ Maximum number of maps available without authentication in the Allmaps APIs (`50
 
 ###### Parameters
 
-* `geometry` (`Geometry | GeojsonGeometry`)
+* `geometry` (`GeojsonGeometry | Geometry`)
 * `angle` (`number`)
 
 ###### Returns
@@ -378,11 +534,11 @@ Maximum number of maps available without authentication in the Allmaps APIs (`50
 
 ###### Parameters
 
-* `geojsonGeometries` (`Array<GeojsonPoint | GeojsonLineString | GeojsonPolygon>`)
+* `geojsonGeometries` (`Array<GeojsonLineString | GeojsonPoint | GeojsonPolygon>`)
 
 ###### Returns
 
-`GeojsonMultiPoint | GeojsonMultiLineString | GeojsonMultiPolygon`.
+`GeojsonMultiLineString | GeojsonMultiPoint | GeojsonMultiPolygon`.
 
 ### `contractGeojsonLineStringsToGeojsonMultiLineString(geojsonLineStrings)`
 
@@ -423,6 +579,16 @@ Maximum number of maps available without authentication in the Allmaps APIs (`50
 ###### Returns
 
 `Ring | undefined`.
+
+### `createAffineTransform()`
+
+###### Parameters
+
+There are no parameters.
+
+###### Returns
+
+`[number, number, number, number, number, number]`.
 
 ### `degreesToRadians(degrees)`
 
@@ -471,11 +637,11 @@ Maximum number of maps available without authentication in the Allmaps APIs (`50
 
 ###### Parameters
 
-* `geojsonMultiGeometry` (`GeojsonMultiPoint | GeojsonMultiLineString | GeojsonMultiPolygon`)
+* `geojsonMultiGeometry` (`GeojsonMultiLineString | GeojsonMultiPoint | GeojsonMultiPolygon`)
 
 ###### Returns
 
-`Array<GeojsonPoint> | Array<GeojsonLineString> | Array<GeojsonPolygon>`.
+`Array<GeojsonLineString> | Array<GeojsonPoint> | Array<GeojsonPolygon>`.
 
 ### `expandGeojsonMultiLineStringToGeojsonLineStrings(geojsonMultiLineString)`
 
@@ -531,7 +697,7 @@ Georeference annotations for the IIIF resource (`Promise<any>`).
 
 ###### Parameters
 
-* `input` (`RequestInfo | URL`)
+* `input` (`URL | RequestInfo`)
 * `init?` (`RequestInit | undefined`)
 * `fetchFn?` (`FetchFn | undefined`)
 
@@ -555,7 +721,7 @@ Georeference annotations for the IIIF resource (`Promise<any>`).
 
 ###### Parameters
 
-* `input` (`RequestInfo | URL`)
+* `input` (`URL | RequestInfo`)
 * `init?` (`RequestInit | undefined`)
 * `fetchFn?` (`FetchFn | undefined`)
 
@@ -567,7 +733,7 @@ Georeference annotations for the IIIF resource (`Promise<any>`).
 
 ###### Parameters
 
-* `input` (`RequestInfo | URL`)
+* `input` (`URL | RequestInfo`)
 * `init?` (`RequestInit | undefined`)
 * `fetchFn?` (`FetchFn | undefined`)
 
@@ -595,32 +761,6 @@ Georeference annotations for the IIIF resource (`Promise<any>`).
 
 `[number, number]`.
 
-### `getGeoreferenceAnnotationItems(page)`
-
-Select georeferencing annotations using the purpose of the page or its items.
-
-###### Parameters
-
-* `page` (`unknown`)
-
-###### Returns
-
-`Array<unknown>`.
-
-### `getMapQueryCredentials(limit)`
-
-Choose credentials for a public map search. Larger requests still need the
-signed-in user's tier; ordinary searches can use the shared response cache.
-
-###### Parameters
-
-* `limit` (`number`)
-  * Requested number of maps
-
-###### Returns
-
-Fetch credentials mode (`'include' | 'omit' | 'same-origin'`).
-
 ### `geojsonFeatureCollectionToGeojsonGeometries(geojsonFeatureCollection)`
 
 ###### Parameters
@@ -639,18 +779,18 @@ Fetch credentials mode (`'include' | 'omit' | 'same-origin'`).
 
 ###### Returns
 
-`  | GeojsonPoint
-  | GeojsonLineString
-  | GeojsonPolygon
-  | GeojsonMultiPoint
+`  | GeojsonLineString
   | GeojsonMultiLineString
-  | GeojsonMultiPolygon`.
+  | GeojsonMultiPoint
+  | GeojsonMultiPolygon
+  | GeojsonPoint
+  | GeojsonPolygon`.
 
 ### `geojsonFeaturesToGeojsonFeatureCollection(geojsonFeatures)`
 
 ###### Parameters
 
-* `geojsonFeatures` (`GeojsonFeature | Array<GeojsonFeature>`)
+* `geojsonFeatures` (`Array<GeojsonFeature> | GeojsonFeature`)
 
 ###### Returns
 
@@ -671,12 +811,12 @@ Fetch credentials mode (`'include' | 'omit' | 'same-origin'`).
 
 ###### Parameters
 
-* `geojsonGeometry` (`  | GeojsonPoint
-    | GeojsonLineString
-    | GeojsonPolygon
-    | GeojsonMultiPoint
+* `geojsonGeometry` (`  | GeojsonLineString
     | GeojsonMultiLineString
-    | GeojsonMultiPolygon`)
+    | GeojsonMultiPoint
+    | GeojsonMultiPolygon
+    | GeojsonPoint
+    | GeojsonPolygon`)
 * `properties?` (`unknown`)
 
 ###### Returns
@@ -697,12 +837,12 @@ Fetch credentials mode (`'include' | 'omit' | 'same-origin'`).
 
 ###### Parameters
 
-* `geojsonGeometry` (`  | GeojsonPoint
-    | GeojsonLineString
-    | GeojsonPolygon
-    | GeojsonMultiPoint
+* `geojsonGeometry` (`  | GeojsonLineString
     | GeojsonMultiLineString
-    | GeojsonMultiPolygon`)
+    | GeojsonMultiPoint
+    | GeojsonMultiPolygon
+    | GeojsonPoint
+    | GeojsonPolygon`)
 
 ###### Returns
 
@@ -785,7 +925,7 @@ Fetch credentials mode (`'include' | 'omit' | 'same-origin'`).
 
 ###### Parameters
 
-* `geometry` (`Geometry | GeojsonGeometry`)
+* `geometry` (`GeojsonGeometry | Geometry`)
 
 ###### Returns
 
@@ -812,27 +952,65 @@ Fetch credentials mode (`'include' | 'omit' | 'same-origin'`).
 
 `{type: 'circle'; attributes?: SvgAttributes; coordinates: Point}`.
 
-### `getColorHistogram(colors, binSize)`
+### `getAffineTransformDeterminant(affineTransform)`
 
 ###### Parameters
 
-* `colors` (`Array<Color>`)
-* `binSize` (`number | undefined`)
+* `affineTransform` (`[number, number, number, number, number, number]`)
 
 ###### Returns
 
-`{[bin: string]: ColorCount}`.
+`number`.
 
-### `getColorsArray(imageData, resolution)`
+### `getAffineTransformScale(affineTransform)`
+
+Overall (uniform) scale: the square root of the area scale factor.
+Exact for similarity transforms (e.g. Helmert); for non-uniform
+transforms it's the geometric mean of the min and max scale.
 
 ###### Parameters
 
-* `imageData` (`ImageData`)
-* `resolution` (`number | undefined`)
+* `affineTransform` (`[number, number, number, number, number, number]`)
 
 ###### Returns
 
-`Array<Color>`.
+`number`.
+
+### `getAffineTransformScaleX(affineTransform)`
+
+Scale along the x-axis of the input space: the length of the
+transformed unit x-vector (a, b).
+
+###### Parameters
+
+* `affineTransform` (`[number, number, number, number, number, number]`)
+
+###### Returns
+
+`number`.
+
+### `getAffineTransformScaleY(affineTransform)`
+
+Scale along the y-axis of the input space: the length of the
+transformed unit y-vector (c, d).
+
+###### Parameters
+
+* `affineTransform` (`[number, number, number, number, number, number]`)
+
+###### Returns
+
+`number`.
+
+### `getAffineTransformScales(affineTransform)`
+
+###### Parameters
+
+* `affineTransform` (`[number, number, number, number, number, number]`)
+
+###### Returns
+
+`[number, number]`.
 
 ### `getFullResourceMask(imageWidth, imageHeight)`
 
@@ -845,26 +1023,31 @@ Fetch credentials mode (`'include' | 'omit' | 'same-origin'`).
 
 `Array<Point>`.
 
-### `getImageData(imageBitmap, mask)`
+### `getGeoreferenceAnnotationItems(page)`
+
+Select georeferencing annotations using the purpose of the page or its items.
 
 ###### Parameters
 
-* `imageBitmap` (`ImageBitmap`)
-* `mask?` (`Array<Point> | undefined`)
+* `page` (`unknown`)
 
 ###### Returns
 
-`ImageData`.
+`Array<unknown>`.
 
-### `getMaxOccurringColor(histogram)`
+### `getMapQueryCredentials(limit)`
+
+Choose credentials for a public map search. Larger requests still need the
+signed-in user's tier; ordinary searches can use the shared response cache.
 
 ###### Parameters
 
-* `histogram` (`{[bin: string]: ColorCount}`)
+* `limit` (`number`)
+  * Requested number of maps
 
 ###### Returns
 
-`{count: number; color: Color}`.
+Fetch credentials mode (`'include' | 'omit' | 'same-origin'`).
 
 ### `getPropertyFromCacheOrComputation(cache, key, computation, checkUse, checkStore)`
 
@@ -1035,6 +1218,14 @@ Convert HEX to RGB
 
 RGB, e (`[number, number, number, number]`).g. \[0, 51, 255, 255]
 
+### `identityAffineTransform`
+
+###### Type
+
+```ts
+[number, number, number, number, number, number]
+```
+
 ### `intersectBboxes(bbox0, bbox1)`
 
 ###### Parameters
@@ -1045,6 +1236,16 @@ RGB, e (`[number, number, number, number]`).g. \[0, 51, 255, 255]
 ###### Returns
 
 `Bbox | undefined`.
+
+### `invertAffineTransform(affineTransform)`
+
+###### Parameters
+
+* `affineTransform` (`[number, number, number, number, number, number]`)
+
+###### Returns
+
+`[number, number, number, number, number, number]`.
 
 ### `invertPoint(point)`
 
@@ -1060,11 +1261,11 @@ RGB, e (`[number, number, number, number]`).g. \[0, 51, 255, 255]
 
 ###### Parameters
 
-* `points` (`Array<Point>`)
+* `points` (`T`)
 
 ###### Returns
 
-`Array<Point>`.
+`T`.
 
 ### `isClosed(input)`
 
@@ -1387,7 +1588,7 @@ RGB, e (`[number, number, number, number]`).g. \[0, 51, 255, 255]
 
 ###### Parameters
 
-* `map` (`{ type: "GeoreferencedMap"; resource: { id: string; type: "ImageService1" | "ImageService2" | "ImageService3" | "Canvas"; height?: number | undefined; width?: number | undefined; partOf?: Array<PartOfItemType> | undefined; provider?: Array<{ ...; }> | undefined; }; ... 8 more ...; _allmaps?: unknown; }`)
+* `map` (`{ '@context'?: "https://schemas.allmaps.org/map/2/context.json" | undefined; type: "GeoreferencedMap"; id?: string | undefined; created?: string | undefined; modified?: string | undefined; ... 5 more ...; _allmaps?: unknown; }`)
 
 ###### Returns
 
@@ -1456,6 +1657,18 @@ RGB, e (`[number, number, number, number]`).g. \[0, 51, 255, 255]
 
 `[number, number]`.
 
+### `mixAffineTransform(affineTransform0, affineTransform1, t)`
+
+###### Parameters
+
+* `affineTransform0` (`[number, number, number, number, number, number]`)
+* `affineTransform1` (`[number, number, number, number, number, number]`)
+* `t` (`number`)
+
+###### Returns
+
+`[number, number, number, number, number, number]`.
+
 ### `mixLineStrings(lineString0, lineString1, t)`
 
 ###### Parameters
@@ -1522,6 +1735,19 @@ RGB, e (`[number, number, number, number]`).g. \[0, 51, 255, 255]
 ###### Returns
 
 `{type: 'MultiPolygon'; coordinates: number[][][][]}`.
+
+### `multiplyAffineTransform(affineTransform0, affineTransform1)`
+
+Returns `affineTransform0 · affineTransform1`: `affineTransform1` is applied first, then `affineTransform0`.
+
+###### Parameters
+
+* `affineTransform0` (`[number, number, number, number, number, number]`)
+* `affineTransform1` (`[number, number, number, number, number, number]`)
+
+###### Returns
+
+`[number, number, number, number, number, number]`.
 
 ### `multiplyArrayMatrix(arrayMatrix, factor)`
 
@@ -1737,6 +1963,38 @@ Create and fill a ArrayMatrix: an Arrays of Arrays, that can later be loaded as 
 
 `number`.
 
+### `rebaseAffineTransform(affineTransform, newToOldAffineTransform)`
+
+Express affineTransform w.r.t. a new bases,
+with newToOldAffineTransform describing how to transform from the new to this old basis
+
+This is usefull to express a rotation or scaling w.r.t. a different basis.
+
+###### Parameters
+
+* `affineTransform` (`[number, number, number, number, number, number]`)
+* `newToOldAffineTransform?` (`AffineTransform | undefined`)
+
+###### Returns
+
+`[number, number, number, number, number, number]`.
+
+### `rebaseOriginAffineTransform(affineTransform, origin)`
+
+Express affineTransform w.r.t. a new origin,
+with oldNewOrigin describing the new origin in old coordinates
+
+This is usefull to express a rotation or scaling w.r.t. a different origin.
+
+###### Parameters
+
+* `affineTransform` (`[number, number, number, number, number, number]`)
+* `origin?` (`Point | undefined`)
+
+###### Returns
+
+`[number, number, number, number, number, number]`.
+
 ### `rectangleToSize(rectangle)`
 
 ###### Parameters
@@ -1768,29 +2026,29 @@ Create and fill a ArrayMatrix: an Arrays of Arrays, that can later be loaded as 
 ###### Returns
 
 `{   [P in keyof {[K in keyof U[number]]: Exclude<U[number][K], undefined>}]?:
-    | {[K in keyof U[number]]: Exclude<U[number][K], undefined>}[P]
-    | undefined
+    {[K in keyof U[number]]: Exclude<U[number][K], undefined>}[P] | undefined
 }`.
 
-### `rgbToHex(color)`
+### `rgbToHex(rgb)`
 
 Convert RBG to HEX
 
 ###### Parameters
 
-* `color` (`[number, number, number]`)
+* `rgb` (`[number, number, number]`)
+  * RGB color array, e.g. \[0, 51, 255]
 
 ###### Returns
 
 HEX string, e (`string`).g. '#0033ff'
 
-### `rgbaToHex(color)`
+### `rgbaToHex(rgba)`
 
 Convert RBGA to HEX
 
 ###### Parameters
 
-* `color` (`[number, number, number, number]`)
+* `rgba` (`[number, number, number, number]`)
 
 ###### Returns
 
@@ -1828,6 +2086,17 @@ HEX string, e (`string`).g. '#0033ffff'
 
 `number`.
 
+### `rotateAffineTransform(affineTransform, angle)`
+
+###### Parameters
+
+* `affineTransform` (`[number, number, number, number, number, number]`)
+* `angle` (`number`)
+
+###### Returns
+
+`[number, number, number, number, number, number]`.
+
 ### `rotateArray(array, offset)`
 
 ###### Parameters
@@ -1857,13 +2126,35 @@ HEX string, e (`string`).g. '#0033ffff'
 
 ###### Parameters
 
-* `points` (`Array<Point>`)
+* `points` (`T`)
 * `angle` (`number | undefined`)
-* `pivot` (`Point | undefined`)
+* `pivot?` (`Point | undefined`)
 
 ###### Returns
 
-`Array<Point>`.
+`T`.
+
+### `rotationAffineTransform(angle)`
+
+###### Parameters
+
+* `angle` (`number`)
+
+###### Returns
+
+`[number, number, number, number, number, number]`.
+
+### `scaleAffineTransform(affineTransform, sx, sy)`
+
+###### Parameters
+
+* `affineTransform` (`[number, number, number, number, number, number]`)
+* `sx` (`number`)
+* `sy?` (`number | undefined`)
+
+###### Returns
+
+`[number, number, number, number, number, number]`.
 
 ### `scaleBbox(bbox, scale)`
 
@@ -1891,12 +2182,12 @@ HEX string, e (`string`).g. '#0033ffff'
 
 ###### Parameters
 
-* `points` (`Array<Point>`)
+* `points` (`T`)
 * `scale` (`number`)
 
 ###### Returns
 
-`Array<Point>`.
+`T`.
 
 ### `scaleSize(size, scale)`
 
@@ -1908,6 +2199,17 @@ HEX string, e (`string`).g. '#0033ffff'
 ###### Returns
 
 `[number, number]`.
+
+### `scalingAffineTransform(x, y)`
+
+###### Parameters
+
+* `x` (`number`)
+* `y?` (`number | undefined`)
+
+###### Returns
+
+`[number, number, number, number, number, number]`.
 
 ### `shallowCopyArrayMatrix(arrayMatrix)`
 
@@ -2139,29 +2441,52 @@ Return angle alpha made at point A by points B and C
 
 `number`.
 
-### `translatePoint(point, translationPoint, addOrSubstract)`
+### `translateAffineTransform(affineTransform, dx, dy)`
+
+###### Parameters
+
+* `affineTransform` (`[number, number, number, number, number, number]`)
+* `dx` (`number`)
+* `dy` (`number`)
+
+###### Returns
+
+`[number, number, number, number, number, number]`.
+
+### `translatePoint(point, translationPoint, addOrSubtract)`
 
 ###### Parameters
 
 * `point` (`[number, number]`)
 * `translationPoint` (`[number, number]`)
-* `addOrSubstract` (`'add' | 'substract' | undefined`)
+* `addOrSubtract` (`'add' | 'subtract' | undefined`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `translatePoints(points, point, addOrSubstract)`
+### `translatePoints(points, point, addOrSubtract)`
 
 ###### Parameters
 
-* `points` (`Array<Point>`)
+* `points` (`T`)
 * `point` (`[number, number]`)
-* `addOrSubstract` (`'add' | 'substract' | undefined`)
+* `addOrSubtract` (`'add' | 'subtract' | undefined`)
 
 ###### Returns
 
-`Array<Point>`.
+`T`.
+
+### `translationAffineTransform(dx, dy)`
+
+###### Parameters
+
+* `dx` (`number`)
+* `dy` (`number`)
+
+###### Returns
+
+`[number, number, number, number, number, number]`.
 
 ### `transposeArrayMatrix(arrayMatrix)`
 

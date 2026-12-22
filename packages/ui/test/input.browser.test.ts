@@ -29,7 +29,7 @@ test('the labeled input supports agent edits, cancellation and native form reset
       'aria-label': 'Map title',
       defaultValue: 'Amsterdam',
       controller,
-      onValueChange(value, details) {
+      onValueChange(value: string, details: { cancel(): void }) {
         if (value === 'blocked') details.cancel()
       }
     }

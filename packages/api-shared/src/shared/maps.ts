@@ -282,7 +282,9 @@ function toDbProjection(
   }
 }
 
-export function toGeoreferencedMapTransformation(transformation?: DbTransformation) {
+export function toGeoreferencedMapTransformation(
+  transformation?: DbTransformation
+) {
   if (transformation === 'polynomial2') {
     return {
       type: 'polynomial' as const,
