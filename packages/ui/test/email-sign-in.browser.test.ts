@@ -1,3 +1,4 @@
+import type { EmailSignInActions } from '../src/lib/auth/types.ts'
 import assert from 'node:assert/strict'
 import { after, afterEach, test } from 'node:test'
 import { dom } from './helpers/browser-dom.ts'
@@ -138,7 +139,7 @@ test('the login menu keeps an email code through a background session refresh', 
         async verifyCode(email, otp) {
           verified.push([email, otp])
         }
-      },
+      } satisfies EmailSignInActions,
       onSignOut() {}
     }
   })
@@ -186,7 +187,7 @@ test('an agent can send and submit a code through the real named controls', asyn
         async verifyCode(email, otp) {
           verified.push([email, otp])
         }
-      }
+      } satisfies EmailSignInActions
     }
   })
   await settle()
@@ -272,7 +273,7 @@ test('switching email resets the code step and duplicate sends stay blocked', as
           sent.push(email)
         },
         async verifyCode() {}
-      }
+      } satisfies EmailSignInActions
     }
   })
   await settle()

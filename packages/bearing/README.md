@@ -53,16 +53,17 @@ MIT
 ###### Type
 
 ```ts
-Partial<MaskOptions> & {orientation?: 'horizontal' | 'vertical'}
+Partial<MaskOptions> & {
+  orientation?: 'horizontal' | 'vertical'
+  projectedGeoAffineTransform: AffineTransform
+}
 ```
 
 ### `DEFAULT_BEARING_OPTIONS`
 
-###### Type
+###### Fields
 
-```ts
-any
-```
+* `projectedGeoAffineTransform` (`[number, number, number, number, number, number]`)
 
 ### `computeGeoreferencedMapBearing(georeferencedMap, options)`
 
@@ -70,9 +71,9 @@ Compute the bearing of a Georeferenced Map.
 
 ###### Parameters
 
-* `georeferencedMap` (`{ type: "GeoreferencedMap"; resource: { id: string; type: "ImageService1" | "ImageService2" | "ImageService3" | "Canvas"; height?: number | undefined; width?: number | undefined; partOf?: Array<PartOfItemType> | undefined; provider?: Array<{ ...; }> | undefined; }; ... 8 more ...; _allmaps?: unknown; }`)
+* `georeferencedMap` (`{ '@context'?: "https://schemas.allmaps.org/map/2/context.json" | undefined; type: "GeoreferencedMap"; id?: string | undefined; created?: string | undefined; modified?: string | undefined; ... 5 more ...; _allmaps?: unknown; }`)
   * Georeferenced Map
-* `options?` (`Partial<Partial<MaskOptions> & { orientation?: "horizontal" | "vertical"; } & { internalProjection: Projection; projection: Projection; } & { ...; } & { ...; } & MultiGeometryOptions & TransformationTypeInputs> | undefined`)
+* `options?` (`Partial<Partial<MaskOptions> & { orientation?: "horizontal" | "vertical"; projectedGeoAffineTransform: AffineTransform; } & { internalProjection: Projection; projection: Projection; } & { ...; } & { ...; } & MultiGeometryOptions & TransformationTypeInputs> | undefined`)
 
 ###### Returns
 
@@ -86,7 +87,7 @@ Compute the bearing of a Warped Map.
 
 * `warpedMap` (`WarpedMap`)
   * Warped Map
-* `options?` (`Partial<Partial<MaskOptions> & { orientation?: "horizontal" | "vertical"; } & { internalProjection: Projection; projection: Projection; } & { ...; } & { ...; } & MultiGeometryOptions & TransformationTypeInputs> | undefined`)
+* `options?` (`Partial<Partial<MaskOptions> & { orientation?: "horizontal" | "vertical"; projectedGeoAffineTransform: AffineTransform; } & { internalProjection: Projection; projection: Projection; } & { ...; } & { ...; } & MultiGeometryOptions & TransformationTypeInputs> | undefined`)
 
 ###### Returns
 
