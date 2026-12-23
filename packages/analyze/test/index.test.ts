@@ -142,6 +142,39 @@ describe('Info', () => {
     )
   })
 
+  test('a closed full-image mask reports both info codes', () => {
+    const map = readJSONFile(
+      path.join(inputDir, 'georeferenced-map-maskequalsfullmask.json')
+    )
+    map.resourceMask.push([...map.resourceMask[0]])
+    const analyzer = new Analyzer(map)
+
+    const analysis = analyzer.analyze()
+    expect(analysis.info.map((item) => item.code)).toEqual(
+      expect.arrayContaining(['maskclosed', 'maskequalsfullmask'])
+    )
+    expect(analysis.errors).toEqual([])
+    expect(analyzer.getInfo({ codes: ['maskequalsfullmask'] })).toMatchObject([
+      { code: 'maskequalsfullmask' }
+    ])
+    expect(map.resourceMask).toHaveLength(5)
+  })
+
+  test('full-image matching ignores only one closing vertex', () => {
+    const map = readJSONFile(
+      path.join(inputDir, 'georeferenced-map-maskequalsfullmask.json')
+    )
+    map.resourceMask.push(map.resourceMask[0], map.resourceMask[0])
+    const analysis = new Analyzer(map).analyze()
+
+    expect(analysis.info.map((item) => item.code)).not.toContain(
+      'maskequalsfullmask'
+    )
+    expect(analysis.errors.map((item) => item.code)).toContain(
+      'maskrepeatedpoint'
+    )
+  })
+
   test('gcpresourcepointismaskpoint', () => {
     const georeferencedMap = readJSONFile(
       path.join(

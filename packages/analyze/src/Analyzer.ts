@@ -38,6 +38,10 @@ import type {
 } from './shared/types'
 import { ProjectedGcpTransformer } from '@allmaps/project'
 
+function withoutClosingPoint(mask: Point[]) {
+  return isClosed(mask) ? mask.slice(0, -1) : mask
+}
+
 // Note: construction errors and failures to get info, warning or errors are always reported
 const DEFAULT_INFO_CODES: InfoCode[] = [
   'maskclosed',
@@ -295,7 +299,7 @@ export class Analyzer {
       codes.includes(code) &&
       this.warpedMap &&
       isEqualArray(
-        this.warpedMap.resourceMask,
+        withoutClosingPoint(this.warpedMap.resourceMask),
         this.warpedMap.resourceFullMask,
         isEqualPoint
       )
@@ -875,10 +879,9 @@ export class Analyzer {
 
     // Ignore only the closing vertex so other duplicates retain their indices.
     const maskIsRing = isRing(resourceMask)
-    const maskPoints =
-      maskIsRing && isClosed(resourceMask)
-        ? resourceMask.slice(0, -1)
-        : resourceMask
+    const maskPoints = maskIsRing
+      ? withoutClosingPoint(resourceMask)
+      : resourceMask
 
     code = 'masknotring'
     if (!maskIsRing || maskPoints.length < 3) {
