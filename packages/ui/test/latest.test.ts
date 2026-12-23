@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { generateAnnotation, type GeoreferencedMap } from '@allmaps/annotation'
 import { fetchLatestMaps } from '../src/lib/latest/shared/fetch.ts'
+import { getProperties } from '../src/lib/latest/shared/properties.ts'
 import { getUrls } from '../src/lib/latest/shared/urls.ts'
 
 const options = {
@@ -44,6 +45,16 @@ const map: GeoreferencedMap & { _allmaps: { area: number } } = {
   ],
   _allmaps: { area: 1000000 }
 }
+
+test('map cards count an explicit closing vertex only once', () => {
+  const closed = {
+    ...map,
+    resourceMask: [...map.resourceMask, map.resourceMask[0]]
+  }
+  assert.equal(getProperties(map, map).resourceMaskPointCount, 3)
+  assert.equal(getProperties(closed, closed).resourceMaskPointCount, 3)
+  assert.equal(closed.resourceMask.length, 4)
+})
 
 test('a partner feed requests its collection and preserves map metadata', async () => {
   const maps = await fetchLatestMaps(

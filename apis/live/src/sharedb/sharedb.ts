@@ -20,6 +20,7 @@ import { generateId, generateChecksum } from '@allmaps/id'
 import { schema } from '@allmaps/db/schema'
 import { dbMapToDbMap3, toDbMap3 } from '@allmaps/api-shared'
 import { computeGeoMask, geoMaskGeometry } from '../shared/geo-mask.ts'
+import { resourceMaskToWkt } from '../shared/resource-mask.ts'
 import { isResourceMaskValid } from '../shared/validate.ts'
 import ShareDbPostgresDb from './postgres.ts'
 
@@ -409,8 +410,6 @@ export default class AllmapsShareDB {
 
         const mapId = map.id
 
-        const resourceMask = [...map.resourceMask, map.resourceMask[0]]
-
         let geoMask: Polygon | null = null
 
         try {
@@ -420,7 +419,7 @@ export default class AllmapsShareDB {
         }
 
         const wktResourceMask = isResourceMaskValid(map)
-          ? `POLYGON((${resourceMask.map((p) => `${p[0]} ${p[1]}`).join(',')}))`
+          ? resourceMaskToWkt(map.resourceMask)
           : null
 
         const resourceMaskSql = wktResourceMask
