@@ -31,7 +31,7 @@ export const thumbnailTaskSchema = z.object({
 })
 export type ThumbnailTask = z.infer<typeof thumbnailTaskSchema>
 export const mapProcessors = {
-  analysis: { version: 2, quietSeconds: 60 },
+  analysis: { version: 3, quietSeconds: 60 },
   prominentColors: { version: 1, quietSeconds: 120 }
 } as const
 
