@@ -560,6 +560,61 @@ describe('Errors', () => {
     expect(analysis.errors.map((error) => error.code)).to.contain('masknotring')
   })
 
+  test('a single closing vertex is informational by default', () => {
+    const map = readJSONFile(path.join(inputDir, 'georeferenced-map.json'))
+    const mask = map.resourceMask
+    map.resourceMask = [...mask, [...mask[0]]]
+
+    const analysis = new Analyzer(map).analyze()
+
+    expect(analysis.info).toContainEqual(
+      expect.objectContaining({ type: 'info', code: 'maskclosed' })
+    )
+    expect(analysis.errors).toEqual([])
+    expect(map.resourceMask).toEqual([...mask, mask[0]])
+  })
+
+  test('disabling maskclosed still allows one closing vertex', () => {
+    const map = readJSONFile(path.join(inputDir, 'georeferenced-map.json'))
+    map.resourceMask.push(map.resourceMask[0])
+
+    const analysis = new Analyzer(map).analyze({ codes: ['maskrepeatedpoint'] })
+
+    expect(analysis.info).toEqual([])
+    expect(analysis.errors).toEqual([])
+  })
+
+  test.each([
+    { name: 'interior duplicate', indices: [0, 1, 1, 2, 3, 0], repeated: 2 },
+    { name: 'extra closing vertex', indices: [0, 1, 2, 3, 0, 0], repeated: 4 }
+  ])('a closed mask still reports an $name', ({ indices, repeated }) => {
+    const map = readJSONFile(path.join(inputDir, 'georeferenced-map.json'))
+    map.resourceMask = indices.map((index) => map.resourceMask[index])
+
+    const analysis = new Analyzer(map).analyze({
+      codes: ['maskclosed', 'maskrepeatedpoint']
+    })
+
+    expect(analysis.info.map((item) => item.code)).toEqual(['maskclosed'])
+    expect(
+      analysis.errors.filter((item) => item.code === 'maskrepeatedpoint')
+    ).toMatchObject([{ maskPointIndex: repeated }])
+  })
+
+  test('a closing vertex does not count towards the three required vertices', () => {
+    const analyzer = new Analyzer({
+      resourceMask: [
+        [0, 0],
+        [1, 0],
+        [0, 0]
+      ]
+    })
+
+    expect(analyzer.getErrors().map((item) => item.code)).toContain(
+      'masknotring'
+    )
+  })
+
   test('maskrepeatedpoint', () => {
     const georeferencedMap = readJSONFile(
       path.join(inputDir, 'proto-georeferenced-map-maskrepeatedpoint.json')
@@ -572,6 +627,19 @@ describe('Errors', () => {
     expect(analysis.errors.map((error) => error.code)).to.contain(
       'maskrepeatedpoint'
     )
+  })
+
+  test('closing a mask preserves self-intersection errors', () => {
+    const map = readJSONFile(
+      path.join(inputDir, 'proto-georeferenced-map-maskselfintersection.json')
+    )
+    map.resourceMask.push(map.resourceMask[0])
+
+    const analysis = new Analyzer(map).analyze()
+    const codes = analysis.errors.map((item) => item.code)
+
+    expect(codes).toContain('maskselfintersection')
+    expect(codes).not.toContain('maskrepeatedpoint')
   })
 
   test('maskselfintersection', () => {

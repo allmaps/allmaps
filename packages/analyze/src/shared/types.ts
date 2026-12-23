@@ -54,7 +54,8 @@ export type Analysis = {
 
 export type AnalysisItemType = 'info' | 'warning' | 'error'
 
-export type InfoCode = 'maskequalsfullmask' | 'gcpresourcepointismaskpoint'
+export type InfoCode =
+  'maskclosed' | 'maskequalsfullmask' | 'gcpresourcepointismaskpoint'
 export type WarningCode =
   | 'maskmissing'
   | 'gcpoutsidemask'
