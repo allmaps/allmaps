@@ -79,6 +79,54 @@ describe('daily domain statistics', () => {
     }
   })
 
+  it('checks earlier versions and other maps on the same image outside the UTC range', async () => {
+    const context = await createTestContext({ seed: 'map' })
+    try {
+      const { db } = context
+      const [image] = await db.select().from(schema.images)
+      // The original map gains a footprint at midnight. A second map on the
+      // same image appears just before the end of the following UTC day.
+      await db.execute(sql`
+        UPDATE maps SET created_at = '2025-01-02T00:00:00Z'::timestamptz
+      `)
+      await db.execute(sql`
+        INSERT INTO maps (id, image_id, checksum, image_checksum, version, latest, archived, created_at, data, geo_mask)
+        SELECT id, image_id, 'earlier', image_checksum, version - 1, false, true,
+          '2025-01-01T23:59:59Z'::timestamptz, data, NULL FROM maps
+        UNION ALL
+        SELECT 'second', image_id, checksum, image_checksum, version, true, false,
+          '2025-01-03T23:59:59.999999Z'::timestamptz, data, geo_mask FROM maps
+      `)
+      const table = schema.statisticsDaily
+      const counts = () =>
+        db
+          .select({
+            day: table.day,
+            maps: table.mapsAdded,
+            images: table.imagesFirstGeoreferenced
+          })
+          .from(table)
+          .where(eq(table.domain, image.domain!))
+          .orderBy(table.day)
+
+      await backfillDailyStatistics(db, '2025-01-02', '2025-01-02')
+      await backfillDailyStatistics(db, '2025-01-03', '2025-01-03')
+      const daily = await counts()
+      expect(daily).toEqual([
+        { day: '2025-01-02', maps: 0, images: 1 },
+        { day: '2025-01-03', maps: 1, images: 0 }
+      ])
+
+      await backfillDailyStatistics(db, '2025-01-01', '2025-01-03')
+      expect(await counts()).toEqual([
+        { day: '2025-01-01', maps: 1, images: 0 },
+        ...daily
+      ])
+    } finally {
+      await context.close()
+    }
+  })
+
   it('lets --from extend the refresh range while preserving outage catch-up', async () => {
     const context = await createTestContext({ seed: 'map' })
     try {

@@ -24,6 +24,7 @@ import { fixtureMap } from './fixtures/map.ts'
 
 const secret = 'pagination-integration-test-secret'
 const base = 'https://api.example'
+const outsideId = 'fffffffffffffffe'
 let client: PGlite
 let db: Db
 const ids = Array.from({ length: 8 }, (_, i) =>
@@ -112,16 +113,38 @@ beforeAll(async () => {
   client = await PGlite.create({ extensions: { postgis } })
   await initializePglite(client)
   db = drizzle({ client, relations })
-  // Seed tied names/timestamps and IIIF relationships without network requests.
+  // Include case-only ties across page boundaries and names out of ID order.
+  const names = [
+    'Pagination Test',
+    'pagination test',
+    'PAGINATION TEST',
+    'Zulu',
+    'zulu',
+    'ZULU',
+    'alpha',
+    'Alpha'
+  ]
   for (const [i, id] of ids.entries()) {
     const uri = await seedIiifResources(id, 'pagination.test')
     await client.query(
-      "INSERT INTO organizations (id,name,slug,created_at) VALUES ($1,'Pagination Test',$2,now())",
-      [id, `pagination-${i}`]
+      'INSERT INTO organizations (id,name,slug,created_at,plan) VALUES ($1,$5,$2,$3,$4)',
+      [
+        id,
+        `pagination-${i}`,
+        `2026-01-01 00:00:00.00000${i % 3}`,
+        [null, 'supporter', 'contributor', 'innovator'][i % 4],
+        names[i]
+      ]
     )
     await client.query(
-      "INSERT INTO users (id,full_name,email,created_at) VALUES ($1,'Pagination User',$2,$3)",
-      [id, `pagination-${i}@example.test`, `2026-01-01 00:00:00.00000${i % 3}`]
+      'INSERT INTO users (id,full_name,email,created_at,role) VALUES ($1,$4,$2,$3,$5)',
+      [
+        id,
+        `${i % 2 ? 'Pagination' : 'pagination'}-${i}@example.test`,
+        `2026-01-01 00:00:00.00000${i % 3}`,
+        names[i],
+        [null, 'user', 'collaborator', 'admin'][i % 4]
+      ]
     )
     const map = await toDbMap3({
       ...fixtureMap,
@@ -143,7 +166,7 @@ beforeAll(async () => {
       ]
     )
   }
-  await seedIiifResources('fffffffffffffffe', 'outside.test')
+  await seedIiifResources(outsideId, 'outside.test')
   await client.query(
     "INSERT INTO organization_urls (organization_id,url,type) VALUES ($1,'outside.test','domain')",
     [ids[1]]
@@ -166,6 +189,16 @@ beforeAll(async () => {
   await client.query(
     "INSERT INTO members (id,organization_id,user_id,role,created_at) VALUES ('pagination-member',$1,$2,'owner',now())",
     [ids[0], ids[0]]
+  )
+  await client.query(
+    `INSERT INTO members (id,organization_id,user_id,role,created_at) VALUES
+      ('member-a',$1,$2,'member',now()), ('member-b',$1,$3,'member',now())`,
+    [ids[3], ids[0], ids[5]]
+  )
+  await client.query(
+    `INSERT INTO organization_urls (organization_id,url,type) VALUES
+      ($1,'second.test','domain'), ($1,'third.test','domain')`,
+    [ids[5]]
   )
 }, 60000)
 
@@ -212,7 +245,7 @@ test('organization name limits fit the cursor and index', async () => {
   const organizationId = organization!.id.split('/').at(-1)!
   const pages = await readPages(
     `${base}/organizations?limit=1`,
-    'organizations:name:v1',
+    'organizations:directory:v2',
     (pagination) =>
       listOrganizations(db, base, {
         organizationIds: [ids[0], organizationId],
@@ -246,28 +279,194 @@ test('organization name ties and page-scoped membership details', async () => {
     listOrganizationsWithUsers(db, base, { ...options, pagination })
   const first = await fetchPage(
     `${base}/organizations?limit=3`,
-    'organizations:name:v1',
+    'organizations:directory:v2',
     execute
   )
-  expect(resourceIds(first.data)).toEqual(ids.slice(0, 3))
-  expect(first.data[0].users).toHaveLength(1)
-  const second = await fetchPage(first.next!, 'organizations:name:v1', execute)
-  expect(resourceIds(second.data)).toEqual(ids.slice(3, 6))
+  expect(resourceIds(first.data)).toEqual([ids[6], ids[7], ids[0]])
+  expect(first.data[2].users).toHaveLength(1)
+  const second = await fetchPage(
+    first.next!,
+    'organizations:directory:v2',
+    execute
+  )
+  expect(resourceIds(second.data)).toEqual([ids[1], ids[2], ids[3]])
 })
 
-test('user pages retain timestamp microseconds and ties', async () => {
+test('users default to case-insensitive name order across page boundaries', async () => {
   const execute = (pagination: Pagination) =>
     queryUsers(db, base, undefined, true, 'admin', pagination)
   const expected = await client.query<{ id: string }>(
-    'SELECT id FROM users WHERE is_anonymous=false ORDER BY created_at,id'
+    'SELECT id FROM users WHERE is_anonymous=false ORDER BY lower(full_name),id'
   )
   const pages = await readPages(
     `${base}/users?limit=2`,
-    'users:created:v1',
+    'users:directory:v2',
     execute
   )
   expect(resourceIds(pages.flat())).toEqual(expected.rows.map((row) => row.id))
 })
+
+test('ordinary directory requests use the same name order as cursor requests', async () => {
+  const expected = [6, 7, 0, 1, 2, 3, 4, 5].map((i) => ids[i])
+  const organizations = await listOrganizations(db, base, {
+    organizationIds: ids
+  })
+  const users = await queryUsers(db, base, 500, true, 'admin')
+  expect(resourceIds(organizations)).toEqual(expected)
+  expect(resourceIds(users).filter((id) => id && ids.includes(id))).toEqual(
+    expected
+  )
+})
+
+test.each(['admin', 'collaborator'] as const)(
+  '%s directories can exceed the normal cap and retain memberships',
+  async (userRole) => {
+    await client.exec(`
+    INSERT INTO organizations (id, name, slug, created_at)
+    SELECT 'bulk-' || i, 'Bulk ' || i, 'bulk-' || i, now() FROM generate_series(1,501) i;
+    INSERT INTO users (id, full_name, email, created_at)
+    SELECT 'bulk-' || i, 'Bulk ' || i, 'bulk-' || i || '@example.test', now() FROM generate_series(1,501) i;
+  `)
+    try {
+      const organizations = await listOrganizationsWithUsers(db, base, {
+        userRole,
+        limit: -1,
+        ordering: { sort: 'name' }
+      })
+      const users = await queryUsers(db, base, -1, true, userRole)
+      expect(
+        organizations.filter((row) => row.name.startsWith('Bulk '))
+      ).toHaveLength(501)
+      expect(users.filter((row) => row.name?.startsWith('Bulk '))).toHaveLength(
+        501
+      )
+      expect(organizations.some((row) => row.users.length > 0)).toBe(true)
+      const member = users.find((user) => user.id === base + '/users/' + ids[0])
+      expect(member?.organizations).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            userRole: 'owner',
+            organization: expect.objectContaining({
+              id: base + '/organizations/' + ids[0],
+              plan: null
+            })
+          }),
+          expect.objectContaining({
+            userRole: 'member',
+            organization: expect.objectContaining({
+              id: base + '/organizations/' + ids[3],
+              plan: 'innovator'
+            })
+          })
+        ])
+      )
+      expect(await queryUsers(db, base, 501, true, userRole)).toHaveLength(500)
+      const filtered = await listOrganizationsWithUsers(db, base, {
+        userRole,
+        limit: -1,
+        organizationIds: ids.slice(0, 2)
+      })
+      expect(resourceIds(filtered)).toEqual(ids.slice(0, 2))
+    } finally {
+      await client.exec(`
+      DELETE FROM users WHERE id LIKE 'bulk-%';
+      DELETE FROM organizations WHERE id LIKE 'bulk-%';
+    `)
+    }
+  }
+)
+
+test('negative directory limits remain invalid outside privileged lists', async () => {
+  for (const limit of [-2, 0, 1.5]) {
+    await expect(queryUsers(db, base, limit, true, 'admin')).rejects.toThrow(
+      'positive integer'
+    )
+  }
+  await expect(queryUsers(db, base, -1, true, 'user')).rejects.toThrow(
+    'positive integer'
+  )
+  await expect(
+    listOrganizations(db, base, { limit: -1, userRole: 'user' })
+  ).rejects.toThrow('positive integer')
+  await expect(
+    listOrganizations(db, base, {
+      limit: -1,
+      userRole: 'admin',
+      ordering: null
+    })
+  ).rejects.toThrow('positive integer')
+})
+
+test('the GeoJSON export retains the original database name order', async () => {
+  const expected = await client.query<{ name: string }>(
+    'SELECT name FROM organizations WHERE id = ANY($1) ORDER BY name',
+    [ids]
+  )
+  const rows = await listOrganizations(db, base, {
+    organizationIds: ids,
+    ordering: null
+  })
+  expect(rows.map((row) => row.name)).toEqual(
+    expected.rows.map((row) => row.name)
+  )
+})
+
+for (const dir of ['asc', 'desc'] as const) {
+  test.each(['createdAt', 'email', 'name', 'role', 'organizations'] as const)(
+    'paginates users by %s ' + dir,
+    async (sort) => {
+      const field = {
+        createdAt: 'created_at',
+        email: 'lower(email)',
+        name: 'lower(full_name)',
+        role: "coalesce(role, 'user')",
+        organizations: '(select count(*) from members where user_id = users.id)'
+      }[sort]
+      const expected = await client.query<{ id: string }>(
+        `SELECT id FROM users WHERE is_anonymous=false ORDER BY ${field} ${dir}, id ${dir}`
+      )
+      const pages = await readPages(
+        `${base}/users?limit=2&sort=${sort}&dir=${dir}`,
+        'users:directory:v2',
+        (pagination) =>
+          queryUsers(db, base, 2, true, 'admin', pagination, { sort, dir })
+      )
+      expect(resourceIds(pages.flat())).toEqual(
+        expected.rows.map(({ id }) => id)
+      )
+    }
+  )
+  test.each([
+    'createdAt',
+    'slug',
+    'plan',
+    'name',
+    'domains',
+    'members'
+  ] as const)('paginates organizations by %s ' + dir, async (sort) => {
+    const expected = {
+      createdAt: [0, 3, 6, 1, 4, 7, 2, 5],
+      slug: [0, 1, 2, 3, 4, 5, 6, 7],
+      plan: [0, 4, 2, 6, 1, 5, 3, 7],
+      name: [6, 7, 0, 1, 2, 3, 4, 5],
+      domains: [2, 3, 4, 6, 7, 0, 1, 5],
+      members: [1, 2, 4, 5, 6, 7, 0, 3]
+    }[sort].map((index) => ids[index])
+    const pages = await readPages(
+      `${base}/organizations?limit=1&sort=${sort}&dir=${dir}`,
+      'organizations:directory:v2',
+      (pagination) =>
+        listOrganizationsWithUsers(db, base, {
+          organizationIds: ids,
+          pagination,
+          ordering: { sort, dir }
+        })
+    )
+    expect(resourceIds(pages.flat())).toEqual(
+      dir === 'asc' ? expected : expected.reverse()
+    )
+  })
+}
 
 test.each([false, true])(
   'map keysets handle timestamps, ties and nullable scales (spatial=%s)',
@@ -293,6 +492,81 @@ test.each([false, true])(
     ).toEqual(expected.rows.map((row) => row.checksum))
   }
 )
+
+test('manifest domains match linked images once before limiting a page', async ({
+  onTestFinished
+}) => {
+  // Image 5 matches on two canvases. Image 4 matches only on the outside canvas.
+  await client.query(
+    'INSERT INTO iiif.canvases_images (canvas_id,image_id) VALUES ($1,$2),($1,$3)',
+    [outsideId, ids[4], ids[5]]
+  )
+  onTestFinished(async () => {
+    await client.query(
+      'DELETE FROM iiif.canvases_images WHERE canvas_id=$1 AND image_id IN ($2,$3)',
+      [outsideId, ids[4], ids[5]]
+    )
+    await client.query(
+      'DELETE FROM iiif.manifests_canvases WHERE manifest_id=$1 AND canvas_id=$2',
+      [outsideId, ids[5]]
+    )
+  })
+  await client.query(
+    'INSERT INTO iiif.manifests_canvases (manifest_id,canvas_id) VALUES ($1,$2)',
+    [outsideId, ids[5]]
+  )
+
+  const search = (filters: Parameters<typeof queryMaps>[3]) =>
+    queryMaps(
+      base,
+      'https://thumbnails.example',
+      db,
+      { manifestDomain: 'outside.test', limit: 2, ...filters },
+      { singular: false, excludeArchived: true }
+    ) as Promise<ApiMap[]>
+  const rows = await search({ imageServiceDomain: 'pagination.test' })
+  expect(rows.map((row) => row.id?.split('/').at(-1))).toEqual([ids[5], ids[4]])
+  expect(await search({ imageServiceDomain: 'outside.test' })).toEqual([])
+  expect(await search({ canvasId: ids[4] })).toEqual([])
+  expect(await search({ manifestId: ids[5] })).toEqual([])
+  const spatialRows = await search({ intersectsWith: [52.5, 4.5] })
+  const spatialIds = spatialRows.map((row) => row.id?.split('/').at(-1))
+  expect(spatialIds.sort()).toEqual([ids[4], ids[5]])
+  expect(await search({ intersectsWith: [0, 0] })).toEqual([])
+})
+
+test('spatial pages skip archived images before applying the limit', async () => {
+  // Maps on the first three images have null scales and sort first by descending ID.
+  await client.query('UPDATE iiif.images SET archived=true WHERE id=$1', [
+    ids[2]
+  ])
+  try {
+    const pages = await readPages(
+      `${base}/maps?intersects=52.5,4.5&limit=2`,
+      'maps:scale:v1',
+      (pagination) =>
+        queryMaps(
+          base,
+          'https://thumbnails.example',
+          db,
+          { intersectsWith: [52.5, 4.5], pagination },
+          { singular: false, excludeArchived: true }
+        ) as Promise<ApiMap[]>
+    )
+    expect(pages.map((page) => page.length)).toEqual([2, 2, 2, 2, 1])
+    expect(pages.flat().map((row) => row.id?.split('/').at(-1))).toEqual([
+      ids[1],
+      ids[0],
+      ids[0],
+      ids[0],
+      ...ids.slice(3).reverse()
+    ])
+  } finally {
+    await client.query('UPDATE iiif.images SET archived=false WHERE id=$1', [
+      ids[2]
+    ])
+  }
+})
 
 test.each([
   ['/maps', undefined, ids.length + 1],

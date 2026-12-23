@@ -6,6 +6,5 @@ export const userRoleItems = [
 
 export const orgMemberRoleItems = [
   { value: 'member', label: '👤 Member' },
-  { value: 'admin', label: '🛡️ Admin' },
   { value: 'owner', label: '👑 Owner' }
 ]

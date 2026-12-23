@@ -1,0 +1,120 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "name": "processing",
+  "limits": { "cpu_ms": 120000 },
+  "vars": {
+    "PUBLIC_LIVE_BASE_URL": "https://live.allmaps.org",
+    "THUMBNAILS_ENABLED": "true"
+  },
+  "secrets": { "required": ["LIVE_IMPORT_SECRET"] },
+  "queues": {
+    "producers": [
+      { "binding": "BULK_QUEUE", "queue": "processing-bulk" },
+      { "binding": "INTERACTIVE_QUEUE", "queue": "processing-interactive" }
+    ],
+    "consumers": [
+      {
+        "queue": "processing-bulk",
+        "dead_letter_queue": "processing-bulk-dead",
+        "max_batch_size": 10,
+        "max_retries": 6,
+        "max_concurrency": 4
+      },
+      {
+        "queue": "processing-interactive",
+        "dead_letter_queue": "processing-interactive-dead",
+        "max_batch_size": 10,
+        "max_retries": 6,
+        "max_concurrency": 4
+      }
+    ]
+  },
+  "workflows": [
+    {
+      "name": "processing-bulk",
+      "binding": "BULK_WORKFLOW",
+      "class_name": "BulkProcessing",
+      "concurrency": { "limit": 5 }
+    },
+    {
+      "name": "processing-interactive",
+      "binding": "INTERACTIVE_WORKFLOW",
+      "class_name": "InteractiveProcessing",
+      "concurrency": { "limit": 2 }
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "THUMBNAILS", "bucket_name": "allmaps-thumbnails" }
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "723f3967dcdb4a6dbf1d0a72ab6c3616"
+    }
+  ],
+  "env": {
+    "dev": {
+      "name": "processing-develop",
+      "vars": {
+        "PUBLIC_LIVE_BASE_URL": "https://dev.live.allmaps.org",
+        "THUMBNAILS_ENABLED": "false"
+      },
+      "secrets": { "required": ["LIVE_IMPORT_SECRET"] },
+      "r2_buckets": [
+        { "binding": "THUMBNAILS", "bucket_name": "allmaps-thumbnails-dev" }
+      ],
+      "queues": {
+        "producers": [
+          { "binding": "BULK_QUEUE", "queue": "processing-bulk-dev" },
+          {
+            "binding": "INTERACTIVE_QUEUE",
+            "queue": "processing-interactive-dev"
+          }
+        ],
+        "consumers": [
+          {
+            "queue": "processing-bulk-dev",
+            "dead_letter_queue": "processing-bulk-dev-dead",
+            "max_batch_size": 10,
+            "max_retries": 6,
+            "max_concurrency": 4
+          },
+          {
+            "queue": "processing-interactive-dev",
+            "dead_letter_queue": "processing-interactive-dev-dead",
+            "max_batch_size": 10,
+            "max_retries": 6,
+            "max_concurrency": 4
+          }
+        ]
+      },
+      "workflows": [
+        {
+          "name": "processing-bulk-dev",
+          "binding": "BULK_WORKFLOW",
+          "class_name": "BulkProcessing",
+          "concurrency": { "limit": 2 }
+        },
+        {
+          "name": "processing-interactive-dev",
+          "binding": "INTERACTIVE_WORKFLOW",
+          "class_name": "InteractiveProcessing",
+          "concurrency": { "limit": 2 }
+        }
+      ],
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "d98b03c2d1374cc79b1cbea565f80a69",
+          "localConnectionString": "postgresql://postgres:postgres@127.0.0.1/postgres"
+        }
+      ]
+    }
+  }
+}

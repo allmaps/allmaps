@@ -589,15 +589,15 @@ MIT
 
 * `sourcePoints` (`Array<Point>`)
 * `destinationPoints` (`Array<Point>`)
-* `type` (`  | 'straight'
-    | 'helmert'
+* `type` (`  | 'helmert'
+    | 'linear'
     | 'polynomial'
     | 'polynomial1'
     | 'polynomial2'
     | 'polynomial3'
-    | 'thinPlateSpline'
     | 'projective'
-    | 'linear'`)
+    | 'straight'
+    | 'thinPlateSpline'`)
 * `pointCountMinimum` (`number`)
 
 ###### Returns
@@ -660,21 +660,21 @@ There are no parameters.
 
 `Array<Array<number>>`.
 
-### `BaseIndependentLinearWeightsTransformation#getSourcePointCoefsArray(sourcePoint)`
+### `BaseIndependentLinearWeightsTransformation#getTranslatedSourcePointCoefsArray(translatedSourcePoint)`
 
 ###### Parameters
 
-* `sourcePoint` (`[number, number]`)
+* `translatedSourcePoint` (`[number, number]`)
 
 ###### Returns
 
 `Array<number>`.
 
-### `BaseIndependentLinearWeightsTransformation#getSourcePointCoefsArrays(sourcePoint)`
+### `BaseIndependentLinearWeightsTransformation#getTranslatedSourcePointCoefsArrays(translatedSourcePoint)`
 
 ###### Parameters
 
-* `sourcePoint` (`[number, number]`)
+* `translatedSourcePoint` (`[number, number]`)
 
 ###### Returns
 
@@ -686,15 +686,15 @@ There are no parameters.
 
 * `sourcePoints` (`Array<Point>`)
 * `destinationPoints` (`Array<Point>`)
-* `type` (`  | 'straight'
-    | 'helmert'
+* `type` (`  | 'helmert'
+    | 'linear'
     | 'polynomial'
     | 'polynomial1'
     | 'polynomial2'
     | 'polynomial3'
-    | 'thinPlateSpline'
     | 'projective'
-    | 'linear'`)
+    | 'straight'
+    | 'thinPlateSpline'`)
 * `pointCountMinimum` (`number`)
 
 ###### Returns
@@ -704,14 +704,6 @@ There are no parameters.
 ###### Extends
 
 * `BaseTransformation`
-
-### `BaseLinearWeightsTransformation#destinationPointsArrays`
-
-###### Type
-
-```ts
-[Array<number>, Array<number>]
-```
 
 ### `BaseLinearWeightsTransformation#getCoefsArrayMatrices()`
 
@@ -723,7 +715,7 @@ There are no parameters.
 
 `[Array<Array<number>>, Array<Array<number>>]`.
 
-### `BaseLinearWeightsTransformation#getDestinationPointsArrays()`
+### `BaseLinearWeightsTransformation#getTranslatedDestinationPointsArrays()`
 
 ###### Parameters
 
@@ -733,11 +725,11 @@ There are no parameters.
 
 `[Array<number>, Array<number>]`.
 
-### `BaseLinearWeightsTransformation#getSourcePointCoefsArrays(sourcePoint)`
+### `BaseLinearWeightsTransformation#getTranslatedSourcePointCoefsArrays(translatedSourcePoint)`
 
 ###### Parameters
 
-* `sourcePoint` (`[number, number]`)
+* `translatedSourcePoint` (`[number, number]`)
 
 ###### Returns
 
@@ -752,6 +744,14 @@ There are no parameters.
 ###### Returns
 
 `[Array<number>, Array<number>]`.
+
+### `BaseLinearWeightsTransformation#translatedDestinationPointsArrays`
+
+###### Type
+
+```ts
+[Array<number>, Array<number>]
+```
 
 ### `BaseLinearWeightsTransformation#weightsArrays?`
 
@@ -819,16 +819,6 @@ There are no parameters.
 
 `Array<Array<number>>`.
 
-### `BasePolynomialTransformation#getDestinationPointsArrays()`
-
-###### Parameters
-
-There are no parameters.
-
-###### Returns
-
-`[Array<number>, Array<number>]`.
-
 ### `BasePolynomialTransformation#getTransformationDataAsFloat64Array()`
 
 ###### Parameters
@@ -837,7 +827,22 @@ There are no parameters.
 
 ###### Returns
 
-`{weights: Float64Array; sourcePoints: Float64Array}`.
+`{
+  weights: Float64Array
+  sourcePoints: Float64Array
+  sourceMidPoint: Float64Array
+  destinationMidPoint: Float64Array
+}`.
+
+### `BasePolynomialTransformation#getTranslatedDestinationPointsArrays()`
+
+###### Parameters
+
+There are no parameters.
+
+###### Returns
+
+`[Array<number>, Array<number>]`.
 
 ### `BasePolynomialTransformation#order`
 
@@ -875,15 +880,15 @@ Create a transformation
   * The source points
 * `destinationPoints` (`Array<Point>`)
   * The destination points
-* `type` (`  | 'straight'
-    | 'helmert'
+* `type` (`  | 'helmert'
+    | 'linear'
     | 'polynomial'
     | 'polynomial1'
     | 'polynomial2'
     | 'polynomial3'
-    | 'thinPlateSpline'
     | 'projective'
-    | 'linear'`)
+    | 'straight'
+    | 'thinPlateSpline'`)
   * The transformation type
 * `pointCountMinimum` (`number`)
   * The minimum number of points for the transformation type
@@ -891,6 +896,14 @@ Create a transformation
 ###### Returns
 
 `BaseTransformation`.
+
+### `BaseTransformation#destinationMidPoint`
+
+###### Type
+
+```ts
+[number, number]
+```
 
 ### `BaseTransformation#destinationPoints`
 
@@ -924,44 +937,44 @@ Array<Point>
 Array<number>
 ```
 
-### `BaseTransformation#evaluateFunction(newSourcePoint)`
-
-Evaluate the transformation function at a new point
-
-###### Parameters
-
-* `newSourcePoint` (`[number, number]`)
-  * a source point
-
-###### Returns
-
-the source point, transformed to destination space (`[number, number]`).
-
-### `BaseTransformation#evaluatePartialDerivativeX(newSourcePoint)`
+### `BaseTransformation#evaluatePartialDerivativeX(sourceNewPoint)`
 
 Evaluate the transformation function's partial derivative to x at a new point
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
   * a source point
 
 ###### Returns
 
 the x and y component of the partial derivative to x at the source point (`[number, number]`).
 
-### `BaseTransformation#evaluatePartialDerivativeY(newSourcePoint)`
+### `BaseTransformation#evaluatePartialDerivativeY(sourceNewPoint)`
 
 Evaluate the transformation function's partial derivative to y at a new point
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
   * a source point
 
 ###### Returns
 
 the x and y component of the partial derivative to y at the source point (`[number, number]`).
+
+### `BaseTransformation#evaluateTransformation(sourceNewPoint)`
+
+Evaluate the transformation function at a new point
+
+###### Parameters
+
+* `sourceNewPoint` (`[number, number]`)
+  * a source point
+
+###### Returns
+
+the source point, transformed to destination space (`[number, number]`).
 
 ### `BaseTransformation#getDestinationRmse()`
 
@@ -995,6 +1008,19 @@ There are no parameters.
 
 `Array<number>`.
 
+### `BaseTransformation#getInverseTransformation()`
+
+Get the inverse transformation, if it can be derived from this one exactly.
+Returns undefined for transformation types where it can not.
+
+###### Parameters
+
+There are no parameters.
+
+###### Returns
+
+`BaseTransformation | undefined`.
+
 ### `BaseTransformation#getMeasures()`
 
 ###### Parameters
@@ -1003,15 +1029,11 @@ There are no parameters.
 
 ###### Returns
 
-`  | Partial<StraightMeasures>
-  | Partial<HelmertMeasures>
-  | Partial<Polynomial1Measures>`.
+`  | Partial<HelmertMeasures>
+  | Partial<Polynomial1Measures>
+  | Partial<StraightMeasures>`.
 
-### `BaseTransformation#getTransformationDataAsFloat64Array()`
-
-Get transformation weights in a format suitable for WASM rendering.
-This provides a standardized way to extract internal transformation parameters
-for use in WebAssembly-based rendering pipelines.
+### `BaseTransformation#getMidPointsAsFloat64Arrays()`
 
 ###### Parameters
 
@@ -1019,10 +1041,32 @@ There are no parameters.
 
 ###### Returns
 
-An object containing: (`{weights: Float64Array; sourcePoints: Float64Array}`).
+`{sourceMidPoint: Float64Array; destinationMidPoint: Float64Array}`.
 
-* weights: Transformation-specific weight parameters as Float64Array
-* sourcePoints: Flattened source control points as Float64Array (for TPS only, empty otherwise)
+### `BaseTransformation#getTransformationDataAsFloat64Array()`
+
+Get transformation data in a format suitable for WASM rendering.
+
+Weights are solved on translated points, so evaluating means:
+subtract sourceMidPoint from the input, apply the weights, add destinationMidPoint to the output.
+
+###### Parameters
+
+There are no parameters.
+
+###### Returns
+
+An object containing: (`{
+  weights: Float64Array
+  sourcePoints: Float64Array
+  sourceMidPoint: Float64Array
+  destinationMidPoint: Float64Array
+}`).
+
+* weights: Transformation-specific weight parameters
+* sourcePoints: Flattened *translated* source control points (RBF only, empty otherwise)
+* sourceMidPoint: \[x, y]
+* destinationMidPoint: \[x, y]
 
 ### `BaseTransformation#pointCount`
 
@@ -1080,7 +1124,31 @@ There are no parameters.
 
 `void`.
 
+### `BaseTransformation#sourceMidPoint`
+
+###### Type
+
+```ts
+[number, number]
+```
+
 ### `BaseTransformation#sourcePoints`
+
+###### Type
+
+```ts
+Array<Point>
+```
+
+### `BaseTransformation#translatedDestinationPoints`
+
+###### Type
+
+```ts
+Array<Point>
+```
+
+### `BaseTransformation#translatedSourcePoints`
 
 ###### Type
 
@@ -1093,15 +1161,15 @@ Array<Point>
 ###### Type
 
 ```ts
-  | 'straight'
   | 'helmert'
+  | 'linear'
   | 'polynomial'
   | 'polynomial1'
   | 'polynomial2'
   | 'polynomial3'
-  | 'thinPlateSpline'
   | 'projective'
-  | 'linear'
+  | 'straight'
+  | 'thinPlateSpline'
 ```
 
 ### `BaseTransformation#weightsArrays?`
@@ -1117,7 +1185,7 @@ object
 ###### Type
 
 ```ts
-'log2sigma' | 'twoOmega' | 'airyKavr' | 'signDetJ' | 'thetaa'
+'airyKavr' | 'log2sigma' | 'signDetJ' | 'thetaa' | 'twoOmega'
 ```
 
 ### `Distortions`
@@ -1278,7 +1346,7 @@ Use with caution, especially for options that have effects in the constructor.
 
 ###### Parameters
 
-* `partialGcpTransformerOptions` (`{ differentHandedness?: boolean | undefined; maxDepth?: number | undefined; minSourceDistance?: number | undefined; minDestinationDistance?: number | undefined; minOffsetRatio?: number | undefined; ... 5 more ...; isMultiGeometry?: boolean | undefined; }`)
+* `partialGcpTransformerOptions` (`{ isMultiGeometry?: boolean | undefined; maxDepth?: number | undefined; minSourceDistance?: number | undefined; minDestinationDistance?: number | undefined; minOffsetRatio?: number | undefined; ... 5 more ...; differentHandedness?: boolean | undefined; }`)
 
 ###### Returns
 
@@ -1314,7 +1382,7 @@ Create a Projected GCP Transformer from a Georeferenced Map
 
 ###### Parameters
 
-* `georeferencedMap` (`{ type: "GeoreferencedMap"; resource: { id: string; type: "ImageService1" | "ImageService2" | "ImageService3" | "Canvas"; height?: number | undefined; width?: number | undefined; partOf?: Array<PartOfItemType> | undefined; provider?: Array<{ ...; }> | undefined; }; ... 8 more ...; _allmaps?: unknown; }`)
+* `georeferencedMap` (`{ '@context'?: "https://schemas.allmaps.org/map/2/context.json" | undefined; type: "GeoreferencedMap"; id?: string | undefined; created?: string | undefined; modified?: string | undefined; ... 5 more ...; _allmaps?: unknown; }`)
   * A Georeferenced Map
 * `options?` (`Partial<{ differentHandedness: boolean; } & { maxDepth: number; minSourceDistance: number; minDestinationDistance: number; minOffsetRatio: number; minOffsetDistance: number; distortionMeasures: DistortionMeasure[]; referenceScale: number; postToGeo: ProjectionFunction; preToResource: ProjectionFunction; } & MultiGeo...`)
   * Options, including GCP Transformer Options, and a transformation type to overrule the type defined in the Georeferenced Map
@@ -1354,19 +1422,19 @@ Note: Multi-geometries are not supported
 
 * `transformer` (`GcpTransformer`)
   * A GCP Transformer defining the transformation
-* `geojsonGeometry` (`  | GeojsonPoint
-    | GeojsonLineString
-    | GeojsonPolygon
-    | GeojsonMultiPoint
+* `geojsonGeometry` (`  | GeojsonLineString
     | GeojsonMultiLineString
-    | GeojsonMultiPolygon`)
+    | GeojsonMultiPoint
+    | GeojsonMultiPolygon
+    | GeojsonPoint
+    | GeojsonPolygon`)
   * GeoJSON Geometry to transform
 * `partialGcpTransformOptions?` (`Partial<GcpTransformOptions> | undefined`)
   * GCP Transform options
 
 ###### Returns
 
-Input GeoJSON Geometry transform to resource space, as SVG geometry (`SvgCircle | SvgLine | SvgPolyLine | SvgRect | SvgPolygon`).
+Input GeoJSON Geometry transform to resource space, as SVG geometry (`SvgCircle | SvgLine | SvgPolyLine | SvgPolygon | SvgRect`).
 
 ### `GcpTransformer.transformSvgStringToGeojsonFeatureCollection(transformer, svg, partialGcpTransformOptions)`
 
@@ -1616,31 +1684,31 @@ Resolution of the forward transformation in source space (`number | undefined`).
 [Size, Size]
 ```
 
-### `Helmert#evaluateFunction(newSourcePoint)`
+### `Helmert#evaluatePartialDerivativeX(_sourceNewPoint)`
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `_sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `Helmert#evaluatePartialDerivativeX(_newSourcePoint)`
+### `Helmert#evaluatePartialDerivativeY(_sourceNewPoint)`
 
 ###### Parameters
 
-* `_newSourcePoint` (`[number, number]`)
+* `_sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `Helmert#evaluatePartialDerivativeY(_newSourcePoint)`
+### `Helmert#evaluateTransformation(sourceNewPoint)`
 
 ###### Parameters
 
-* `_newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
@@ -1656,7 +1724,7 @@ There are no parameters.
 
 `[Array<Array<number>>, Array<Array<number>>]`.
 
-### `Helmert#getDestinationPointsArrays()`
+### `Helmert#getInverseTransformation()`
 
 ###### Parameters
 
@@ -1664,7 +1732,7 @@ There are no parameters.
 
 ###### Returns
 
-`[Array<number>, Array<number>]`.
+`Helmert`.
 
 ### `Helmert#getMeasures()`
 
@@ -1676,7 +1744,32 @@ There are no parameters.
 
 `{translation: Point; rotation: number; scale: number}`.
 
-### `Helmert#getSourcePointCoefsArrays(sourcePoint)`
+### `Helmert#getTransformationDataAsFloat64Array()`
+
+###### Parameters
+
+There are no parameters.
+
+###### Returns
+
+`{
+  weights: Float64Array
+  sourcePoints: Float64Array
+  sourceMidPoint: Float64Array
+  destinationMidPoint: Float64Array
+}`.
+
+### `Helmert#getTranslatedDestinationPointsArrays()`
+
+###### Parameters
+
+There are no parameters.
+
+###### Returns
+
+`[Array<number>, Array<number>]`.
+
+### `Helmert#getTranslatedSourcePointCoefsArrays(sourcePoint)`
 
 Get two 1x4 coefsArrays, populating the 2Nx4 coefsArrayMatrices
 1 0 x0 -y0
@@ -1693,16 +1786,6 @@ Get two 1x4 coefsArrays, populating the 2Nx4 coefsArrayMatrices
 ###### Returns
 
 `[Array<number>, Array<number>]`.
-
-### `Helmert#getTransformationDataAsFloat64Array()`
-
-###### Parameters
-
-There are no parameters.
-
-###### Returns
-
-`{weights: Float64Array; sourcePoints: Float64Array}`.
 
 ### `Helmert#measures?`
 
@@ -1748,6 +1831,16 @@ Array<number>
 [Array<number>, Array<number>]
 ```
 
+### `Helmert.invertWeightsArray(w)`
+
+###### Parameters
+
+* `w` (`Array<number>`)
+
+###### Returns
+
+`Array<number>`.
+
 ### `new InsufficientControlPointsError(message)`
 
 ###### Parameters
@@ -1791,12 +1884,13 @@ Array<number>
 (point0: Point, point1: Point) => number
 ```
 
-### `new Polynomial1(sourcePoints, destinationPoints)`
+### `new Polynomial1(sourcePoints, destinationPoints, weightsArrays)`
 
 ###### Parameters
 
 * `sourcePoints` (`Array<Point>`)
 * `destinationPoints` (`Array<Point>`)
+* `weightsArrays?` (`[Array<number>, Array<number>] | undefined`)
 
 ###### Returns
 
@@ -1806,37 +1900,37 @@ Array<number>
 
 * `BasePolynomialTransformation`
 
-### `Polynomial1#evaluateFunction(newSourcePoint)`
+### `Polynomial1#evaluatePartialDerivativeX(_sourceNewPoint)`
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `_sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `Polynomial1#evaluatePartialDerivativeX(_newSourcePoint)`
+### `Polynomial1#evaluatePartialDerivativeY(_sourceNewPoint)`
 
 ###### Parameters
 
-* `_newSourcePoint` (`[number, number]`)
+* `_sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `Polynomial1#evaluatePartialDerivativeY(_newSourcePoint)`
+### `Polynomial1#evaluateTransformation(sourceNewPoint)`
 
 ###### Parameters
 
-* `_newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `Polynomial1#getHomogeneousTransform()`
+### `Polynomial1#getAffineTransform()`
 
 ###### Parameters
 
@@ -1844,7 +1938,17 @@ There are no parameters.
 
 ###### Returns
 
-`HomogeneousTransform | undefined`.
+`[number, number, number, number, number, number]`.
+
+### `Polynomial1#getInverseTransformation()`
+
+###### Parameters
+
+There are no parameters.
+
+###### Returns
+
+`Polynomial1`.
 
 ### `Polynomial1#getMeasures()`
 
@@ -1856,11 +1960,11 @@ There are no parameters.
 
 `{translation: Point; rotation: number; scales: Point; shears: Point}`.
 
-### `Polynomial1#getSourcePointCoefsArray(sourcePoint)`
+### `Polynomial1#getTranslatedSourcePointCoefsArray(translatedSourcePoint)`
 
 ###### Parameters
 
-* `sourcePoint` (`[number, number]`)
+* `translatedSourcePoint` (`[number, number]`)
 
 ###### Returns
 
@@ -1874,17 +1978,17 @@ There are no parameters.
 {translation: Point; rotation: number; scales: Point; shears: Point}
 ```
 
-### `Polynomial1#setWeightsArraysFromHomogeneousTransform(homogeneousTransform)`
+### `Polynomial1#setWeightsArraysFromAffineTransform(affineTransform)`
 
 ###### Parameters
 
-* `homogeneousTransform` (`[number, number, number, number, number, number]`)
+* `affineTransform` (`[number, number, number, number, number, number]`)
 
 ###### Returns
 
 `void`.
 
-### `Polynomial1.getPolynomial1SourcePointCoefsArray(sourcePoint)`
+### `Polynomial1.getPolynomial1TranslatedSourcePointCoefsArray(translatedSourcePoint)`
 
 Get 1x3 coefsArray, populating the Nx3 coefsArrayMatrix
 1 x0 y0
@@ -1894,11 +1998,21 @@ Get 1x3 coefsArray, populating the Nx3 coefsArrayMatrix
 
 ###### Parameters
 
-* `sourcePoint` (`[number, number]`)
+* `translatedSourcePoint` (`[number, number]`)
 
 ###### Returns
 
 `Array<number>`.
+
+### `Polynomial1.invertWeightsArrays(w)`
+
+###### Parameters
+
+* `w` (`[Array<number>, Array<number>]`)
+
+###### Returns
+
+`[Array<number>, Array<number>]`.
 
 ### `new Polynomial2(sourcePoints, destinationPoints)`
 
@@ -1915,47 +2029,47 @@ Get 1x3 coefsArray, populating the Nx3 coefsArrayMatrix
 
 * `BasePolynomialTransformation`
 
-### `Polynomial2#evaluateFunction(newSourcePoint)`
+### `Polynomial2#evaluatePartialDerivativeX(sourceNewPoint)`
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `Polynomial2#evaluatePartialDerivativeX(newSourcePoint)`
+### `Polynomial2#evaluatePartialDerivativeY(sourceNewPoint)`
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `Polynomial2#evaluatePartialDerivativeY(newSourcePoint)`
+### `Polynomial2#evaluateTransformation(sourceNewPoint)`
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `Polynomial2#getSourcePointCoefsArray(sourcePoint)`
+### `Polynomial2#getTranslatedSourcePointCoefsArray(translatedSourcePoint)`
 
 ###### Parameters
 
-* `sourcePoint` (`[number, number]`)
+* `translatedSourcePoint` (`[number, number]`)
 
 ###### Returns
 
 `Array<number>`.
 
-### `Polynomial2.getPolynomial2SourcePointCoefsArray(sourcePoint)`
+### `Polynomial2.getPolynomial2TranslatedSourcePointCoefsArray(translatedSourcePoint)`
 
 Get 1x3 coefsArray, populating the Nx3 coefsArrayMatrix
 1 x0 y0 x0^2 y0^2 x0\*y0
@@ -1963,7 +2077,7 @@ Get 1x3 coefsArray, populating the Nx3 coefsArrayMatrix
 
 ###### Parameters
 
-* `sourcePoint` (`[number, number]`)
+* `translatedSourcePoint` (`[number, number]`)
 
 ###### Returns
 
@@ -1984,47 +2098,47 @@ Get 1x3 coefsArray, populating the Nx3 coefsArrayMatrix
 
 * `BasePolynomialTransformation`
 
-### `Polynomial3#evaluateFunction(newSourcePoint)`
+### `Polynomial3#evaluatePartialDerivativeX(sourceNewPoint)`
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `Polynomial3#evaluatePartialDerivativeX(newSourcePoint)`
+### `Polynomial3#evaluatePartialDerivativeY(sourceNewPoint)`
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `Polynomial3#evaluatePartialDerivativeY(newSourcePoint)`
+### `Polynomial3#evaluateTransformation(sourceNewPoint)`
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `Polynomial3#getSourcePointCoefsArray(sourcePoint)`
+### `Polynomial3#getTranslatedSourcePointCoefsArray(translatedSourcePoint)`
 
 ###### Parameters
 
-* `sourcePoint` (`[number, number]`)
+* `translatedSourcePoint` (`[number, number]`)
 
 ###### Returns
 
 `Array<number>`.
 
-### `Polynomial3.getPolynomial3SourcePointCoefsArray(sourcePoint)`
+### `Polynomial3.getPolynomial3TranslatedSourcePointCoefsArray(translatedSourcePoint)`
 
 Get 1x3 coefsArray, populating the Nx3 coefsArrayMatrix
 1 x0 y0 x0^2 y0^2 x0*y0 x0^3 y0^3 x0^2*y0 x0\*y0^2
@@ -2032,7 +2146,7 @@ Get 1x3 coefsArray, populating the Nx3 coefsArrayMatrix
 
 ###### Parameters
 
-* `sourcePoint` (`[number, number]`)
+* `translatedSourcePoint` (`[number, number]`)
 
 ###### Returns
 
@@ -2069,31 +2183,31 @@ Get 1x3 coefsArray, populating the Nx3 coefsArrayMatrix
 [Array<Array<number>>, Array<Array<number>>]
 ```
 
-### `Projective#evaluateFunction(newSourcePoint)`
+### `Projective#evaluatePartialDerivativeX(sourceNewPoint)`
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `Projective#evaluatePartialDerivativeX(newSourcePoint)`
+### `Projective#evaluatePartialDerivativeY(sourceNewPoint)`
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `Projective#evaluatePartialDerivativeY(newSourcePoint)`
+### `Projective#evaluateTransformation(sourceNewPoint)`
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
@@ -2107,7 +2221,12 @@ There are no parameters.
 
 ###### Returns
 
-`{weights: Float64Array; sourcePoints: Float64Array}`.
+`{
+  weights: Float64Array
+  sourcePoints: Float64Array
+  sourceMidPoint: Float64Array
+  destinationMidPoint: Float64Array
+}`.
 
 ### `Projective#getWeightsArrays()`
 
@@ -2145,15 +2264,15 @@ Array<Array<number>>
 * `destinationPoints` (`Array<Point>`)
 * `kernelFunction` (`(r: number, options: KernelFunctionOptions) => number`)
 * `normFunction` (`(point0: Point, point1: Point) => number`)
-* `type` (`  | 'straight'
-    | 'helmert'
+* `type` (`  | 'helmert'
+    | 'linear'
     | 'polynomial'
     | 'polynomial1'
     | 'polynomial2'
     | 'polynomial3'
-    | 'thinPlateSpline'
     | 'projective'
-    | 'linear'`)
+    | 'straight'
+    | 'thinPlateSpline'`)
 * `epsilon?` (`number | undefined`)
 
 ###### Returns
@@ -2212,31 +2331,31 @@ Array<Array<number>>
 number
 ```
 
-### `RBF#evaluateFunction(newSourcePoint)`
+### `RBF#evaluatePartialDerivativeX(sourceNewPoint)`
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `RBF#evaluatePartialDerivativeX(newSourcePoint)`
+### `RBF#evaluatePartialDerivativeY(sourceNewPoint)`
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `RBF#evaluatePartialDerivativeY(newSourcePoint)`
+### `RBF#evaluateTransformation(sourceNewPoint)`
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
@@ -2252,16 +2371,6 @@ There are no parameters.
 
 `Array<Array<number>>`.
 
-### `RBF#getDestinationPointsArrays()`
-
-###### Parameters
-
-There are no parameters.
-
-###### Returns
-
-`[Array<number>, Array<number>]`.
-
 ### `RBF#getRbfAndAffineWeightsArrays()`
 
 ###### Parameters
@@ -2275,25 +2384,11 @@ There are no parameters.
   affineWeightsArrays: [number[], number[]]
 }`.
 
-### `RBF#getRbfKernelSourcePointCoefsArray(sourcePoint)`
+### `RBF#getRbfKernelTranslatedSourcePointCoefsArray(translatedSourcePoint)`
 
 ###### Parameters
 
-* `sourcePoint` (`[number, number]`)
-
-###### Returns
-
-`Array<number>`.
-
-### `RBF#getSourcePointCoefsArray(sourcePoint)`
-
-Get 1x(N+3) coefsArray, populating the (N+3)x(N+3) coefsArrayMatrix
-
-The coefsArray has a 1xN kernel part and a 1x3 affine part.
-
-###### Parameters
-
-* `sourcePoint` (`[number, number]`)
+* `translatedSourcePoint` (`[number, number]`)
 
 ###### Returns
 
@@ -2307,7 +2402,36 @@ There are no parameters.
 
 ###### Returns
 
-`{weights: Float64Array; sourcePoints: Float64Array}`.
+`{
+  weights: Float64Array
+  sourcePoints: Float64Array
+  sourceMidPoint: Float64Array
+  destinationMidPoint: Float64Array
+}`.
+
+### `RBF#getTranslatedDestinationPointsArrays()`
+
+###### Parameters
+
+There are no parameters.
+
+###### Returns
+
+`[Array<number>, Array<number>]`.
+
+### `RBF#getTranslatedSourcePointCoefsArray(translatedSourcePoint)`
+
+Get 1x(N+3) coefsArray, populating the (N+3)x(N+3) coefsArrayMatrix
+
+The coefsArray has a 1xN kernel part and a 1x3 affine part.
+
+###### Parameters
+
+* `translatedSourcePoint` (`[number, number]`)
+
+###### Returns
+
+`Array<number>`.
 
 ### `RBF#kernelFunction`
 
@@ -2426,35 +2550,45 @@ SplitGcpLineInfo & {
 
 * `BaseTransformation`
 
-### `Straight#evaluateFunction(newSourcePoint)`
+### `Straight#evaluatePartialDerivativeX(_sourceNewPoint)`
 
 ###### Parameters
 
-* `newSourcePoint` (`[number, number]`)
+* `_sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `Straight#evaluatePartialDerivativeX(_newSourcePoint)`
+### `Straight#evaluatePartialDerivativeY(_sourceNewPoint)`
 
 ###### Parameters
 
-* `_newSourcePoint` (`[number, number]`)
+* `_sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
 
-### `Straight#evaluatePartialDerivativeY(_newSourcePoint)`
+### `Straight#evaluateTransformation(sourceNewPoint)`
 
 ###### Parameters
 
-* `_newSourcePoint` (`[number, number]`)
+* `sourceNewPoint` (`[number, number]`)
 
 ###### Returns
 
 `[number, number]`.
+
+### `Straight#getInverseTransformation()`
+
+###### Parameters
+
+There are no parameters.
+
+###### Returns
+
+`Straight`.
 
 ### `Straight#getMeasures()`
 
@@ -2474,7 +2608,12 @@ There are no parameters.
 
 ###### Returns
 
-`{weights: Float64Array; sourcePoints: Float64Array}`.
+`{
+  weights: Float64Array
+  sourcePoints: Float64Array
+  sourceMidPoint: Float64Array
+  destinationMidPoint: Float64Array
+}`.
 
 ### `Straight#getWeightsArrays()`
 
@@ -2523,30 +2662,30 @@ Transformation type.
 ###### Type
 
 ```ts
-  | 'straight'
   | 'helmert'
+  | 'linear'
   | 'polynomial'
   | 'polynomial1'
   | 'polynomial2'
   | 'polynomial3'
-  | 'thinPlateSpline'
   | 'projective'
-  | 'linear'
+  | 'straight'
+  | 'thinPlateSpline'
 ```
 
 ### `TransformationTypeInputs`
 
 ###### Fields
 
-* `transformationType` (`  | 'straight'
-    | 'helmert'
+* `transformationType` (`  | 'helmert'
+    | 'linear'
     | 'polynomial'
     | 'polynomial1'
     | 'polynomial2'
     | 'polynomial3'
-    | 'thinPlateSpline'
     | 'projective'
-    | 'linear'`)
+    | 'straight'
+    | 'thinPlateSpline'`)
 
 ### `computeDistortionsFromPartialDerivatives(distortionMeasures, partialDerivativeX, partialDerivativeY, referenceScale)`
 
@@ -2598,7 +2737,7 @@ A map of distortion measures and distortion values at the point (`Map<Distortion
 Array<string>
 ```
 
-### `solveIndependentlyInverse(coefsArrayMatrix, destinationPointsArrays)`
+### `solveIndependentlyInverse(coefsArrayMatrix, translatedDestinationPointsArrays)`
 
 Solve the x and y components independently using exact inverse.
 
@@ -2611,13 +2750,13 @@ This wil result in a weights array for each component with rbf weights and affin
 ###### Parameters
 
 * `coefsArrayMatrix` (`Array<Array<number>>`)
-* `destinationPointsArrays` (`[Array<number>, Array<number>]`)
+* `translatedDestinationPointsArrays` (`[Array<number>, Array<number>]`)
 
 ###### Returns
 
 `[Array<number>, Array<number>]`.
 
-### `solveIndependentlyPseudoInverse(coefsArrayMatrix, destinationPointsArrays)`
+### `solveIndependentlyPseudoInverse(coefsArrayMatrix, translatedDestinationPointsArrays)`
 
 Solve the x and y components independently using PseudoInverse.
 
@@ -2635,13 +2774,13 @@ For order = 3: ... (similar, following the same order as in coefsArrayMatrix)
 ###### Parameters
 
 * `coefsArrayMatrix` (`Array<Array<number>>`)
-* `destinationPointsArrays` (`[Array<number>, Array<number>]`)
+* `translatedDestinationPointsArrays` (`[Array<number>, Array<number>]`)
 
 ###### Returns
 
 `[Array<number>, Array<number>]`.
 
-### `solveJointlyPseudoInverse(coefsArrayMatrices, destinationPointsArrays)`
+### `solveJointlyPseudoInverse(coefsArrayMatrices, translatedDestinationPointsArrays)`
 
 Solve the x and y components jointly using PseudoInverse.
 
@@ -2654,7 +2793,7 @@ This will result weightsArray shared by both components: \[t\_x, t\_y, m, n]
 ###### Parameters
 
 * `coefsArrayMatrices` (`[Array<Array<number>>, Array<Array<number>>]`)
-* `destinationPointsArrays` (`[Array<number>, Array<number>]`)
+* `translatedDestinationPointsArrays` (`[Array<number>, Array<number>]`)
 
 ###### Returns
 
@@ -2706,12 +2845,12 @@ Array<string>
 
 ###### Returns
 
-`  | 'straight'
-  | 'helmert'
+`  | 'helmert'
+  | 'linear'
   | 'polynomial'
   | 'polynomial1'
   | 'polynomial2'
   | 'polynomial3'
-  | 'thinPlateSpline'
   | 'projective'
-  | 'linear'`.
+  | 'straight'
+  | 'thinPlateSpline'`.

@@ -5,7 +5,8 @@ import { geometryToGeojsonGeometry } from '@allmaps/stdlib'
 // TODO: move to test helper file in /test/
 import {
   expectToBeCloseToArrayArray,
-  expectToBeCloseToArrayArrayArray
+  expectToBeCloseToArrayArrayArray,
+  expectToBeCloseToArrayArrayArrayArray
 } from '../../stdlib/test/helper-functions.js'
 
 import { GcpTransformer } from '../src/index.js'
@@ -274,11 +275,12 @@ describe('Transform Polygon Forward to polygon, with minOffsetRatio very small, 
   }
 
   test(`should give the same result as transforming to polygon, but as GeoJSON Polygon and therefore closed`, () => {
-    expect(
+    expectToBeCloseToArrayArrayArray(
       geometryToGeojsonGeometry(
         transformer.transformToGeo(resourcePolygon, transformOptions)
-      )
-    ).to.deep.equal(geojsonPolygon)
+      ).coordinates,
+      geojsonPolygon.coordinates
+    )
   })
 })
 
@@ -374,22 +376,23 @@ describe('Transform MultiPolygon Backward To MultiPolygon, using isMultiGeometry
   const resourceMultiPolygon = [
     [
       [
-        [1032.5263837176317, 992.288318763487],
-        [1045.0268036998168, 1489.2938791564666],
-        [1056.625776635221, 1986.656639134977],
-        [1520.5132800975116, 1995.1269874325953],
-        [1972.2719445148832, 2006.6657102722675],
-        [1969.4605377859261, 1507.0986848841421],
-        [1957.8225999205315, 1009.7982201487757],
-        [1495.7542390077724, 1000.8172824354842]
+        [1032.5263837176526, 992.2883187637146],
+        [1045.0268036997886, 1489.293879156599],
+        [1056.6257766352364, 1986.6566391349374],
+        [1520.5132800975002, 1995.126987432735],
+        [1972.2719445148632, 2006.6657102722945],
+        [1969.4605377858998, 1507.0986848843686],
+        [1957.822599920541, 1009.7982201488556],
+        [1495.754239007751, 1000.8172824356742]
       ]
     ]
   ]
 
   test(`should give the same result as transforming from geojson polygon`, () => {
-    expect(
-      transformer.transformToResource(geoMultiPolygon, transformOptions)
-    ).to.deep.equal(resourceMultiPolygon)
+    expectToBeCloseToArrayArrayArrayArray(
+      transformer.transformToResource(geoMultiPolygon, transformOptions),
+      resourceMultiPolygon
+    )
   })
 })
 

@@ -69,7 +69,12 @@ it('returns the same unambiguous year on REST maps and annotation bodies', async
   await expectYear(1740)
   await db
     .insert(metadata)
-    .values({ ...evidence, canvasId: canvasIds[1], value: 1730 })
+    .values({ ...evidence, canvasId: canvasIds[1], value: 1740 })
+  await expectYear(1740)
+  await db
+    .update(metadata)
+    .set({ value: 1730 })
+    .where(eq(metadata.canvasId, canvasIds[1]))
   await expectYear()
   await db
     .update(metadata)

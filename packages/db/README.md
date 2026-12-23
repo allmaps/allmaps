@@ -40,6 +40,17 @@ lookup. These restrictions remain active when device login is disabled, so an
 existing CLI session cannot obtain another session or a GitHub credential that
 outlives its own expiry or logout.
 
+## Admin impersonation
+
+Set `PUBLIC_IMPERSONATION_ORIGIN` to the exact Console origin, including the
+port when needed, without a trailing slash. The local and development profiles
+set it for both Console and the REST API. Leave it unset in production and
+previews. Both impersonation endpoints are disabled when it is absent.
+
+Only admins can start a 15-minute session as a registered non-admin user.
+Starting and stopping require the matching browser origin. Temporary sessions
+cannot approve CLI logins or start another impersonation.
+
 ## Daily domain statistics
 
 The `statistics_daily` table stores one row per URI domain and UTC day. The

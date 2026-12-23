@@ -1,3 +1,4 @@
+import { getConsoleAccess } from '$lib/server/access.js'
 import { fetchConsoleSession } from '$lib/server/session.js'
 
 import { error, redirect } from '@sveltejs/kit'
@@ -25,10 +26,12 @@ export const handle: Handle = async ({ event, resolve }) => {
       redirect(302, '/')
     }
 
-    if (
-      (isListRoute || routeId === '/organizations/new' || isUserIndexRoute) &&
-      session?.user?.role !== 'admin'
-    ) {
+    const access = getConsoleAccess(session?.user?.role)
+    if (isUserIndexRoute && !access.canListUsers) {
+      error(403, 'Administrator or collaborator access required')
+    }
+
+    if ((isListRoute || routeId === '/organizations/new') && !access.isAdmin) {
       error(403, 'Administrator access required')
     }
   }

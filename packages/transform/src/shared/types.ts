@@ -129,3 +129,10 @@ export type KernelFunctionOptions = { derivative?: number; epsilon?: number }
 export type NormFunction = (point0: Point, point1: Point) => number
 
 export type ProjectionFunction = (point: Point) => Point
+
+export type TransformationDataAsFloat64Array = {
+  weights: Float64Array
+  sourcePoints: Float64Array
+  sourceMidPoint: Float64Array
+  destinationMidPoint: Float64Array
+}

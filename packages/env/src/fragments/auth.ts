@@ -16,9 +16,23 @@ function isProxyPreview(env: {
   }
 }
 
+// A browser sends only the origin, without credentials, path or query.
+export const impersonationOriginSchema = z
+  .url({ protocol: /^https?$/ })
+  .refine(
+    (value) =>
+      URL.canParse(value) &&
+      new URL(value).origin === value &&
+      !value.includes('*'),
+    'Expected an exact HTTP(S) origin'
+  )
+  .or(z.literal('').transform(() => undefined))
+  .optional()
+
 export const authEnvSchema = z
   .object({
     BETTER_AUTH_URL: z.string().url(),
+    PUBLIC_IMPERSONATION_ORIGIN: impersonationOriginSchema,
     BETTER_AUTH_DEVICE_VERIFICATION_URL: z.string().url().optional(),
     BETTER_AUTH_SECRET: z.string().min(1),
     BETTER_AUTH_COOKIE_PREFIX: z.string().min(1),

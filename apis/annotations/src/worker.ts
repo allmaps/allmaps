@@ -28,7 +28,9 @@ export default {
       request,
       {
         cache: caches.default,
-        namespace: 'annotations-v6',
+        readLimit: bindings.API_READ_LIMIT,
+        iiifUrlLimit: bindings.IIIF_URL_LIMIT,
+        namespace: 'annotations-v7',
         waitUntil: (promise) => executionContext.waitUntil(promise)
       },
       async () => {

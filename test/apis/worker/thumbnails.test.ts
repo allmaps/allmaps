@@ -4,8 +4,8 @@ import { and, eq } from 'drizzle-orm'
 import { schema } from '@allmaps/db'
 import { missingThumbnails } from '@allmaps/api-shared/db'
 import { generateId } from '../../../packages/id/src/index.ts'
-import { Image } from '@allmaps/iiif-parser'
-import { createThumbnailPublisher } from '../../../apis/live/src/thumbnail-publisher.ts'
+import { generateIiifChecksum, Image } from '@allmaps/iiif-parser'
+import { createThumbnailPublisher } from '../../../apis/live/src/map-processing-publisher.ts'
 import AllmapsShareDB from '../../../apis/live/src/sharedb/sharedb.ts'
 import { storeImage } from '../../../packages/api-shared/src/queries/iiif.ts'
 import { createTestContext } from '../test/helpers/context.ts'
@@ -15,7 +15,7 @@ import {
   renderThumbnails,
   thumbnailSource
 } from '@allmaps/api-shared/thumbnails'
-import * as queueCodecs from '../../../workers/iiif-processing/src/encode-thumbnails.ts'
+import * as queueCodecs from '../../../workers/processing/src/encode-thumbnails.ts'
 import * as backfillCodecs from '../../../tools/apis/src/thumbnail-backfill.ts'
 
 it('encodes JPEGs and assembled tile pixels with the queue codecs', async () => {
@@ -101,6 +101,63 @@ it('fetches missing image info for an active map without a footprint and reuses 
       .map(([url]) => String(url))
       .filter((url) => url === uri + '/info.json')
   ).toHaveLength(2)
+  expect(put).toHaveBeenCalledTimes(3)
+  expect(await missingThumbnails(db, 'image', imageId)).toEqual([])
+})
+
+it('refreshes invalid saved image info and only stores a valid response for the same service', async ({
+  onTestFinished
+}) => {
+  const { db, close } = await createTestContext({ seed: 'map' })
+  onTestFinished(close)
+  const uri = fixtureMap.resource.id
+  const imageId = await generateId(uri)
+  const image = () => db.query.images.findFirst({ where: { id: imageId } })
+  const info = (await image())!.data as Record<string, unknown>
+  const invalid = { ...info }
+  delete invalid.width
+  delete invalid.height
+  const saved = { data: invalid, checksum: 'old' }
+  await db.update(schema.images).set(saved).where(eq(schema.images.id, imageId))
+
+  const put = vi.fn()
+  const publisherFetch = vi.fn()
+  const publish = () =>
+    publishThumbnails(
+      db,
+      { put },
+      { ...backfillCodecs, publisherFetch },
+      imageId
+    )
+  publisherFetch.mockResolvedValueOnce(Response.json(invalid))
+  await expect(publish()).rejects.toThrow()
+  expect(await image()).toMatchObject(saved)
+  publisherFetch.mockResolvedValueOnce(
+    Response.json({ ...info, id: uri + '-other' })
+  )
+  await expect(publish()).rejects.toThrow('different image service')
+  expect(await image()).toMatchObject(saved)
+  expect(put).not.toHaveBeenCalled()
+
+  const jpg = await sharp({
+    create: { width: 10, height: 10, channels: 3, background: 'navy' }
+  })
+    .jpeg()
+    .toBuffer()
+  publisherFetch
+    .mockResolvedValueOnce(Response.json(info))
+    .mockResolvedValueOnce(new Response(new Uint8Array(jpg)))
+  await publish()
+  expect(publisherFetch.mock.calls.map(([url]) => String(url))).toEqual([
+    uri + '/info.json',
+    uri + '/info.json',
+    uri + '/info.json',
+    expect.stringContaining('/default.jpg')
+  ])
+  expect(await image()).toMatchObject({
+    data: info,
+    checksum: await generateIiifChecksum('image', info)
+  })
   expect(put).toHaveBeenCalledTimes(3)
   expect(await missingThumbnails(db, 'image', imageId)).toEqual([])
 })
@@ -342,7 +399,10 @@ it('queues thumbnails after an edit without a footprint commits and recovers on 
     .mockResolvedValue(undefined)
   const { db, close, rest, env } = await createTestContext({
     seed: 'map',
-    processingQueue: { sendBatch }
+    processingQueues: {
+      bulk: { sendBatch },
+      interactive: { sendBatch: vi.fn() }
+    }
   })
   const post = (imageId: string, authorization?: string) =>
     rest.handle(
@@ -396,6 +456,35 @@ it('queues thumbnails after an edit without a footprint commits and recovers on 
     await close()
   }
 })
+
+it.for([true, false])(
+  'honors THUMBNAILS_ENABLED=%s in the local API runner',
+  async (enabled, { onTestFinished }) => {
+    const sendBatch = vi.fn()
+    const { close } = await createTestContext({
+      seed: 'map',
+      thumbnailsEnabled: enabled,
+      processingQueues: {
+        bulk: { sendBatch },
+        interactive: { sendBatch: vi.fn() }
+      }
+    })
+    onTestFinished(close)
+    if (enabled) {
+      expect(sendBatch).toHaveBeenCalledExactlyOnceWith([
+        {
+          body: {
+            type: 'thumbnail',
+            imageId: await generateId(fixtureMap.resource.id)
+          },
+          contentType: 'json'
+        }
+      ])
+    } else {
+      expect(sendBatch).not.toHaveBeenCalled()
+    }
+  }
+)
 
 it('enables the Live publisher only with a secure REST URL and service credential', () => {
   const options = {

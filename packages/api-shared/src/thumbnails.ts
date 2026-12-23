@@ -1,5 +1,6 @@
 import { refreshMapColorInputs } from './queries/map-processes.js'
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm'
+import { ZodError } from 'zod'
 import { schema, type Db, type DbOrTx } from '@allmaps/db'
 import { generateId } from '@allmaps/id'
 import { generateIiifChecksum, Image } from '@allmaps/iiif-parser'
@@ -54,22 +55,28 @@ export type ThumbnailBucket = {
   ): Promise<unknown>
 }
 
-async function saveMissingImageInfo(
+async function ensureImageInfo(
   db: DbOrTx,
   imageId: string,
   publisherFetch?: PublisherFetch
 ) {
   const { images } = schema
-  const missing = and(
-    eq(images.id, imageId),
-    isNull(images.data),
-    thumbnailEligible(db)
-  )
+  const eligible = and(eq(images.id, imageId), thumbnailEligible(db))
   const [source] = await db
-    .select({ uri: images.uri })
+    .select({ uri: images.uri, data: images.data })
     .from(images)
-    .where(missing)
+    .where(eligible)
   if (!source) return
+
+  if (source.data !== null) {
+    try {
+      Image.parse(source.data)
+      return
+    } catch (error) {
+      // Older records may contain only a partial image service description.
+      if (!(error instanceof ZodError)) throw error
+    }
+  }
 
   const url = new URL(source.uri)
   url.pathname = url.pathname.replace(/\/$/, '') + '/info.json'
@@ -88,12 +95,20 @@ async function saveMissingImageInfo(
     )
 
   // Let a concurrent import win, and never recreate a removed or archived row.
-  const [stillMissing] = await db
+  const [unchanged] = await db
     .select({ id: images.id })
     .from(images)
-    .where(missing)
+    .where(
+      and(
+        eligible,
+        eq(images.uri, source.uri),
+        source.data === null
+          ? isNull(images.data)
+          : eq(images.data, source.data)
+      )
+    )
     .for('update')
-  if (stillMissing) await storeImage(db, data)
+  if (unchanged) await storeImage(db, data)
 }
 
 export async function publishThumbnails(
@@ -106,7 +121,7 @@ export async function publishThumbnails(
   const lock = sql`select pg_advisory_xact_lock(5231, hashtext(${imageId}))`
   await db.transaction(async (tx) => {
     await tx.execute(lock)
-    await saveMissingImageInfo(tx, imageId, codecs.publisherFetch)
+    await ensureImageInfo(tx, imageId, codecs.publisherFetch)
   })
   return db.transaction(async (tx) => {
     // Serialize only thumbnail workers for this image. Edits can still commit during rendering.

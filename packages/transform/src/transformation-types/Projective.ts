@@ -1,9 +1,10 @@
-import { newArrayMatrix } from '@allmaps/stdlib'
+import { newArrayMatrix, translatePoint } from '@allmaps/stdlib'
 
 import { BaseTransformation } from './BaseTransformation.js'
 import { solveJointlySvd } from '../shared/solve-functions.js'
 
 import type { Point } from '@allmaps/types'
+import { TransformationDataAsFloat64Array } from '../shared/types.js'
 
 /**
  * 2D projective (= perspective) transformation
@@ -33,32 +34,36 @@ export class Projective extends BaseTransformation {
       newArrayMatrix(this.pointCount, 9, 0)
     ]
     for (let i = 0; i < this.pointCount; i++) {
-      this.coefsArrayMatrices[0][i][0] = -sourcePoints[i][0]
-      this.coefsArrayMatrices[0][i][1] = -sourcePoints[i][1]
+      this.coefsArrayMatrices[0][i][0] = -this.translatedSourcePoints[i][0]
+      this.coefsArrayMatrices[0][i][1] = -this.translatedSourcePoints[i][1]
       this.coefsArrayMatrices[0][i][2] = -1
       this.coefsArrayMatrices[0][i][3] = 0
       this.coefsArrayMatrices[0][i][4] = 0
       this.coefsArrayMatrices[0][i][5] = 0
       this.coefsArrayMatrices[0][i][6] =
-        destinationPoints[i][0] * sourcePoints[i][0]
+        this.translatedDestinationPoints[i][0] *
+        this.translatedSourcePoints[i][0]
 
       this.coefsArrayMatrices[0][i][7] =
-        destinationPoints[i][0] * sourcePoints[i][1]
+        this.translatedDestinationPoints[i][0] *
+        this.translatedSourcePoints[i][1]
 
-      this.coefsArrayMatrices[0][i][8] = destinationPoints[i][0]
+      this.coefsArrayMatrices[0][i][8] = this.translatedDestinationPoints[i][0]
       this.coefsArrayMatrices[1][i][0] = 0
       this.coefsArrayMatrices[1][i][1] = 0
       this.coefsArrayMatrices[1][i][2] = 0
-      this.coefsArrayMatrices[1][i][3] = -sourcePoints[i][0]
-      this.coefsArrayMatrices[1][i][4] = -sourcePoints[i][1]
+      this.coefsArrayMatrices[1][i][3] = -this.translatedSourcePoints[i][0]
+      this.coefsArrayMatrices[1][i][4] = -this.translatedSourcePoints[i][1]
       this.coefsArrayMatrices[1][i][5] = -1
       this.coefsArrayMatrices[1][i][6] =
-        destinationPoints[i][1] * sourcePoints[i][0]
+        this.translatedDestinationPoints[i][1] *
+        this.translatedSourcePoints[i][0]
 
       this.coefsArrayMatrices[1][i][7] =
-        destinationPoints[i][1] * sourcePoints[i][1]
+        this.translatedDestinationPoints[i][1] *
+        this.translatedSourcePoints[i][1]
 
-      this.coefsArrayMatrices[1][i][8] = destinationPoints[i][1]
+      this.coefsArrayMatrices[1][i][8] = this.translatedDestinationPoints[i][1]
     }
   }
 
@@ -81,40 +86,55 @@ export class Projective extends BaseTransformation {
     return this.weightsArrays
   }
 
-  evaluateFunction(newSourcePoint: Point): Point {
+  evaluateTransformation(sourceNewPoint: Point): Point {
+    const translatedSourceNewPoint = translatePoint(
+      sourceNewPoint,
+      this.sourceMidPoint,
+      'subtract'
+    )
+
     const weightsArrays = this.getWeightsArrays()
 
     const c =
-      weightsArrays[0][2] * newSourcePoint[0] +
-      weightsArrays[1][2] * newSourcePoint[1] +
+      weightsArrays[0][2] * translatedSourceNewPoint[0] +
+      weightsArrays[1][2] * translatedSourceNewPoint[1] +
       weightsArrays[2][2]
     const num1 =
-      weightsArrays[0][0] * newSourcePoint[0] +
-      weightsArrays[1][0] * newSourcePoint[1] +
+      weightsArrays[0][0] * translatedSourceNewPoint[0] +
+      weightsArrays[1][0] * translatedSourceNewPoint[1] +
       weightsArrays[2][0]
     const num2 =
-      weightsArrays[0][1] * newSourcePoint[0] +
-      weightsArrays[1][1] * newSourcePoint[1] +
+      weightsArrays[0][1] * translatedSourceNewPoint[0] +
+      weightsArrays[1][1] * translatedSourceNewPoint[1] +
       weightsArrays[2][1]
-    const newDestinationPoint: Point = [num1 / c, num2 / c]
+    const translatedDestinationNewPoint: Point = [num1 / c, num2 / c]
 
-    return newDestinationPoint
+    return translatePoint(
+      translatedDestinationNewPoint,
+      this.destinationMidPoint
+    )
   }
 
-  evaluatePartialDerivativeX(newSourcePoint: Point): Point {
+  evaluatePartialDerivativeX(sourceNewPoint: Point): Point {
+    const translatedSourceNewPoint = translatePoint(
+      sourceNewPoint,
+      this.sourceMidPoint,
+      'subtract'
+    )
+
     const weightsArrays = this.getWeightsArrays()
 
     const c =
-      weightsArrays[0][2] * newSourcePoint[0] +
-      weightsArrays[1][2] * newSourcePoint[1] +
+      weightsArrays[0][2] * translatedSourceNewPoint[0] +
+      weightsArrays[1][2] * translatedSourceNewPoint[1] +
       weightsArrays[2][2]
     const num1 =
-      weightsArrays[0][0] * newSourcePoint[0] +
-      weightsArrays[1][0] * newSourcePoint[1] +
+      weightsArrays[0][0] * translatedSourceNewPoint[0] +
+      weightsArrays[1][0] * translatedSourceNewPoint[1] +
       weightsArrays[2][0]
     const num2 =
-      weightsArrays[0][1] * newSourcePoint[0] +
-      weightsArrays[1][1] * newSourcePoint[1] +
+      weightsArrays[0][1] * translatedSourceNewPoint[0] +
+      weightsArrays[1][1] * translatedSourceNewPoint[1] +
       weightsArrays[2][1]
     const newDestinationPointPartDerX: Point = [
       (c * weightsArrays[0][0] - weightsArrays[0][2] * num1) / c ** 2,
@@ -124,20 +144,26 @@ export class Projective extends BaseTransformation {
     return newDestinationPointPartDerX
   }
 
-  evaluatePartialDerivativeY(newSourcePoint: Point): Point {
+  evaluatePartialDerivativeY(sourceNewPoint: Point): Point {
+    const translatedSourceNewPoint = translatePoint(
+      sourceNewPoint,
+      this.sourceMidPoint,
+      'subtract'
+    )
+
     const weightsArrays = this.getWeightsArrays()
 
     const c =
-      weightsArrays[0][2] * newSourcePoint[0] +
-      weightsArrays[1][2] * newSourcePoint[1] +
+      weightsArrays[0][2] * translatedSourceNewPoint[0] +
+      weightsArrays[1][2] * translatedSourceNewPoint[1] +
       weightsArrays[2][2]
     const num1 =
-      weightsArrays[0][0] * newSourcePoint[0] +
-      weightsArrays[1][0] * newSourcePoint[1] +
+      weightsArrays[0][0] * translatedSourceNewPoint[0] +
+      weightsArrays[1][0] * translatedSourceNewPoint[1] +
       weightsArrays[2][0]
     const num2 =
-      weightsArrays[0][1] * newSourcePoint[0] +
-      weightsArrays[1][1] * newSourcePoint[1] +
+      weightsArrays[0][1] * translatedSourceNewPoint[0] +
+      weightsArrays[1][1] * translatedSourceNewPoint[1] +
       weightsArrays[2][1]
     const newDestinationPointPartDerY: Point = [
       (c * weightsArrays[1][0] - weightsArrays[1][2] * num1) / c ** 2,
@@ -147,10 +173,7 @@ export class Projective extends BaseTransformation {
     return newDestinationPointPartDerY
   }
 
-  getTransformationDataAsFloat64Array(): {
-    weights: Float64Array
-    sourcePoints: Float64Array
-  } {
+  getTransformationDataAsFloat64Array(): TransformationDataAsFloat64Array {
     const weightsArrays = this.getWeightsArrays()
 
     // Projective: 3x3 matrix flattened column-major
@@ -163,7 +186,8 @@ export class Projective extends BaseTransformation {
 
     return {
       weights: new Float64Array(flatWeights),
-      sourcePoints: new Float64Array(0)
+      sourcePoints: new Float64Array(0),
+      ...this.getMidPointsAsFloat64Arrays()
     }
   }
 }

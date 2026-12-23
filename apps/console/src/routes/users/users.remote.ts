@@ -1,5 +1,5 @@
 import { command, form, query } from '$app/server'
-import { redirect } from '@sveltejs/kit'
+import { redirectToDirectory } from '$lib/server/directory.js'
 
 import { routes } from '$lib/routes.js'
 import { restFetch } from '$lib/server/rest.js'
@@ -8,19 +8,10 @@ import { z } from 'zod'
 import type { ConsoleUser } from '$lib/types.js'
 
 const userIdSchema = z.string()
-const userLimitSchema = z.number().finite().optional()
 
-export const getUsers = query(userLimitSchema, async (limit) => {
-  const params = new URLSearchParams()
-
-  if (limit !== undefined) {
-    params.set('limit', String(limit))
-  }
-
-  const queryString = params.toString()
-  return restFetch<ConsoleUser[]>(
-    `/users${queryString ? `?${queryString}` : ''}`
-  )
+export const getUsers = query(async () => {
+  const users = await restFetch<ConsoleUser[]>('/users?limit=-1')
+  return users.map(({ name, email }) => ({ name, email }))
 })
 
 const userRoleSchema = z.enum(['user', 'collaborator', 'admin'])
@@ -32,6 +23,7 @@ const userSlugSchema = z
   .transform((value) => value || null)
 
 const updateUserFormSchema = z.object({
+  returnTo: z.string().optional(),
   userId: userIdSchema,
   name: z.string(),
   slug: userSlugSchema,
@@ -49,7 +41,7 @@ const setUserRoleSchema = z.object({
 
 export const updateUserForm = form(
   updateUserFormSchema,
-  async ({ userId, name, slug, email, banned }) => {
+  async ({ userId, name, slug, email, banned, returnTo }) => {
     await restFetch<{ user: ConsoleUser }>('/auth/admin/update-user', {
       method: 'POST',
       json: {
@@ -63,7 +55,7 @@ export const updateUserForm = form(
       }
     })
 
-    redirect(303, routes.users())
+    redirectToDirectory(returnTo, routes.users())
   }
 )
 

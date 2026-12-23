@@ -2,7 +2,10 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "rest",
   "queues": {
-    "producers": [{ "binding": "IIIF_QUEUE", "queue": "iiif-processing" }]
+    "producers": [
+      { "binding": "INTERACTIVE_QUEUE", "queue": "processing-interactive" },
+      { "binding": "BULK_QUEUE", "queue": "processing-bulk" }
+    ]
   },
   "main": "./src/worker.ts",
   "compatibility_date": "2025-06-01",
@@ -15,7 +18,11 @@
       "name": "rest-develop",
       "queues": {
         "producers": [
-          { "binding": "IIIF_QUEUE", "queue": "iiif-processing-dev" }
+          {
+            "binding": "INTERACTIVE_QUEUE",
+            "queue": "processing-interactive-dev"
+          },
+          { "binding": "BULK_QUEUE", "queue": "processing-bulk-dev" }
         ]
       },
       "vars": {
@@ -31,6 +38,13 @@
         "EMAIL_OTP_ADMIN_ONLY": "true",
         "EMAIL_OTP_BANNER_TEXT": "Develop"
       },
+      "ratelimits": [
+        {
+          "name": "API_READ_LIMIT",
+          "namespace_id": "2001",
+          "simple": { "limit": 120, "period": 60 }
+        }
+      ],
       "hyperdrive": [
         {
           "binding": "HYPERDRIVE",
@@ -53,6 +67,13 @@
     "PUBLIC_HOMEPAGE_BASE_URL": "https://allmaps.org",
     "EMAIL_FROM": "noreply@allmaps.org"
   },
+  "ratelimits": [
+    {
+      "name": "API_READ_LIMIT",
+      "namespace_id": "1001",
+      "simple": { "limit": 120, "period": 60 }
+    }
+  ],
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",

@@ -10,7 +10,6 @@ For more information, see https://observablehq.com/@allmaps/allmaps-tile-server.
 
 Some example URLs:
 
-- https://allmaps.xyz/maps/a38b4ed7ea01a36a/16/33583/21671.png
 - https://allmaps.xyz/maps/135dfd2d58dc26ec/6/30/19.png?transformation.type=thin-plate-spline
 - https://allmaps.xyz/images/03c17f5180f3a705/16/33572/21876.png
 - https://allmaps.xyz/manifests/a0d6d3379cfd9f0a/15/16833/10770.png
@@ -30,7 +29,6 @@ A local version of Allmaps Tile Server is now running on http://localhost:5504.
 
 Some example URLs for local development:
 
-- http://localhost:5504/maps/a38b4ed7ea01a36a/16/33583/21671.png
 - http://localhost:5504/maps/135dfd2d58dc26ec/6/30/19.png?transformation.type=thin-plate-spline
 - http://localhost:5504/images/03c17f5180f3a705/16/33572/21876.png
 - http://localhost:5504/manifests/a0d6d3379cfd9f0a/15/16833/10770.png

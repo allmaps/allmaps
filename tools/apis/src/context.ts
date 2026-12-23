@@ -20,17 +20,30 @@ import { loginSeedUser } from './local-auth.ts'
 
 import {
   httpProcessingQueue,
-  type ProcessingQueue
+  type ProcessingQueues,
+  type ProcessingLane
 } from '@allmaps/api-shared/processing'
 
 type ApiEnvironment = ReturnType<typeof parseRestEnv>
 
-function createApps(db: Db, env: ApiEnvironment, queue?: ProcessingQueue) {
+function thumbnailPublisher(
+  environment: Record<string, string | undefined>,
+  queues?: ProcessingQueues
+) {
+  if (environment.THUMBNAILS_ENABLED !== 'true' || !queues) return
+  return async (imageId: string, lane: ProcessingLane) => {
+    await queues[lane].sendBatch([
+      { body: { type: 'thumbnail', imageId }, contentType: 'json' }
+    ])
+  }
+}
+
+function createApps(db: Db, env: ApiEnvironment, queues?: ProcessingQueues) {
   const betterAuth = createAuth(env, db)
   const rest = createElysia<ApiEnvironment>({ adapter: nodeAdapter() })
     .decorate('env', env)
     .decorate('db', db)
-    .use(createRestApp(env, betterAuth, queue))
+    .use(createRestApp(env, betterAuth, queues))
   const annotations = createElysia<ApiEnvironment>({ adapter: nodeAdapter() })
     .decorate('env', env)
     .decorate('db', db)
@@ -50,7 +63,7 @@ export async function createPgliteContext(options: {
   dataDir?: string
   loadDataDir?: Blob
   seed?: 'demo'
-  processingQueue?: ProcessingQueue
+  processingQueues?: ProcessingQueues
   socketPort?: number
   fixturePort?: number
   environment: Record<string, string | undefined>
@@ -102,11 +115,11 @@ export async function createPgliteContext(options: {
     const { betterAuth, rest, annotations } = createApps(
       db,
       env,
-      options.processingQueue
+      options.processingQueues
     )
     const shareDb = new AllmapsShareDB(
       { db },
-      undefined,
+      thumbnailPublisher(options.environment, options.processingQueues),
       createSavedEditPublisher(env, (req) => rest.handle(req))
     )
     resources.defer(() => closeShareDb(shareDb))
@@ -172,10 +185,13 @@ export async function createPostgresContext(
     await checkMigrations({
       query: async (query, values) => (await pool.query(query, values)).rows
     })
-    const apps = createApps(db, env, httpProcessingQueue(environment))
+    const interactive = httpProcessingQueue(environment, 'interactive')
+    const bulk = httpProcessingQueue(environment, 'bulk')
+    const queues = interactive && bulk ? { interactive, bulk } : undefined
+    const apps = createApps(db, env, queues)
     shareDb = new AllmapsShareDB(
       { db },
-      undefined,
+      thumbnailPublisher(environment, queues),
       createSavedEditPublisher(env, (req) => apps.rest.handle(req))
     )
     const sharedDatabase = shareDb

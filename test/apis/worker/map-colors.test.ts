@@ -14,7 +14,7 @@ import {
   type ProcessingQueue,
   type ProcessingTask
 } from '@allmaps/api-shared/processing'
-import { thumbnailDetector } from '../../../workers/iiif-processing/src/map-colors.ts'
+import { thumbnailDetector } from '../../../workers/processing/src/map-colors.ts'
 import { countCandidates } from '../../../tools/apis/src/backfill.ts'
 import { createTestContext } from '../test/helpers/context.ts'
 import { fixtureMap } from '../test/fixtures/map.ts'
@@ -183,11 +183,18 @@ it('preserves the Cloudflare delivery delay through the backfill HTTP producer',
       { mapId: 'map-id', inputChecksum: '0123456789abcdef0123456789abcdef' }
     ]
   }
-  await httpProcessingQueue({
-    CLOUDFLARE_ACCOUNT_ID: 'account',
-    IIIF_QUEUE_ID: 'queue',
-    IIIF_QUEUE_TOKEN: 'token'
-  })!.sendBatch([{ body, contentType: 'json', delaySeconds: 120 }])
+  await httpProcessingQueue(
+    {
+      CLOUDFLARE_ACCOUNT_ID: 'account',
+      BULK_QUEUE_ID: 'bulk-queue',
+      INTERACTIVE_QUEUE_ID: 'interactive-queue',
+      IIIF_QUEUE_TOKEN: 'token'
+    },
+    'bulk'
+  )!.sendBatch([{ body, contentType: 'json', delaySeconds: 120 }])
+  expect(fetch.mock.calls[0][0]).toBe(
+    'https://api.cloudflare.com/client/v4/accounts/account/queues/bulk-queue/messages/batch'
+  )
   const request = JSON.parse(String(fetch.mock.calls[0][1]?.body))
   expect(request.messages).toEqual([
     { body, content_type: 'json', delay_seconds: 120 }

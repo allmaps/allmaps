@@ -18,7 +18,7 @@
   "scripts": {
     "deploy": "node ../../scripts/wrangler-deploy.ts --cwd . --dotenv-file ../../.env.production --dotenv-file ../../.env.production.local",
     "deploy:dev": "node ../../scripts/wrangler-deploy.ts --cwd . --wrangler-env dev --dotenv-file ../../.env.dev --dotenv-file ../../.env.dev.local",
-    "dev": "wrangler dev --port $(../../port.js preview) --env dev --env-file ../../.env.localhost --env-file ../../.env.localhost.local",
+    "dev": "wrangler dev --port $(../../port.js preview) --env dev --env-file ../../.env.localhost $(test -f ../../.env.localhost.local && echo --env-file ../../.env.localhost.local)",
     "build": "tsc",
     "lerna-build": "lerna run build --scope @allmaps/preview --include-dependencies",
     "cf-typegen": "wrangler types",

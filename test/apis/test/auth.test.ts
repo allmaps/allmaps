@@ -92,6 +92,14 @@ it('lets an admin assign and remove Collaborator without granting admin access',
     expect(await (await readSession()).json()).toMatchObject({
       user: { id: editor.id, role: 'collaborator' }
     })
+    const directory = (path: string) =>
+      request(path + '?limit=-1', { headers: { Cookie: collaboratorCookie } })
+    for (const path of ['/users', '/organizations']) {
+      const response = await directory(path)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+      expect((await response.json()).length).toBeGreaterThan(1)
+    }
     expect((await setRole(collaboratorCookie, 'admin')).status).toBe(403)
     expect(await (await readSession()).json()).toMatchObject({
       user: { role: 'collaborator' }
@@ -100,6 +108,9 @@ it('lets an admin assign and remove Collaborator without granting admin access',
     const demoted = await setRole(adminCookie, 'user')
     expect(demoted.status).toBe(200)
     expect(await demoted.json()).toMatchObject({ user: { role: 'user' } })
+    for (const path of ['/users', '/organizations']) {
+      expect((await directory(path)).status).toBe(403)
+    }
   } finally {
     await context.close()
   }

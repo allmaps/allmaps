@@ -51,15 +51,30 @@ function thumbnailRounds(images: BackfillResource[]) {
   return rounds
 }
 
+type ThumbnailOptions = {
+  defer?: (hostname: string) => boolean
+  checkpoint?: {
+    load(): Promise<string | undefined>
+    save(after?: string): Promise<void>
+  }
+  deadline?: number
+}
+
 export async function runBackfill(
   db: Db,
   job: BackfillJob,
   processRound: (ids: string[]) => Promise<unknown>,
   limit = Infinity,
-  defer?: (hostname: string) => boolean
+  thumbnails: ThumbnailOptions = {}
 ) {
   const { table, where } = candidates(db, job)
-  let after: string | undefined
+  const { defer, deadline } = thumbnails
+  const checkpoint =
+    job === 'thumbnails' && limit === Infinity
+      ? thumbnails.checkpoint
+      : undefined
+  let after = await checkpoint?.load()
+  if (after) console.log('Resuming thumbnail backfill after', after)
   let processed = 0
 
   while (processed < limit) {
@@ -70,7 +85,10 @@ export async function runBackfill(
       .where(and(where, after ? gt(table.id, after) : undefined))
       .orderBy(asc(table.id))
       .limit(pageSize)
-    if (!page.length) break
+    if (!page.length) {
+      if (after) await checkpoint?.save()
+      break
+    }
 
     const rounds = job === 'thumbnails' ? thumbnailRounds(page) : [page]
     for (const round of rounds) {
@@ -83,8 +101,15 @@ export async function runBackfill(
       await processRound(selected.map(({ id }) => id))
       processed += selected.length
     }
+    // Publisher rounds reorder IDs. Only advance after the entire page.
     after = page[page.length - 1].id
-    if (page.length < pageSize) break
+    const finished = page.length < pageSize
+    await checkpoint?.save(finished ? undefined : after)
+    if (finished) break
+    if (deadline && Date.now() >= deadline) {
+      console.log('Pausing thumbnail backfill after', after)
+      break
+    }
   }
   return processed
 }
