@@ -1,19 +1,30 @@
 name: Data export
 
 on:
+  pull_request:
+    paths:
+      - 'tools/data-export/**'
+      - '.github/workflows/data-export.yml'
+  push:
+    branches: [develop, main]
+    paths:
+      - 'tools/data-export/src/**'
+      - 'tools/data-export/scripts/**'
+      - 'tools/data-export/package.json'
+      - '.github/workflows/data-export.yml'
   schedule:
     - cron: '17 3 * * 1' # Monday, full export including PMTiles
     - cron: '17 3 * * 0,2-6' # Sunday and Tuesday–Saturday, PMTiles only
   workflow_dispatch:
     inputs:
       mode:
-        description: Export all datasets and PMTiles or only PMTiles
+        description: Export mode on main (develop always exports PMTiles only)
         type: choice
         options: [full, pmtiles]
         default: full
         required: true
       destination:
-        description: Upload to the trial prefix or publish the production files
+        description: Destination on main (develop always publishes to dev.files.allmaps.org)
         type: choice
         options: [trial, production]
         default: trial
@@ -23,26 +34,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: data-export
-  cancel-in-progress: false
+  group: data-export-${{ github.ref }}
+  # A later push must not replace a waiting Monday full export.
+  queue: max
+
+env:
+  HUSKY: '0'
+  # RCLONE_* variables configure rclone flags; keep download pins separate.
+  DATA_EXPORT_RCLONE_VERSION: '1.76.0'
+  DATA_EXPORT_RCLONE_SHA256: b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7
+  TIPPECANOE_COMMIT: 68ab8dcc229f95b8b25877697d5e8d66783af503 # 2.79.0
 
 jobs:
-  export:
-    name: Export data and PMTiles to R2
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' || vars.DATA_EXPORT_SCHEDULE_ENABLED == 'true')
+  test:
+    name: Test vector tile export
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 360
-    environment: production
-    env:
-      HUSKY: '0'
-      DATA_EXPORT_MODE: ${{ inputs.mode || (github.event.schedule == '17 3 * * 1' && 'full' || 'pmtiles') }}
-      DATA_EXPORT_R2_DESTINATION: ${{ github.event_name == 'workflow_dispatch' && inputs.destination == 'trial' && 'r2:allmaps-files/github-actions-test' || 'r2:allmaps-files' }}
-      # RCLONE_* variables configure rclone flags; keep download pins separate.
-      DATA_EXPORT_RCLONE_VERSION: '1.76.0'
-      DATA_EXPORT_RCLONE_SHA256: b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7
-      TIPPECANOE_COMMIT: 68ab8dcc229f95b8b25877697d5e8d66783af503 # 2.79.0
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,26 +61,9 @@ jobs:
       - uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
         with:
           install: false
-      - name: Check export configuration
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.RCLONE_CONFIG_R2_ACCESS_KEY_ID }}
-          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.RCLONE_CONFIG_R2_SECRET_ACCESS_KEY }}
-          RCLONE_CONFIG_R2_ENDPOINT: ${{ secrets.RCLONE_CONFIG_R2_ENDPOINT }}
-        run: |
-          echo "DATA_EXPORT_OUTPUT_DIR=$RUNNER_TEMP/allmaps-data-export" >> "$GITHUB_ENV"
-          for name in DATABASE_URL RCLONE_CONFIG_R2_ACCESS_KEY_ID RCLONE_CONFIG_R2_SECRET_ACCESS_KEY RCLONE_CONFIG_R2_ENDPOINT; do
-            if [[ -z "${!name}" ]]; then
-              echo "::error::Missing production environment secret: $name"
-              exit 1
-            fi
-          done
-      - name: Install workspace dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Build export dependencies
-        # This runtime job does not publish TypeScript declaration files.
-        run: pnpm --filter '@allmaps/data-export^...' run build --declaration false --composite false
-      - name: Install rclone and build Tippecanoe
+      - run: pnpm --filter '@allmaps/data-export...' install --frozen-lockfile
+      - &install-export-tools
+        name: Install rclone and build Tippecanoe
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential libsqlite3-dev zlib1g-dev unzip
@@ -93,6 +84,61 @@ jobs:
           sudo make -C "$RUNNER_TEMP/tippecanoe" install
           tippecanoe --version
           rclone version
+      - run: pnpm --filter '@allmaps/data-export^...' run build
+      - run: pnpm --filter @allmaps/data-export run lint
+      - run: pnpm --filter @allmaps/data-export run types
+      - run: pnpm --filter @allmaps/data-export run test
+
+  export:
+    name: Export data and PMTiles to R2
+    if: >-
+      (github.event_name == 'schedule' && github.ref == 'refs/heads/main' &&
+       vars.DATA_EXPORT_SCHEDULE_ENABLED == 'true') ||
+      ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+       (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    environment: ${{ github.ref == 'refs/heads/develop' && 'development' || 'production' }}
+    env:
+      DATA_EXPORT_MODE: >-
+        ${{ github.ref == 'refs/heads/develop' && 'pmtiles' ||
+            inputs.mode || (github.event.schedule == '17 3 * * 1' && 'full' || 'pmtiles') }}
+      DATA_EXPORT_R2_DESTINATION: >-
+        ${{ github.ref == 'refs/heads/develop' && 'r2:allmaps-files-dev' ||
+            inputs.destination == 'trial' && 'r2:allmaps-files/github-actions-test' ||
+            'r2:allmaps-files' }}
+      ANNOTATIONS_BASE_URL: ${{ github.ref == 'refs/heads/develop' && 'https://dev.annotations.allmaps.org' || 'https://annotations.allmaps.org' }}
+      PUBLIC_THUMBNAILS_BASE_URL: ${{ github.ref == 'refs/heads/develop' && 'https://dev.thumbnails.allmaps.org' || 'https://thumbnails.allmaps.org' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
+        with:
+          install: false
+      - name: Check export configuration
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.RCLONE_CONFIG_R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.RCLONE_CONFIG_R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: ${{ secrets.RCLONE_CONFIG_R2_ENDPOINT }}
+        run: |
+          echo "DATA_EXPORT_OUTPUT_DIR=$RUNNER_TEMP/allmaps-data-export" >> "$GITHUB_ENV"
+          for name in DATABASE_URL RCLONE_CONFIG_R2_ACCESS_KEY_ID RCLONE_CONFIG_R2_SECRET_ACCESS_KEY RCLONE_CONFIG_R2_ENDPOINT; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing export environment secret: $name"
+              exit 1
+            fi
+          done
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build export dependencies
+        # This runtime job does not publish TypeScript declaration files.
+        run: pnpm --filter '@allmaps/data-export^...' run build --declaration false --composite false
+      - *install-export-tools
       - name: Export from Neon
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -101,9 +147,9 @@ jobs:
         run: pnpm --filter @allmaps/data-export run pmtiles
       - name: Check generated files
         run: |
-          files=(maps.pmtiles)
+          files=(maps.pmtiles maps.ndjson maps-flattened.geojson)
           if [[ "$DATA_EXPORT_MODE" == full ]]; then
-            files+=(maps.json maps.ndjson maps.geojson maps.geojsonl maps-flattened.geojson annotations.json domains-counted.json files.json)
+            files+=(maps.json maps.geojson maps.geojsonl annotations.json domains-counted.json files.json)
           fi
           for filename in "${files[@]}"; do
             test -s "$DATA_EXPORT_OUTPUT_DIR/$filename"
