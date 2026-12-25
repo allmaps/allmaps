@@ -59,7 +59,12 @@ function decode(text: string) {
   })
 }
 
-test('dynamic Shiki highlighting matches static Expressive Code in both themes', async () => {
+test('dynamic Shiki highlighting matches static Expressive Code in both themes', async (t) => {
+  // Shiki uses Date.now() to stop tokenizing a line after 500 ms. Keep
+  // scheduling delays on busy runners out of this color comparison.
+  const now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+
   const languages = ['javascript', 'html', 'bash'] as const
   const reference = await createRenderer(expressiveCode)
   const examples = {

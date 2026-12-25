@@ -1,6 +1,9 @@
 name: Repository validation
 
 on:
+  # Warm the base branch cache so new PRs can reuse successful Turbo tasks.
+  push:
+    branches: [develop, main]
   pull_request:
     branches: [develop, main]
   merge_group:

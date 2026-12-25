@@ -1,3 +1,4 @@
+import { isClosed } from '@allmaps/stdlib'
 import type { GeoreferencedMap } from '@allmaps/annotation'
 
 import type { Properties } from '$lib/latest/shared/types.js'
@@ -80,7 +81,9 @@ export function getProperties(
 
   return {
     gcpCount: map.gcps.length,
-    resourceMaskPointCount: map.resourceMask.length,
+    resourceMaskPointCount: isClosed(map.resourceMask)
+      ? map.resourceMask.length - 1
+      : map.resourceMask.length,
     areaStr
   }
 }
