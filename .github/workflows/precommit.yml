@@ -1,0 +1,48 @@
+name: Repository validation
+
+on:
+  pull_request:
+    branches: [develop, main]
+  merge_group:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: precommit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  precommit:
+    name: Precommit
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HUSKY: '0'
+      WRANGLER_SEND_METRICS: 'false'
+      TURBO_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
+        with:
+          install: false
+          cache: true
+      - uses: taiki-e/install-action@wasm-pack
+      - run: rustup target add wasm32-unknown-unknown
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v5
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json', 'tsconfig*.json', 'scripts/**') }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json', 'tsconfig*.json', 'scripts/**') }}-
+      - run: pnpm run precommit --continue=dependencies-successful --concurrency=4
+      - name: Check generated documentation and source files
+        run: git diff --exit-code HEAD
