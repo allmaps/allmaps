@@ -24,9 +24,9 @@
     "tail": "wrangler tail",
     "preview": "vite preview",
     "cf-typegen": "wrangler types --include-main-module=false",
-    "check": "wrangler types --check --include-main-module=false && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-    "types": "tsc --noEmit",
+    "check": "wrangler types --check --include-main-module=false && svelte-kit sync --mode localhost && svelte-check --tsconfig ./tsconfig.json",
+    "check:watch": "svelte-kit sync --mode localhost && svelte-check --tsconfig ./tsconfig.json --watch",
+    "types": "svelte-kit sync --mode localhost && tsc --noEmit",
     "test": "vitest run",
     "lint": "prettier --ignore-path ../../.gitignore --ignore-path ../../.prettierignore --check . && eslint .",
     "format": "prettier --ignore-path ../../.gitignore --ignore-path ../../.prettierignore --write ."
