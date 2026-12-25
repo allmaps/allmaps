@@ -25,14 +25,14 @@ Use a visible label or supply an accessible name with `aria-label`. Bind `value`
 </div>
 <div slot="props">
 
-| Prop | Behavior |
-| --- | --- |
-| `value` | Bind the current text with `bind:value`. |
-| `defaultValue` | Set the initial and reset value. |
-| `onValueChange` | Receive the next text and change details. Call `details.cancel()` to reject a change. |
-| `disabled`, `readOnly` | Disable the field or keep it selectable without allowing edits. |
-| `ref` | Bind the native input element with `bind:ref`. |
-| `controller` | Pass a controller from `createInputController()` in `@allmaps/ui/input` to focus or update the field. |
+| Prop                   | Behavior                                                                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------------------- |
+| `value`                | Bind the current text with `bind:value`.                                                              |
+| `defaultValue`         | Set the initial and reset value.                                                                      |
+| `onValueChange`        | Receive the next text and change details. Call `details.cancel()` to reject a change.                 |
+| `disabled`, `readOnly` | Disable the field or keep it selectable without allowing edits.                                       |
+| `ref`                  | Bind the native input element with `bind:ref`.                                                        |
+| `controller`           | Pass a controller from `createInputController()` in `@allmaps/ui/input` to focus or update the field. |
 
 Native attributes such as `name`, `type`, `autocomplete`, `placeholder` and `required` pass through to the input.
 

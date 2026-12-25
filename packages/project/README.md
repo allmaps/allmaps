@@ -616,7 +616,7 @@ Create a Projected GCP Transformer from a Georeferenced Map
 
 ###### Parameters
 
-* `georeferencedMap` (`{ type: "GeoreferencedMap"; resource: { id: string; type: "ImageService1" | "ImageService2" | "ImageService3" | "Canvas"; height?: number | undefined; width?: number | undefined; partOf?: Array<PartOfItemType> | undefined; provider?: Array<{ ...; }> | undefined; }; ... 8 more ...; _allmaps?: unknown; }`)
+* `georeferencedMap` (`{ '@context'?: "https://schemas.allmaps.org/map/2/context.json" | undefined; type: "GeoreferencedMap"; id?: string | undefined; created?: string | undefined; modified?: string | undefined; ... 5 more ...; _allmaps?: unknown; }`)
   * A Georeferenced Map
 * `options?` (`Partial<{ internalProjection: Projection; projection: Projection; } & { differentHandedness: boolean; } & { maxDepth: number; minSourceDistance: number; minDestinationDistance: number; ... 5 more ...; preToResource: ProjectionFunction; } & MultiGeometryOptions & TransformationTypeInputs> | undefined`)
   * Options, including Projected GCP Transformer Options, and a transformation type to overrule the type defined in the Georeferenced Map
@@ -746,6 +746,42 @@ Note that `+over` was added to support wrapping around the antimeridian
 * `definition` (`string`)
 * `id` (`string`)
 * `name` (`string`)
+
+### `projectBbox(projectionFrom, projectionTo, bbox)`
+
+###### Parameters
+
+* `projectionFrom` (`{id?: string; name?: string; definition: ProjectionDefinition}`)
+* `projectionTo` (`{id?: string; name?: string; definition: ProjectionDefinition}`)
+* `bbox` (`[number, number, number, number]`)
+
+###### Returns
+
+`[number, number, number, number]`.
+
+### `projectPoint(projectionFrom, projectionTo, point)`
+
+###### Parameters
+
+* `projectionFrom` (`{id?: string; name?: string; definition: ProjectionDefinition}`)
+* `projectionTo` (`{id?: string; name?: string; definition: ProjectionDefinition}`)
+* `point` (`[number, number]`)
+
+###### Returns
+
+`[number, number]`.
+
+### `projectPoints(projectionFrom, projectionTo, points)`
+
+###### Parameters
+
+* `projectionFrom` (`{id?: string; name?: string; definition: ProjectionDefinition}`)
+* `projectionTo` (`{id?: string; name?: string; definition: ProjectionDefinition}`)
+* `points` (`T`)
+
+###### Returns
+
+`T`.
 
 ### `projectionDefinitionToAntialiasedDefinition(stringProjectionDefinition, partialProjectionDefinitionOptions)`
 

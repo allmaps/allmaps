@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "PORT=$(../../port.js live) node --env-file=../../.env.localhost --env-file-if-exists=../../.env.localhost.local --watch src/index.ts",
     "types": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
     "build": "tsc --noCheck",
     "lerna-build": "lerna run build --scope @allmaps/api-live --include-dependencies",
     "lint": "prettier --ignore-path ../../.gitignore --check src && eslint src --ext .js,.ts",

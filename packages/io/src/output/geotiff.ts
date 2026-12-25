@@ -8,7 +8,7 @@ import {
   bboxToRectangle,
   bboxToSize,
   computeBbox,
-  geometryToGeojsonGeometry,
+  polygonToGeojsonPolygon,
   mergeOptions,
   mergeOptionsUnlessUndefined,
   rectanglesToScale
@@ -118,13 +118,12 @@ export async function generateGeoreferencedMapGdalwarpScripts(
     imageFilename = pathJoin(mergedOptions.sourceDir, `${imageId}.jpg`)
   }
 
+  // Transform a polygon so the closing edge is refined like every other edge.
   const geoMask = mergedOptions.projectedTransformer.transformToGeo(
-    map.resourceMask,
-    {
-      maxDepth: 6
-    }
+    [map.resourceMask],
+    { maxDepth: 6 }
   )
-  const geojsonMaskPolygon = geometryToGeojsonGeometry([geoMask])
+  const geojsonMaskPolygon = polygonToGeojsonPolygon(geoMask)
 
   if (!map.resource.width || !map.resource.height) {
     throw new Error('Map size not specified')
@@ -142,7 +141,9 @@ export async function generateGeoreferencedMapGdalwarpScripts(
   )
 
   const projectedGeoMask =
-    mergedOptions.projectedTransformer.transformToProjectedGeo(map.resourceMask)
+    mergedOptions.projectedTransformer.transformToProjectedGeo([
+      map.resourceMask
+    ])
 
   const projectedGeoMaskBboxSize: Size = bboxToSize(
     computeBbox(projectedGeoMask)
