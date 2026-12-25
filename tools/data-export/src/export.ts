@@ -5,11 +5,11 @@ import { fromDbRow } from '@allmaps/api-shared'
 import { createDataExportWriters } from './writers.ts'
 import { streamMaps } from './stream.ts'
 
-import type { ApiMap, DbRow } from '@allmaps/api-shared/types'
+import type { ApiMap } from '@allmaps/api-shared/types'
 import type { DataExportEnv } from '@allmaps/env/data-export'
-import type { DataExportWriters } from './writers.ts'
+import type { DataExportWriters, OrganizationMetadata } from './writers.ts'
 
-const dataExportOrganizationPlans = new Set(['supporter', 'innovator'])
+const partnerPlans = new Set(['supporter', 'innovator'])
 
 export async function exportData(env: DataExportEnv) {
   const tilesOnly = env.DATA_EXPORT_MODE === 'pmtiles'
@@ -25,7 +25,6 @@ export async function exportData(env: DataExportEnv) {
 
   try {
     await streamMaps({
-      includeImageMetadata: !tilesOnly,
       batchSize: env.DATA_EXPORT_BATCH_SIZE,
       databaseUrl: env.DATABASE_URL,
       async onRow(row) {
@@ -36,11 +35,22 @@ export async function exportData(env: DataExportEnv) {
             env.PUBLIC_THUMBNAILS_BASE_URL
           )
 
-          await writers.writeMap(map)
+          const organization = row.image?.organizationUrl?.organization
+          const metadata = organization
+            ? {
+                organizationId: organization.id,
+                organizationName: organization.name.trim() || undefined,
+                isPartner: partnerPlans.has(organization.plan ?? '')
+              }
+            : undefined
+          await writers.writeMap(map, metadata)
 
-          const organizationSlug = getDataExportOrganizationSlug(row)
-          if (organizationWriters && organizationSlug) {
-            await organizationWriters.writeMap(organizationSlug, map)
+          if (
+            organizationWriters &&
+            organization?.slug &&
+            metadata?.isPartner
+          ) {
+            await organizationWriters.writeMap(organization.slug, map, metadata)
           }
         } catch (error) {
           throw new Error(`Unable to export map ${row.map.id}`, {
@@ -62,7 +72,11 @@ function createOrganizationDataExportWriters({
   const writersByOrganizationSlug = new Map<string, DataExportWriters>()
 
   return {
-    async writeMap(organizationSlug: string, map: ApiMap) {
+    async writeMap(
+      organizationSlug: string,
+      map: ApiMap,
+      metadata: OrganizationMetadata
+    ) {
       let writers = writersByOrganizationSlug.get(organizationSlug)
 
       if (!writers) {
@@ -77,7 +91,7 @@ function createOrganizationDataExportWriters({
         writersByOrganizationSlug.set(organizationSlug, writers)
       }
 
-      await writers.writeMap(map)
+      await writers.writeMap(map, metadata)
     },
     async close() {
       await Promise.all(
@@ -86,16 +100,5 @@ function createOrganizationDataExportWriters({
         )
       )
     }
-  }
-}
-
-function getDataExportOrganizationSlug(row: DbRow) {
-  const organization = row.image?.organizationUrl?.organization
-
-  if (
-    organization?.slug &&
-    dataExportOrganizationPlans.has(organization.plan ?? '')
-  ) {
-    return organization.slug
   }
 }
