@@ -38,7 +38,7 @@
     "lerna-build": "lerna run build --scope @allmaps/homepage --include-dependencies",
     "preview": "vite preview",
     "screenshots": "node ../../tools/screenshots/src/cli.ts",
-    "types": "tsc --noEmit",
+    "types": "svelte-kit sync --mode localhost && tsc --noEmit",
     "lint": "prettier --ignore-path ../../.gitignore --check . && eslint .",
     "format": "prettier --ignore-path ../../.gitignore --write .",
     "test": "vitest run",
