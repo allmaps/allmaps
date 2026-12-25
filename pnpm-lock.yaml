@@ -3736,9 +3736,27 @@ importers:
       '@allmaps/iiif-parser':
         specifier: workspace:^
         version: link:../../packages/iiif-parser
+      '@mapbox/vector-tile':
+        specifier: 3.0.0
+        version: 3.0.0
+      '@maplibre/vt-pbf':
+        specifier: 4.3.2
+        version: 4.3.2
       drizzle-orm:
         specifier: 'catalog:'
         version: 1.0.0-rc.4-5d5b77c(@cloudflare/workers-types@4.20260702.1)(@electric-sql/pglite@0.5.8)(@sinclair/typebox@0.34.52)(@types/pg@8.23.1)(bun-types@1.4.2)(pg@8.23.1)(postgres@3.4.9)(zod@4.6.7)
+      flatbush:
+        specifier: 4.6.2
+        version: 4.6.2
+      pbf:
+        specifier: 5.1.2
+        version: 5.1.2
+      pmtiles:
+        specifier: 'catalog:'
+        version: 4.4.1
+      polyclip-ts:
+        specifier: 0.16.8
+        version: 0.16.8
       postgres:
         specifier: 'catalog:'
         version: 3.4.9

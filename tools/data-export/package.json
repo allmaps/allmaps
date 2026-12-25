@@ -28,7 +28,13 @@
     "@allmaps/db": "workspace:^",
     "@allmaps/env": "workspace:^",
     "@allmaps/iiif-parser": "workspace:^",
+    "@mapbox/vector-tile": "3.0.0",
+    "@maplibre/vt-pbf": "4.3.2",
     "drizzle-orm": "catalog:",
+    "flatbush": "4.6.2",
+    "pbf": "5.1.2",
+    "pmtiles": "catalog:",
+    "polyclip-ts": "0.16.8",
     "postgres": "catalog:"
   },
   "devDependencies": {
@@ -37,10 +43,10 @@
     "@electric-sql/pglite-postgis": "catalog:",
     "@electric-sql/pglite-socket": "catalog:",
     "@types/node": "catalog:",
+    "@typescript/native": "catalog:",
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",
     "prettier": "catalog:",
-    "@typescript/native": "catalog:",
     "typescript": "catalog:"
   }
 }

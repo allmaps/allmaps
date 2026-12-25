@@ -17,6 +17,7 @@ import { yearProcessor } from '@allmaps/iiif-inspector'
 import { parseDataExportEnv } from '@allmaps/env/data-export'
 
 import { exportData } from '../src/export.ts'
+import { readTileMaps } from '../src/read-tile-maps.ts'
 
 test('both modes generate identical tile input and only full writes downloads', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'allmaps-export-'))
@@ -39,7 +40,6 @@ test('both modes generate identical tile input and only full writes downloads', 
   })
   assert.equal(env.DATA_EXPORT_MODE, 'full')
 
-  // Only the maps table exists during the PMTiles run.
   await database.exec(`
     create extension postgis;
     create table maps (
@@ -57,20 +57,6 @@ test('both modes generate identical tile input and only full writes downloads', 
       100, 2000000, n <> 4, 'map-' || n, 1, false, ST_MakeEnvelope(0,0,100,100)
     from generate_series(1,4) as n;
   `)
-  await exportData({
-    ...env,
-    DATA_EXPORT_MODE: 'pmtiles',
-    DATA_EXPORT_OUTPUT_DIR: tiles
-  })
-  const filename = 'maps-flattened.geojson'
-  assert.deepEqual(await readdir(tiles), [filename])
-  const input = await readFile(join(tiles, filename), 'utf8')
-  const { features } = JSON.parse(input)
-  assert.equal(features.length, 2)
-  assert.equal(features[0].properties.mapId, 'map-1')
-  assert.equal(features[0].tippecanoe.layer, 'masks_city')
-  assert.equal(features[0].geometry.type, 'Polygon')
-
   await database.exec(`
     create schema iiif;
     create table iiif.images (
@@ -105,7 +91,9 @@ test('both modes generate identical tile input and only full writes downloads', 
         case when id = 'map-1' then checksum else 'stale' end,
         ${mapProcessors.analysis.version}, now() from maps;
     insert into organization_urls values ('example.org','domain','org');
-    insert into organizations values ('org','Example',null,'example','supporter');
+    insert into organizations values ('org','Example',null,'example','supporter'),
+      ('other','Other',null,'other',null),('lab','Lab',null,'lab','innovator');
+    insert into organization_urls values ('other.org','domain','other'), ('lab.org','domain','lab');
   `)
   const db = drizzle({ client: database, relations })
   await refreshMapColorInputs(db, 'image')
@@ -138,7 +126,52 @@ test('both modes generate identical tile input and only full writes downloads', 
   assert.equal(expected[1].analysis, undefined)
   assert.equal(expected[1].prominentColors, undefined)
 
+  // Both export modes must leave out archived maps and archived images.
+  await database.exec(`
+    insert into iiif.images values
+      ('old-image','https://example.org/old',false,'example.org','old',100,100,true);
+    insert into maps
+    select image_id, checksum, image_checksum, created_at, updated_at, data,
+      geo_mask, scale, area, latest, 'archived-map', version, true, resource_mask
+    from maps where id = 'map-1';
+    insert into maps
+    select 'old-image', checksum, 'old', created_at, updated_at, data,
+      geo_mask, scale, area, latest, 'old-image-map', version, false, resource_mask
+    from maps where id = 'map-1';
+  `)
+
+  await exportData({
+    ...env,
+    DATA_EXPORT_MODE: 'pmtiles',
+    DATA_EXPORT_OUTPUT_DIR: tiles
+  })
+  const filename = 'maps-flattened.geojson'
+  const inputs = [filename, 'maps.ndjson']
+  assert.deepEqual((await readdir(tiles)).sort(), inputs)
+  const input = await readFile(join(tiles, filename), 'utf8')
+  const { features } = JSON.parse(input)
+  assert.equal(features.length, 2)
+  assert.equal(features[0].properties.mapId, 'map-1')
+  assert.equal(features[0].tippecanoe.layer, 'masks_city')
+  assert.equal(features[0].geometry.type, 'Polygon')
+  assert.equal(features[0].properties.year, 1895)
+  assert.equal(features[0].properties.organizationId, 'org')
+  assert.equal(features[0].properties.organizationName, 'Example')
+  assert.equal(features[0].properties.isPartner, true)
+  assert.equal(features[0].properties.hasAnalysisIssues, true)
+  assert.equal(features[0].properties.hasThumbnail, true)
+  assert.equal(features[0].properties.prominentColor, '#010203')
+  assert.equal(features[1].properties.hasThumbnail, true)
+  assert.ok(!('hasAnalysisIssues' in features[1].properties))
+  assert.ok(!('prominentColor' in features[1].properties))
+
   await exportData(env)
+  for (const name of inputs) {
+    assert.equal(
+      await readFile(join(tiles, name), 'utf8'),
+      await readFile(join(full, name), 'utf8')
+    )
+  }
   for (const path of [full, join(full, 'organizations', 'example')]) {
     const { files } = JSON.parse(
       await readFile(join(path, 'files.json'), 'utf8')
@@ -147,6 +180,12 @@ test('both modes generate identical tile input and only full writes downloads', 
       files.some(
         (file: { filename: string }) => file.filename === 'annotations.json'
       )
+    )
+    assert.equal(
+      files.some(
+        (file: { filename: string }) => file.filename === 'domains-counted.json'
+      ),
+      path === full
     )
     assert.equal(await readFile(join(path, filename), 'utf8'), input)
     const read = (name: string) => readFile(join(path, name), 'utf8')
@@ -176,6 +215,39 @@ test('both modes generate identical tile input and only full writes downloads', 
       )
     }
   }
+
+  await database.exec(
+    "update organizations set name = '  ', plan = 'innovator' where id = 'org'"
+  )
+  await exportData({
+    ...env,
+    DATA_EXPORT_MODE: 'pmtiles',
+    DATA_EXPORT_OUTPUT_DIR: tiles
+  })
+  const blank = JSON.parse(await readFile(join(tiles, filename), 'utf8'))
+    .features[0].properties
+  assert.equal(blank.organizationId, 'org')
+  assert.equal(blank.organizationName, undefined)
+  assert.equal(blank.isPartner, true)
+})
+
+test('tile layers keep only the newest flags when a map ID repeats', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'allmaps-tiles-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const file = join(directory, 'maps.ndjson')
+  const rows = [
+    {
+      id: 'a',
+      _allmaps: { id: 'sheet', analysis: { warnings: [], errors: [] } }
+    },
+    { id: 'b' },
+    {
+      id: 'c',
+      _allmaps: { id: 'sheet', analysis: { warnings: ['old'], errors: [] } }
+    }
+  ]
+  await writeFile(file, rows.map((row) => JSON.stringify(row)).join('\n'))
+  assert.deepEqual(await Array.fromAsync(readTileMaps(file)), rows.slice(0, 2))
 })
 
 test('a PMTiles upload leaves the weekly download unchanged', async (t) => {
@@ -204,10 +276,19 @@ test('a PMTiles upload leaves the weekly download unchanged', async (t) => {
   const download = 'maps-flattened.geojson'
   await writeFile(join(output, download), 'weekly')
   await writeFile(join(output, 'maps.pmtiles'), 'old')
+  await writeFile(join(output, 'maps-bounds.pmtiles'), 'old bounds')
+  await writeFile(join(output, 'partner-domains.json'), 'stale')
+  await writeFile(join(output, 'maps-filter.json.gz'), 'old index')
   upload('full')
+  assert.ok(!(await readdir(destination)).includes('partner-domains.json'))
   await writeFile(join(output, download), 'temporary input')
   await writeFile(join(output, 'maps.pmtiles'), 'updated')
+  await writeFile(join(output, 'maps-bounds.pmtiles'), 'updated bounds')
+  await writeFile(join(output, 'maps-filter.json.gz'), 'updated index')
   upload('pmtiles')
+  const files = await readdir(destination)
+  assert.ok(!files.includes('maps-filter.json.gz'))
+  assert.ok(!files.includes('maps-bounds.pmtiles'))
   assert.equal(await readFile(join(destination, download), 'utf8'), 'weekly')
   assert.equal(
     await readFile(join(destination, 'maps.pmtiles'), 'utf8'),

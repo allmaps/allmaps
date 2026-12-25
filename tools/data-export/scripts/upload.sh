@@ -13,7 +13,10 @@ fi
 
 options=(--config=./config/rclone.conf)
 case "${DATA_EXPORT_MODE:-full}" in
-  full) ;;
+  full)
+    # Keep retired files out of uploads when the output directory is reused.
+    options+=(--exclude /partner-domains.json --exclude /maps-bounds.pmtiles --exclude /maps-filter.json.gz)
+    ;;
   pmtiles)
     test -s "$OUTPUT_DIR/maps.pmtiles"
     options+=(--include /maps.pmtiles)

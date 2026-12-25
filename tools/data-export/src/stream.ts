@@ -29,14 +29,12 @@ export type RawExportRow = {
 }
 
 export type StreamMapsOptions = {
-  includeImageMetadata: boolean
   batchSize: number
   databaseUrl: string
   onRow: (row: DbRow) => Promise<void>
 }
 
 export async function streamMaps({
-  includeImageMetadata,
   batchSize,
   databaseUrl,
   onRow
@@ -48,14 +46,12 @@ export async function streamMaps({
   try {
     // Use the API's metadata expressions with the export's streaming cursor.
     const db = getPostgresDb(client)
-    const metadata = includeImageMetadata
-      ? sql`
+    const metadata = sql`
           ${currentMapAnalysis(db, schema.maps)} as analysis,
           ${currentMapColors(db, schema.maps)} as prominent_colors,
           (${mapYear(db, schema.maps.imageId)}) as year,
           ${currentThumbnailMetadata(db, schema.images)} as thumbnails
         `
-      : sql`null as analysis, null as prominent_colors, null as year, null as thumbnails`
     const image = sql`
         jsonb_build_object(
           'id', images.id,
@@ -81,7 +77,7 @@ export async function streamMaps({
         )
     `
     const imageJoins = sql`
-      left join iiif.images on images.id = maps.image_id
+      join iiif.images on images.id = maps.image_id
       left join organization_urls
         on organization_urls.url = images.domain
         and organization_urls.type = 'domain'
@@ -125,11 +121,13 @@ export async function streamMaps({
         maps.scale,
         maps.area,
         ${metadata},
-        ${includeImageMetadata ? image : sql`null`} as image
+        ${image} as image
       from maps
-      ${includeImageMetadata ? imageJoins : sql``}
+      ${imageJoins}
       where maps.latest = true
         and maps.geo_mask is not null
+        and maps.archived = false
+        and images.archived = false
       order by maps.updated_at desc
     `)
     const cursor = client

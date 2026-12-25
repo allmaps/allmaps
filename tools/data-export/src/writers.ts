@@ -12,7 +12,8 @@ import {
   serializeDomainCounts,
   type DomainCounts
 } from './domains.ts'
-import { getTileBand } from './tile-bands.ts'
+import { tileMetadata } from './tile-metadata.ts'
+import { getTileBand, footprintBounds, outlineZoomRange } from './tile-bands.ts'
 
 import type { ApiMap } from '@allmaps/api-shared/types'
 import type { Writable } from 'node:stream'
@@ -28,9 +29,15 @@ type DataExportFile = {
   size: number
 }
 
+export type OrganizationMetadata = {
+  organizationId: string
+  organizationName?: string
+  isPartner: boolean
+}
+
 export type DataExportWriters = {
   close: () => Promise<void>
-  writeMap: (map: ApiMap) => Promise<void>
+  writeMap: (map: ApiMap, organization?: OrganizationMetadata) => Promise<void>
 }
 
 const dataExportFilenames = [
@@ -42,8 +49,6 @@ const dataExportFilenames = [
   'annotations.json'
 ]
 
-const dataExportDomainCountFilenames = ['domains-counted.json']
-
 export async function createDataExportWriters({
   outputDirectory,
   tilesOnly = false,
@@ -52,10 +57,20 @@ export async function createDataExportWriters({
   await mkdir(outputDirectory, { recursive: true })
 
   const flattened = await createFlattenedGeojsonWriter(outputDirectory)
-  if (tilesOnly) return flattened
+  const mapsNdjson = createWriteStream(join(outputDirectory, 'maps.ndjson'))
+  if (tilesOnly) {
+    return {
+      async writeMap(map, organization) {
+        await write(mapsNdjson, `${JSON.stringify(map)}\n`)
+        await flattened.writeMap(map, organization)
+      },
+      async close() {
+        await Promise.all([close(mapsNdjson), flattened.close()])
+      }
+    }
+  }
 
   const mapsJson = createWriteStream(join(outputDirectory, 'maps.json'))
-  const mapsNdjson = createWriteStream(join(outputDirectory, 'maps.ndjson'))
   const mapsGeojson = createWriteStream(join(outputDirectory, 'maps.geojson'))
   const mapsGeojsonl = createWriteStream(join(outputDirectory, 'maps.geojsonl'))
   const annotationsJson = createWriteStream(
@@ -73,7 +88,7 @@ export async function createDataExportWriters({
   )
 
   return {
-    async writeMap(map) {
+    async writeMap(map, organization) {
       const separator = isFirstMap ? '' : ','
       const annotation = generateAnnotation(map)
 
@@ -88,7 +103,7 @@ export async function createDataExportWriters({
         `${separator}${JSON.stringify(generateFeature(map))}`
       )
       await write(mapsGeojsonl, `${JSON.stringify(generateFeature(map))}\n`)
-      await flattened.writeMap(map)
+      await flattened.writeMap(map, organization)
       await write(annotationsJson, `${separator}${JSON.stringify(annotation)}`)
 
       isFirstMap = false
@@ -129,10 +144,10 @@ async function createFlattenedGeojsonWriter(
   let separator = ''
 
   return {
-    async writeMap(map) {
+    async writeMap(map, organization) {
       await write(
         stream,
-        `${separator}${JSON.stringify(generateFlattenedFeature(map))}`
+        `${separator}${JSON.stringify(generateFlattenedFeature(map, organization))}`
       )
       separator = ','
     },
@@ -154,18 +169,22 @@ async function close(stream: Writable) {
   await once(stream, 'finish')
 }
 
-function generateFlattenedFeature(map: ApiMap) {
+function generateFlattenedFeature(
+  map: ApiMap,
+  organization?: OrganizationMetadata
+) {
   const feature = generateFeature(map)
   const mapUrl = getRequiredString(map._allmaps?.id ?? map.id, 'map id')
   const modified = getRequiredString(map.modified, 'map modified date')
   const tileBand = getTileBand(map._allmaps?.area)
+  const ring = map.geoMask?.coordinates[0]
+  const extent = ring?.length ? footprintBounds(ring) : { width: 0, height: 0 }
 
   return {
     type: 'Feature',
     tippecanoe: {
       layer: tileBand.layer,
-      minzoom: tileBand.minzoom,
-      maxzoom: tileBand.maxzoom
+      ...outlineZoomRange(extent.width, extent.height)
     },
     properties: {
       mapId: getLastPathPart(mapUrl),
@@ -174,6 +193,9 @@ function generateFlattenedFeature(map: ApiMap) {
       id: mapUrl,
       scale: map._allmaps?.scale,
       area: map._allmaps?.area,
+      year: map._allmaps?.year,
+      ...tileMetadata(map),
+      ...organization,
       resourceId: map.resource.id,
       resourceType: map.resource.type,
       resourceWidth: map.resource.width,
@@ -208,7 +230,7 @@ async function writeFilesManifest(
   includeDomainCounts: boolean
 ) {
   const filenames = includeDomainCounts
-    ? [...dataExportFilenames, ...dataExportDomainCountFilenames]
+    ? [...dataExportFilenames, 'domains-counted.json']
     : dataExportFilenames
 
   const files: DataExportFile[] = await Promise.all(
