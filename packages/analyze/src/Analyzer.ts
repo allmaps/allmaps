@@ -6,6 +6,7 @@ import { validateGeoreferencedMap } from '@allmaps/annotation'
 import { TriangulatedWarpedMap, WarpedMap } from '@allmaps/render'
 
 import {
+  isClosed,
   isEqualArray,
   isEqualPoint,
   isRing,
@@ -37,8 +38,13 @@ import type {
 } from './shared/types'
 import { ProjectedGcpTransformer } from '@allmaps/project'
 
+function withoutClosingPoint(mask: Point[]) {
+  return isClosed(mask) ? mask.slice(0, -1) : mask
+}
+
 // Note: construction errors and failures to get info, warning or errors are always reported
 const DEFAULT_INFO_CODES: InfoCode[] = [
+  'maskclosed',
   'maskequalsfullmask',
   'gcpresourcepointismaskpoint'
 ]
@@ -273,12 +279,27 @@ export class Analyzer {
 
     this.info = []
 
+    const { resourceMask } = this.protoGeoreferencedMap
+    code = 'maskclosed'
+    if (
+      codes.includes(code) &&
+      isRing(resourceMask) &&
+      isClosed(resourceMask)
+    ) {
+      this.info.push({
+        mapId: this.mapId,
+        type: 'info',
+        code,
+        message: 'The mask repeats its first vertex at the end.'
+      })
+    }
+
     code = 'maskequalsfullmask'
     if (
       codes.includes(code) &&
       this.warpedMap &&
       isEqualArray(
-        this.warpedMap.resourceMask,
+        withoutClosingPoint(this.warpedMap.resourceMask),
         this.warpedMap.resourceFullMask,
         isEqualPoint
       )
@@ -855,29 +876,34 @@ export class Analyzer {
       }
     }
 
+    const { resourceMask } = this.protoGeoreferencedMap
+    if (!resourceMask) {
+      return this.errors
+    }
+
+    // Ignore only the closing vertex so other duplicates retain their indices.
+    const maskIsRing = isRing(resourceMask)
+    const maskPoints = maskIsRing
+      ? withoutClosingPoint(resourceMask)
+      : resourceMask
+
     code = 'masknotring'
-    if (codes.includes(code) && this.protoGeoreferencedMap.resourceMask) {
-      const maskIsRing = isRing(this.protoGeoreferencedMap.resourceMask)
-      if (!maskIsRing) {
+    if (!maskIsRing || maskPoints.length < 3) {
+      if (codes.includes(code)) {
         this.errors.push({
           mapId: this.mapId,
           type: 'error',
           code,
-          message: 'The mask is not a valid ring (an array of points).'
+          message:
+            'The mask must contain at least three points excluding the closing vertex.'
         })
       }
-    }
-    // Return if mask not ring, since other checks would fail then
-    if (this.errors.map((i) => i.code).includes(code)) {
       return this.errors
     }
 
     code = 'maskrepeatedpoint'
-    if (codes.includes(code) && this.protoGeoreferencedMap.resourceMask) {
-      const resourceMaskRepeatedPoints = arrayRepeated(
-        this.protoGeoreferencedMap.resourceMask,
-        isEqualPoint
-      )
+    if (codes.includes(code)) {
+      const resourceMaskRepeatedPoints = arrayRepeated(maskPoints, isEqualPoint)
       resourceMaskRepeatedPoints.forEach((resourceMaskRepeatedPoint) => {
         this.errors.push({
           mapId: this.mapId,
@@ -895,9 +921,9 @@ export class Analyzer {
     }
 
     code = 'maskselfintersection'
-    if (codes.includes(code) && this.protoGeoreferencedMap.resourceMask) {
+    if (codes.includes(code)) {
       const resourceMaskSelfIntersectionPoints = polygonSelfIntersectionPoints([
-        this.protoGeoreferencedMap.resourceMask
+        maskPoints
       ])
       resourceMaskSelfIntersectionPoints.forEach(
         (resourceMaskSelfIntersectionPoint) => {
