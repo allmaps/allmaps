@@ -60,15 +60,12 @@
       "dependsOn": ["build"]
     },
     "check": {
-      "inputs": [
-        "src/**",
-        "package.json",
-        "tsconfig.json",
-        "worker-configuration.d.ts",
-        "wrangler.jsonc"
-      ],
+      "inputs": ["$TURBO_DEFAULT$"],
       "outputs": [],
-      "dependsOn": ["^check"]
+      "dependsOn": ["^check", "^build"]
+    },
+    "@allmaps/ui#check": {
+      "dependsOn": ["^check", "build"]
     },
     "documentation": {
       "inputs": ["src/**", "package.json", "README.md"],
@@ -81,7 +78,7 @@
       "cache": false
     },
     "precommit": {
-      "dependsOn": ["build", "test", "types", "lint", "documentation"]
+      "dependsOn": ["build", "test", "types", "lint", "check", "documentation"]
     },
     "dev": {
       "persistent": true,
