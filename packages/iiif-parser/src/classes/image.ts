@@ -354,7 +354,7 @@ export class EmbeddedImage {
       width = this.width
       height = this.height
 
-      urlSize = this.majorVersion === 2 ? 'full' : 'max'
+      urlSize = this.majorVersion <= 2 ? 'full' : 'max'
     }
 
     const area = width * height

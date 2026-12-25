@@ -3,7 +3,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { expect, it, vi } from 'vitest'
 
 import { toDbMap3 } from '@allmaps/api-shared'
-import { schema } from '@allmaps/db'
+import { schema, type Db } from '@allmaps/db'
 import { publishThumbnails } from '@allmaps/api-shared/thumbnails'
 import { fetchIiifDocument, fetchIiifResource } from '@allmaps/api-shared/db'
 import { ThumbnailBackfillHosts } from '../../../tools/apis/src/thumbnail-backfill-hosts.ts'
@@ -16,7 +16,7 @@ import {
 } from '../../../tools/apis/src/backfill.ts'
 import {
   productionThumbnailBucket,
-  ThumbnailUploadError
+  ThumbnailBucketError
 } from '../../../tools/apis/src/thumbnail-backfill.ts'
 import { fixtureMap } from './fixtures/map.ts'
 import { createTestContext } from './helpers/context.ts'
@@ -160,11 +160,7 @@ it('selects active map images with or without saved info and excludes current th
   expect(processRound).toHaveBeenCalledTimes(1)
 })
 
-it('paces thumbnails by hostname within and between pages', async ({
-  onTestFinished
-}) => {
-  const { db, close } = await createTestContext()
-  onTestFinished(close)
+async function insertThumbnailPages(db: Db) {
   // The shared host has two images on the first page and one on the next.
   const hosts = [
     'shared.example',
@@ -192,6 +188,79 @@ it('paces thumbnails by hostname within and between pages', async ({
     }))
   )
 
+  return images
+}
+
+it('resumes after the last complete page and wraps on the next pass', async ({
+  onTestFinished
+}) => {
+  const { db, close } = await createTestContext()
+  onTestFinished(close)
+  const images = await insertThumbnailPages(db)
+  const pause = vi.spyOn(timers, 'setTimeout').mockResolvedValue(undefined)
+  onTestFinished(() => pause.mockRestore())
+  let after: string | undefined
+  const checkpoint = {
+    load: vi.fn(async () => after),
+    save: vi.fn(async (id?: string) => {
+      after = id
+    })
+  }
+  const processRound = vi
+    .fn()
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error('interrupted'))
+  await expect(
+    runBackfill(db, 'thumbnails', processRound, Infinity, { checkpoint })
+  ).rejects.toThrow('interrupted')
+  expect(checkpoint.save).not.toHaveBeenCalled()
+
+  // Finish the reordered page even when the time budget expires during it.
+  expect(
+    await runBackfill(db, 'thumbnails', processRound, Infinity, {
+      checkpoint,
+      deadline: 1
+    })
+  ).toBe(100)
+  expect(after).toBe(images[99].id)
+  processRound.mockClear()
+  expect(
+    await runBackfill(db, 'thumbnails', processRound, 1, { checkpoint })
+  ).toBe(1)
+  expect(processRound).toHaveBeenCalledExactlyOnceWith([images[0].id])
+  expect(after).toBe(images[99].id)
+  processRound.mockClear()
+  expect(
+    await runBackfill(db, 'thumbnails', processRound, Infinity, { checkpoint })
+  ).toBe(2)
+  expect(processRound).toHaveBeenCalledExactlyOnceWith([
+    images[100].id,
+    images[101].id
+  ])
+  expect(after).toBeUndefined()
+
+  // The next pass revisits failures. An entirely deferred page still advances.
+  expect(
+    await runBackfill(db, 'thumbnails', processRound, Infinity, {
+      checkpoint,
+      defer: () => true,
+      deadline: 1
+    })
+  ).toBe(0)
+  expect(after).toBe(images[99].id)
+  after = images[101].id
+  expect(
+    await runBackfill(db, 'thumbnails', processRound, Infinity, { checkpoint })
+  ).toBe(0)
+  expect(after).toBeUndefined()
+})
+
+it('paces thumbnails by hostname within and between pages', async ({
+  onTestFinished
+}) => {
+  const { db, close } = await createTestContext()
+  onTestFinished(close)
+  const images = await insertThumbnailPages(db)
   const processRound = vi.fn()
   const batchesBeforePause: number[] = []
   const pause = vi.spyOn(timers, 'setTimeout').mockImplementation(async () => {
@@ -231,7 +300,7 @@ it('paces thumbnails by hostname within and between pages', async ({
       }
     },
     101,
-    (host) => policy.defer(host)
+    { defer: (host) => policy.defer(host) }
   )
   expect(attempted).toBe(100)
   expect(visited).toEqual([
@@ -374,29 +443,42 @@ it('rejects thumbnail backfills on dev before connecting to the database or queu
   ).rejects.toThrow('require --env production')
 })
 
-it('signs R2 uploads and treats HTTP and transport errors as fatal', async ({
+it('respects disabled thumbnail generation in production', async ({
   onTestFinished
 }) => {
-  const timeout = new DOMException('Upload timed out', 'TimeoutError')
+  vi.stubEnv('THUMBNAILS_ENABLED', 'false')
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  await expect(
+    backfillCommand().parseAsync(['thumbnails', '--env', 'production'], {
+      from: 'user'
+    })
+  ).rejects.toThrow('Thumbnail generation is disabled')
+})
+
+const bucket = productionThumbnailBucket({
+  CLOUDFLARE_ACCOUNT_ID: 'account',
+  R2_ACCESS_KEY_ID: 'test-key',
+  R2_SECRET_ACCESS_KEY: 'test-secret'
+})
+const key = 'image/256.webp'
+const bytes = new Uint8Array([1, 2, 3])
+const metadata = {
+  httpMetadata: {
+    contentType: 'image/webp',
+    cacheControl: 'public, max-age=3600'
+  }
+}
+
+it('signs R2 uploads and fails fast on denied access', async ({
+  onTestFinished
+}) => {
   const put = vi
     .spyOn(globalThis, 'fetch')
     .mockResolvedValueOnce(new Response(null))
-    .mockResolvedValueOnce(new Response(null, { status: 403 }))
-    .mockRejectedValueOnce(timeout)
+    .mockResolvedValue(new Response(null, { status: 403 }))
   onTestFinished(() => put.mockRestore())
-  const bucket = productionThumbnailBucket({
-    CLOUDFLARE_ACCOUNT_ID: 'account',
-    R2_ACCESS_KEY_ID: 'test-key',
-    R2_SECRET_ACCESS_KEY: 'test-secret'
-  })
-  const key = 'image/256.webp'
-  const bytes = new Uint8Array([1, 2, 3])
-  const metadata = {
-    httpMetadata: {
-      contentType: 'image/webp',
-      cacheControl: 'public, max-age=3600'
-    }
-  }
   await bucket.put(key, bytes, metadata)
   const request = put.mock.calls[0][0] as Request
   expect(request.url).toBe(
@@ -409,10 +491,66 @@ it('signs R2 uploads and treats HTTP and transport errors as fatal', async ({
   expect(request.headers.get('content-type')).toBe('image/webp')
   expect(request.headers.get('cache-control')).toBe('public, max-age=3600')
   expect(new Uint8Array(await request.arrayBuffer())).toEqual(bytes)
-  await expect(bucket.put(key, bytes, metadata)).rejects.toThrow(
-    new ThumbnailUploadError('Could not upload image/256.webp to R2 (HTTP 403)')
+  await expect(bucket.put(key, bytes, metadata)).rejects.toBeInstanceOf(
+    ThumbnailBucketError
   )
+  expect(put).toHaveBeenCalledTimes(2)
+})
+
+it('retries transient R2 failures with backoff and fresh signed requests', async ({
+  onTestFinished
+}) => {
+  const pause = vi.spyOn(timers, 'setTimeout').mockResolvedValue(undefined)
+  const put = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockRejectedValueOnce(new DOMException('Upload timed out', 'TimeoutError'))
+    .mockResolvedValueOnce(new Response(null))
+    .mockImplementation(async () => new Response(null, { status: 500 }))
+  onTestFinished(() => {
+    pause.mockRestore()
+    put.mockRestore()
+  })
+  await bucket.put(key, bytes, metadata)
+  expect(pause.mock.calls).toEqual([[1000], [2000]])
+  for (const [request] of put.mock.calls) {
+    expect(new Uint8Array(await (request as Request).arrayBuffer())).toEqual(
+      bytes
+    )
+  }
   const rejected = expect(bucket.put(key, bytes, metadata)).rejects
-  await rejected.toBeInstanceOf(ThumbnailUploadError)
-  await rejected.toMatchObject({ cause: timeout })
+  await rejected.toThrow('HTTP 500')
+  await rejected.not.toBeInstanceOf(ThumbnailBucketError)
+  expect(put).toHaveBeenCalledTimes(6)
+})
+
+it('reads, clears and validates the R2 checkpoint', async ({
+  onTestFinished
+}) => {
+  const id = '0123456789abcdef'
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(new Response(null))
+    .mockResolvedValueOnce(new Response(id))
+    .mockResolvedValueOnce(new Response(null))
+    .mockResolvedValueOnce(new Response(''))
+    .mockResolvedValueOnce(new Response('invalid'))
+    .mockResolvedValueOnce(new Response(null, { status: 403 }))
+  onTestFinished(() => fetch.mockRestore())
+  const { checkpoint } = bucket
+  expect(await checkpoint.load()).toBeUndefined()
+  await checkpoint.save(id)
+  const saved = fetch.mock.calls[1][0] as Request
+  expect(saved.method).toBe('PUT')
+  expect(saved.url).toMatch(/allmaps-thumbnails\/_backfill\/after.txt$/)
+  expect(await saved.text()).toBe(id)
+  expect(await checkpoint.load()).toBe(id)
+  await checkpoint.save()
+  expect(await (fetch.mock.calls[3][0] as Request).text()).toBe('')
+  expect(await checkpoint.load()).toBeUndefined()
+  await expect(checkpoint.load()).rejects.toThrow(
+    'Invalid thumbnail backfill checkpoint'
+  )
+  await expect(checkpoint.load()).rejects.toThrow('HTTP 403')
 })

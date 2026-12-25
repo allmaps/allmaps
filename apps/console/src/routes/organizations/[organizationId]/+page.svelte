@@ -1,14 +1,18 @@
 <script lang="ts">
   /* eslint-disable svelte/no-navigation-without-resolve -- resource links are external */
+  import { Button } from '@allmaps/ui/button'
+  import { Input } from '@allmaps/ui/input'
   import { goto, invalidateAll } from '$app/navigation'
-  import { Combobox } from 'bits-ui'
+  import * as Combobox from '@allmaps/ui/combobox'
 
+  import MapImport from '$lib/components/MapImport.svelte'
   import AppSelect from '$lib/components/AppSelect.svelte'
-  import { CONSOLE_LIST_LIMIT } from '$lib/limits.js'
   import { organizationPlanItems } from '$lib/organization-plans.js'
   import { submitRemoteFormWithoutReset } from '$lib/remote-form.js'
   import { orgMemberRoleItems } from '$lib/select-items'
   import { getUserId } from '$lib/organizations.js'
+  import DetailHeading from '$lib/components/DetailHeading.svelte'
+  import { directoryBack } from '$lib/directory-navigation.js'
   import { routes } from '$lib/routes.js'
   import {
     addOrganizationMember,
@@ -23,6 +27,12 @@
   import type { PageProps } from './$types.js'
 
   let { data }: PageProps = $props()
+  const back = $derived(
+    data.canListOrganizations
+      ? directoryBack('/organizations', data.canViewDomains)
+      : undefined
+  )
+  const returnTo = $derived(back?.href ?? routes.home())
   const organizationId = $derived(data.organizationId)
   const organization = $derived(data.organization)
 
@@ -45,10 +55,9 @@
   let logoPreviewFailed = $state(false)
 
   let showAddMemberModal = $state(false)
-  let newMemberEmail = $state('')
+  let newMemberEmail = $state<string | null>(null)
   let newMemberRole = $state<'owner' | 'member'>('member')
-  let memberSearchValue = $state('')
-  let users = $state<ConsoleUser[]>([])
+  let users = $state<Pick<ConsoleUser, 'name' | 'email'>[]>([])
   let isLoadingUsers = $state(false)
   let usersLoadError = $state<unknown>(null)
   let isAddingMember = $state(false)
@@ -96,26 +105,19 @@
   )
   const userItems = $derived(
     users
-      .filter((user) => user.email)
-      .map((user) => ({
-        value: user.email as string,
-        label: [user.name, user.email].filter(Boolean).join(' '),
-        name: user.name || 'Unnamed user',
-        email: user.email as string,
-        isMember: memberEmailSet.has(user.email as string)
-      }))
-      .sort((firstUser, secondUser) =>
-        firstUser.label.localeCompare(secondUser.label)
+      .flatMap(({ name, email }) =>
+        email
+          ? [
+              {
+                value: email,
+                label: name || email,
+                keywords: [email],
+                disabled: memberEmailSet.has(email)
+              }
+            ]
+          : []
       )
-  )
-  const filteredUserItems = $derived(
-    memberSearchValue.trim()
-      ? userItems.filter((user) =>
-          user.label
-            .toLowerCase()
-            .includes(memberSearchValue.trim().toLowerCase())
-        )
-      : userItems
+      .sort((a, b) => a.label.localeCompare(b.label))
   )
 
   function getHttpUrl(value: string) {
@@ -142,9 +144,8 @@
     void organizationId
     error = null
     showAddMemberModal = false
-    newMemberEmail = ''
+    newMemberEmail = null
     newMemberRole = 'member'
-    memberSearchValue = ''
     users = []
     isLoadingUsers = false
     usersLoadError = null
@@ -163,7 +164,7 @@
     try {
       await deleteOrganizationCommand(organizationId)
 
-      await goto(routes.organizations())
+      await goto(returnTo)
     } catch (err) {
       error =
         err instanceof Error ? err.message : 'Failed to delete organization'
@@ -182,7 +183,7 @@
     usersLoadError = null
 
     try {
-      users = await getUsers(CONSOLE_LIST_LIMIT)
+      users = await getUsers()
     } catch (loadUsersError) {
       usersLoadError = loadUsersError
     } finally {
@@ -192,14 +193,13 @@
 
   function openAddMemberModal() {
     showAddMemberModal = true
-    if (data.canViewUsers) void loadUsers()
+    if (data.isAdmin) void loadUsers()
   }
 
   function resetAddMemberModal() {
     showAddMemberModal = false
-    newMemberEmail = ''
+    newMemberEmail = null
     newMemberRole = 'member'
-    memberSearchValue = ''
   }
 
   async function addMember() {
@@ -261,14 +261,12 @@
   }
 
   function cancel() {
-    void goto(routes.organizations())
+    void goto(returnTo)
   }
 </script>
 
 <div class="max-w-3xl mx-auto px-4 py-8">
-  <div class="mb-8">
-    <h1 class="text-3xl font-bold">{editOrgName || 'Organization'}</h1>
-  </div>
+  <DetailHeading back={back ?? '/'} title={editOrgName || 'Organization'} />
 
   {#if error}
     <div
@@ -282,6 +280,7 @@
     {...updateOrganizationForm.enhance(submitRemoteFormWithoutReset)}
     class="bg-white rounded-lg shadow p-6"
   >
+    <input type="hidden" name="returnTo" value={returnTo} />
     <input type="hidden" name="organizationId" value={organizationId} />
     {#if data.permissions.canChangeDomains}
       <input type="hidden" name="domains" value={editDomains.join('\n')} />
@@ -294,14 +293,13 @@
         >
           Organization Name
         </label>
-        <input
+        <Input
           id="orgName"
           type="text"
           name="name"
           disabled={!data.permissions.canUpdate}
           bind:value={editOrgName}
           required
-          class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder="Organization name"
         />
       </div>
@@ -313,7 +311,7 @@
         >
           URL-friendly identifier
         </label>
-        <input
+        <Input
           id="orgSlug"
           type="text"
           name="slug"
@@ -321,7 +319,6 @@
           bind:value={editOrgSlug}
           required
           pattern={slugPattern}
-          class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder="organization-name"
         />
       </div>
@@ -333,13 +330,12 @@
         >
           Homepage
         </label>
-        <input
+        <Input
           id="orgHomepage"
           type="url"
           name="homepage"
           disabled={!data.permissions.canUpdate}
           bind:value={editHomepage}
-          class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder="https://example.com"
         />
       </div>
@@ -351,14 +347,13 @@
         >
           Logo URL
         </label>
-        <input
+        <Input
           id="orgLogo"
           type="url"
           name="logo"
           disabled={!data.permissions.canUpdate}
           bind:value={editLogo}
           pattern="https?://.*"
-          class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder="https://example.com/logo.svg"
         />
 
@@ -394,7 +389,11 @@
           Plan
         </label>
         {#if data.permissions.canChangePlan}
-          <AppSelect bind:value={editPlan} items={organizationPlanItems} />
+          <AppSelect
+            id="orgPlan"
+            bind:value={editPlan}
+            items={organizationPlanItems}
+          />
           <input type="hidden" name="plan" value={editPlan} />
         {:else}
           <p>
@@ -435,14 +434,13 @@
         >
           Location
         </label>
-        <input
+        <Input
           id="orgLocation"
           type="text"
           inputmode="decimal"
           name="location"
           disabled={!data.permissions.canUpdate}
           bind:value={editLocation}
-          class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder="Latitude, longitude"
         />
       </div>
@@ -451,31 +449,37 @@
         <p class="block text-sm font-medium text-gray-700 mb-2">Domains</p>
         {#if data.permissions.canChangeDomains}
           <div class="space-y-2">
-            {#each editDomains as editDomain, i (editDomain)}
+            {#each editDomains as editDomain, i (i)}
               <div class="flex gap-2">
-                <input
+                <Input
                   type="text"
-                  bind:value={editDomains[i]}
-                  class="flex-1 px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  bind:value={
+                    () => editDomain,
+                    (value) =>
+                      (editDomains = editDomains.map((domain, domainIndex) =>
+                        domainIndex === i ? value : domain
+                      ))
+                  }
+                  class="flex-1"
+                  aria-label={`Domain ${i + 1}`}
                   placeholder="example.com"
                 />
-                <button
+                <Button
                   type="button"
                   onclick={() =>
                     (editDomains = editDomains.filter((_, j) => j !== i))}
-                  class="px-3 py-2 text-red-600 hover:text-red-800 cursor-pointer"
+                  variant="destructive"
                 >
                   Remove
-                </button>
+                </Button>
               </div>
             {/each}
-            <button
+            <Button
               type="button"
               onclick={() => (editDomains = [...editDomains, ''])}
-              class="text-sm text-blue-600 hover:underline cursor-pointer"
             >
               + Add domain
-            </button>
+            </Button>
           </div>
         {:else}
           <p>{organization.domains.join(', ') || 'No domains'}</p>
@@ -483,29 +487,28 @@
       </div>
 
       {#if data.permissions.canUpdate}
-        <div class="flex gap-3 justify-between mt-8 pt-6 border-t">
+        <div class="flex flex-wrap gap-3 justify-between mt-8 pt-6 border-t">
           {#if data.permissions.canDelete}
-            <button
+            <Button
               type="button"
               onclick={() => (showDeleteModal = true)}
-              class="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition cursor-pointer"
+              variant="destructive"
               disabled={!!updateOrganizationForm.pending}
             >
               Delete Organization
-            </button>
+            </Button>
           {/if}
-          <div class="flex gap-3">
-            <button
+          <div class="flex flex-wrap gap-3">
+            <Button
               type="button"
               onclick={cancel}
-              class="px-4 py-2 bg-gray-200 text-gray-800 rounded hover:bg-gray-300 transition cursor-pointer"
               disabled={!!updateOrganizationForm.pending}
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition disabled:opacity-50 cursor-pointer"
+              variant="primary"
               disabled={!editOrgName ||
                 !editOrgSlug ||
                 !!updateOrganizationForm.pending}
@@ -513,12 +516,27 @@
               {updateOrganizationForm.pending
                 ? 'Updating...'
                 : 'Update Organization'}
-            </button>
+            </Button>
           </div>
         </div>
       {/if}
     </div>
   </form>
+
+  {#if data.canImportFromAnyDomain || (data.permissions.canUpdate && organization.plan)}
+    <div class="mt-6">
+      {#key organizationId}
+        <MapImport
+          {organizationId}
+          domains={data.canImportFromAnyDomain
+            ? undefined
+            : organization.domains}
+          annotationsBaseUrl={data.env.PUBLIC_ANNOTATIONS_BASE_URL}
+          viewerBaseUrl={data.env.PUBLIC_VIEWER_BASE_URL}
+        />
+      {/key}
+    </div>
+  {/if}
 
   <div class="bg-white rounded-lg shadow p-6 mt-6">
     <div class="space-y-4 mb-8">
@@ -556,12 +574,9 @@
       <div class="flex justify-between items-center mb-4">
         <h3 class="text-xl font-semibold">Members ({members.length})</h3>
         {#if data.permissions.canManageMembers}
-          <button
-            onclick={openAddMemberModal}
-            class="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 transition cursor-pointer"
-          >
+          <Button onclick={openAddMemberModal} variant="primary">
             Add Member
-          </button>
+          </Button>
         {/if}
       </div>
 
@@ -598,7 +613,7 @@
               {#each members as member (member.user.id)}
                 <tr class="hover:bg-gray-50">
                   <td class="px-4 py-3 text-sm">
-                    {#if data.canViewUsers}
+                    {#if data.isAdmin}
                       <a
                         href={routes.user(getUserId(member.user.id))}
                         class="text-blue-600 hover:underline"
@@ -612,6 +627,7 @@
                   <td class="px-4 py-3 text-sm">
                     {#if data.permissions.canAssignOwner}
                       <AppSelect
+                        aria-label={`Role for ${member.user.name || member.user.email}`}
                         value={member.role}
                         items={orgMemberRoleItems}
                         disabled={updatingRoleId === getUserId(member.user.id)}
@@ -633,19 +649,19 @@
                   </td>
                   <td class="px-4 py-3 text-sm text-right">
                     {#if data.permissions.canManageMembers && (member.role !== 'owner' || data.permissions.canAssignOwner)}
-                      <button
+                      <Button
                         onclick={() =>
                           removeMember(
                             getUserId(member.user.id),
                             member.user.email
                           )}
-                        class="text-red-600 hover:text-red-800 cursor-pointer disabled:opacity-50"
+                        variant="destructive"
                         disabled={removingMemberId === member.user.email}
                       >
                         {removingMemberId === member.user.email
                           ? 'Removing...'
                           : 'Remove'}
-                      </button>
+                      </Button>
                     {/if}
                   </td>
                 </tr>
@@ -676,31 +692,31 @@
         This action cannot be undone. Type <strong>{editOrgName}</strong> to confirm.
       </p>
 
-      <input
+      <Input
         type="text"
         bind:value={deleteConfirmName}
-        class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-red-500 mb-6"
+        class="mb-6"
+        aria-label="Confirm organization name"
         placeholder={editOrgName}
       />
 
-      <div class="flex gap-3 justify-end">
-        <button
+      <div class="flex flex-wrap gap-3 justify-end">
+        <Button
           onclick={() => {
             showDeleteModal = false
             deleteConfirmName = ''
           }}
-          class="px-4 py-2 bg-gray-200 text-gray-800 rounded hover:bg-gray-300 transition cursor-pointer"
           disabled={isDeleting}
         >
           Cancel
-        </button>
-        <button
+        </Button>
+        <Button
           onclick={deleteOrganization}
-          class="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition disabled:opacity-50 cursor-pointer"
+          variant="destructive"
           disabled={deleteConfirmName !== editOrgName || isDeleting}
         >
           {isDeleting ? 'Deleting...' : 'Delete Organization'}
-        </button>
+        </Button>
       </div>
     </div>
   </div>
@@ -726,91 +742,50 @@
           >
             User
           </label>
-          {#if data.canViewUsers}
+          {#if data.isAdmin}
             <Combobox.Root
-              type="single"
               bind:value={newMemberEmail}
               items={userItems}
-              onOpenChangeComplete={(open) => {
-                if (!open) memberSearchValue = ''
-              }}
+              status={isLoadingUsers
+                ? 'loading'
+                : usersLoadError
+                  ? 'error'
+                  : 'idle'}
             >
-              <div class="relative">
-                <Combobox.Input
-                  autocomplete="off"
-                  id="memberUser"
-                  oninput={(event) =>
-                    (memberSearchValue = event.currentTarget.value)}
-                  class="w-full px-3 py-2 pr-9 border border-gray-300 rounded bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                  placeholder={isLoadingUsers
-                    ? 'Loading users...'
-                    : 'Search users by name or email'}
-                  disabled={isLoadingUsers}
-                  aria-label="Search users"
-                />
-                <Combobox.Trigger
-                  class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 text-xs disabled:opacity-50 cursor-pointer"
-                  disabled={isLoadingUsers}
-                  aria-label="Show users"
-                >
-                  ▾
-                </Combobox.Trigger>
-              </div>
-              <Combobox.Portal>
-                <Combobox.Content
-                  class="z-50 w-[var(--bits-combobox-anchor-width)] min-w-[var(--bits-combobox-anchor-width)] rounded-xl border border-gray-200 bg-white shadow-lg py-1 outline-none"
-                  sideOffset={4}
-                >
-                  <Combobox.Viewport class="max-h-72 overflow-y-auto">
-                    {#if usersLoadError}
-                      <div class="px-3 py-2 text-sm text-red-600">
-                        Failed to load users.
-                      </div>
-                    {:else if filteredUserItems.length === 0}
-                      <div class="px-3 py-2 text-sm text-gray-500">
-                        No users found.
-                      </div>
-                    {:else}
-                      {#each filteredUserItems as user (user.value)}
-                        <Combobox.Item
-                          value={user.value}
-                          label={user.label}
-                          disabled={user.isMember}
-                          class="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 cursor-pointer select-none outline-none hover:bg-gray-50 data-[highlighted]:bg-gray-50 data-[state=checked]:text-blue-600 data-[state=checked]:font-medium data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[disabled]:hover:bg-white"
-                        >
-                          {#snippet children({ selected })}
-                            <div class="min-w-0 flex-1">
-                              <div class="truncate font-medium">
-                                {user.name}
-                              </div>
-                              <div class="truncate text-xs text-gray-500">
-                                {user.email}
-                              </div>
-                            </div>
-                            {#if user.isMember}
-                              <span class="shrink-0 text-xs text-gray-400">
-                                Member
-                              </span>
-                            {:else if selected}
-                              <span class="shrink-0 text-xs text-blue-600">
-                                Selected
-                              </span>
-                            {/if}
-                          {/snippet}
-                        </Combobox.Item>
-                      {/each}
+              <Combobox.Input
+                id="memberUser"
+                placeholder={isLoadingUsers
+                  ? 'Loading users…'
+                  : 'Search users by name or email'}
+                triggerLabel="Show users"
+              />
+              <Combobox.Content
+                empty="No users found."
+                loading="Loading users…"
+                error="Failed to load users."
+              >
+                {#snippet children(item)}
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate font-medium">{item.label}</span>
+                    {#if item.label !== item.value}
+                      <span class="block truncate text-xs text-gray-600"
+                        >{item.value}</span
+                      >
                     {/if}
-                  </Combobox.Viewport>
-                </Combobox.Content>
-              </Combobox.Portal>
+                  </span>
+                  {#if item.disabled}
+                    <span class="shrink-0 text-xs">Member</span>
+                  {/if}
+                {/snippet}
+              </Combobox.Content>
             </Combobox.Root>
           {:else}
-            <input
+            <Input
               id="memberUser"
               type="email"
-              bind:value={newMemberEmail}
+              value={newMemberEmail ?? ''}
+              onValueChange={(value) => (newMemberEmail = value)}
               placeholder="Email address of an existing Allmaps user"
-              class="w-full rounded border border-gray-300 px-3 py-2 text-sm"
             />
           {/if}
         </div>
@@ -823,6 +798,7 @@
             Role
           </label>
           <AppSelect
+            id="userRole"
             bind:value={newMemberRole}
             items={data.permissions.canAssignOwner
               ? orgMemberRoleItems
@@ -832,21 +808,17 @@
         </div>
       </div>
 
-      <div class="flex gap-3 justify-end mt-6">
-        <button
-          onclick={resetAddMemberModal}
-          class="px-4 py-2 bg-gray-200 text-gray-800 rounded hover:bg-gray-300 transition cursor-pointer"
-          disabled={isAddingMember}
-        >
+      <div class="flex flex-wrap gap-3 justify-end mt-6">
+        <Button onclick={resetAddMemberModal} disabled={isAddingMember}>
           Cancel
-        </button>
-        <button
+        </Button>
+        <Button
           onclick={addMember}
-          class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition disabled:opacity-50 cursor-pointer"
+          variant="primary"
           disabled={!newMemberEmail || isAddingMember}
         >
           {isAddingMember ? 'Adding...' : 'Add Member'}
-        </button>
+        </Button>
       </div>
     </div>
   </div>

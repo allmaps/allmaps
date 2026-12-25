@@ -35,8 +35,8 @@
         </h2>
         <p class="mt-0 mb-4 max-w-copy">
           Georeference data connects a digitized map to its place in the world.
-          The downloads are updated daily and contain the latest version of maps
-          with a geographic footprint.
+          We publish a weekly snapshot of the latest version of each map with a
+          geographic footprint.
         </p>
         <p class="mt-0 mb-4 max-w-copy">
           Allmaps publishes this data under <a

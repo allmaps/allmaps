@@ -20,6 +20,7 @@ import type { Writable } from 'node:stream'
 type DataExportWritersOptions = {
   outputDirectory: string
   includeDomainCounts?: boolean
+  tilesOnly?: boolean
 }
 
 type DataExportFile = {
@@ -45,17 +46,18 @@ const dataExportDomainCountFilenames = ['domains-counted.json']
 
 export async function createDataExportWriters({
   outputDirectory,
+  tilesOnly = false,
   includeDomainCounts = true
 }: DataExportWritersOptions): Promise<DataExportWriters> {
   await mkdir(outputDirectory, { recursive: true })
+
+  const flattened = await createFlattenedGeojsonWriter(outputDirectory)
+  if (tilesOnly) return flattened
 
   const mapsJson = createWriteStream(join(outputDirectory, 'maps.json'))
   const mapsNdjson = createWriteStream(join(outputDirectory, 'maps.ndjson'))
   const mapsGeojson = createWriteStream(join(outputDirectory, 'maps.geojson'))
   const mapsGeojsonl = createWriteStream(join(outputDirectory, 'maps.geojsonl'))
-  const mapsFlattenedGeojson = createWriteStream(
-    join(outputDirectory, 'maps-flattened.geojson')
-  )
   const annotationsJson = createWriteStream(
     join(outputDirectory, 'annotations.json')
   )
@@ -65,7 +67,6 @@ export async function createDataExportWriters({
 
   await write(mapsJson, '[')
   await write(mapsGeojson, '{"type":"FeatureCollection","features":[')
-  await write(mapsFlattenedGeojson, '{"type":"FeatureCollection","features":[')
   await write(
     annotationsJson,
     '{"@context":"http://www.w3.org/ns/anno.jsonld","type":"AnnotationPage","items":['
@@ -87,10 +88,7 @@ export async function createDataExportWriters({
         `${separator}${JSON.stringify(generateFeature(map))}`
       )
       await write(mapsGeojsonl, `${JSON.stringify(generateFeature(map))}\n`)
-      await write(
-        mapsFlattenedGeojson,
-        `${separator}${JSON.stringify(generateFlattenedFeature(map))}`
-      )
+      await flattened.writeMap(map)
       await write(annotationsJson, `${separator}${JSON.stringify(annotation)}`)
 
       isFirstMap = false
@@ -98,7 +96,6 @@ export async function createDataExportWriters({
     async close() {
       await write(mapsJson, ']')
       await write(mapsGeojson, ']}')
-      await write(mapsFlattenedGeojson, ']}')
       await write(annotationsJson, ']}')
 
       await Promise.all([
@@ -106,7 +103,7 @@ export async function createDataExportWriters({
         close(mapsNdjson),
         close(mapsGeojson),
         close(mapsGeojsonl),
-        close(mapsFlattenedGeojson),
+        flattened.close(),
         close(annotationsJson)
       ])
 
@@ -118,6 +115,30 @@ export async function createDataExportWriters({
       }
 
       await writeFilesManifest(outputDirectory, includeDomainCounts)
+    }
+  }
+}
+
+async function createFlattenedGeojsonWriter(
+  outputDirectory: string
+): Promise<DataExportWriters> {
+  const stream = createWriteStream(
+    join(outputDirectory, 'maps-flattened.geojson')
+  )
+  await write(stream, '{"type":"FeatureCollection","features":[')
+  let separator = ''
+
+  return {
+    async writeMap(map) {
+      await write(
+        stream,
+        `${separator}${JSON.stringify(generateFlattenedFeature(map))}`
+      )
+      separator = ','
+    },
+    async close() {
+      await write(stream, ']}')
+      await close(stream)
     }
   }
 }

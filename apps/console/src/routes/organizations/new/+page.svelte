@@ -1,15 +1,17 @@
 <script lang="ts">
+  import { Button } from '@allmaps/ui/button'
+  import { Input } from '@allmaps/ui/input'
   import { submitRemoteFormWithoutReset } from '$lib/remote-form.js'
-  import { routes } from '$lib/routes.js'
+  import DetailHeading from '$lib/components/DetailHeading.svelte'
+  import { directoryBack } from '$lib/directory-navigation.js'
   import { createOrganizationForm } from '../organizations.remote.js'
 
+  const back = $derived(directoryBack('/organizations'))
   const slugPattern = String.raw`^[a-z](?:[a-z0-9\-]*[a-z0-9])?$`
 </script>
 
 <div class="max-w-2xl mx-auto px-4 py-8">
-  <div class="mb-8">
-    <h1 class="text-3xl font-bold">Create New Organization</h1>
-  </div>
+  <DetailHeading {back} title="Create organization" />
 
   {#if createOrganizationForm.result}
     <div
@@ -24,6 +26,7 @@
       {...createOrganizationForm.enhance(submitRemoteFormWithoutReset)}
       class="space-y-4"
     >
+      <input type="hidden" name="returnTo" value={back.href} />
       <div>
         <label
           for="orgName"
@@ -31,12 +34,11 @@
         >
           Organization Name
         </label>
-        <input
+        <Input
           id="orgName"
           type="text"
           name="name"
           required
-          class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder="New Organization"
         />
       </div>
@@ -47,13 +49,12 @@
         >
           Slug (URL-friendly identifier)
         </label>
-        <input
+        <Input
           id="orgSlug"
           type="text"
           name="slug"
           required
           pattern={slugPattern}
-          class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder="new-organization"
         />
         <p class="mt-1 text-sm text-gray-500">
@@ -61,22 +62,17 @@
         </p>
       </div>
 
-      <div class="flex gap-3 justify-end mt-6">
-        <a
-          href={routes.organizations()}
-          class="px-4 py-2 bg-gray-200 text-gray-800 rounded hover:bg-gray-300 transition inline-block"
-        >
-          Cancel
-        </a>
-        <button
+      <div class="flex flex-wrap gap-3 justify-end mt-6">
+        <Button href={back.href}>Cancel</Button>
+        <Button
           type="submit"
-          class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition disabled:opacity-50"
+          variant="primary"
           disabled={!!createOrganizationForm.pending}
         >
           {createOrganizationForm.pending
             ? 'Creating...'
             : 'Create Organization'}
-        </button>
+        </Button>
       </div>
     </form>
   </div>

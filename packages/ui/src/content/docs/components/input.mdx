@@ -1,0 +1,40 @@
+---
+title: Input
+description: Enter a single line of text in an Allmaps form.
+sections: [Playground, Usage, Props]
+---
+
+import UsageCode from '../../../starlight/components/UsageCode.astro'
+import ComponentPage from '../../../starlight/components/ComponentPage.astro'
+import InputPlayground, {
+  formatUsage
+} from '../../../starlight/components/InputPlayground.svelte'
+
+<ComponentPage>
+<div slot="playground">
+
+<InputPlayground client:load />
+
+</div>
+<div slot="usage">
+
+Use a visible label or supply an accessible name with `aria-label`. Bind `value` to keep application state in sync, or provide `defaultValue` for a field that resets with its form.
+
+<UsageCode live code={formatUsage()} />
+
+</div>
+<div slot="props">
+
+| Prop                   | Behavior                                                                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------------------- |
+| `value`                | Bind the current text with `bind:value`.                                                              |
+| `defaultValue`         | Set the initial and reset value.                                                                      |
+| `onValueChange`        | Receive the next text and change details. Call `details.cancel()` to reject a change.                 |
+| `disabled`, `readOnly` | Disable the field or keep it selectable without allowing edits.                                       |
+| `ref`                  | Bind the native input element with `bind:ref`.                                                        |
+| `controller`           | Pass a controller from `createInputController()` in `@allmaps/ui/input` to focus or update the field. |
+
+Native attributes such as `name`, `type`, `autocomplete`, `placeholder` and `required` pass through to the input.
+
+</div>
+</ComponentPage>

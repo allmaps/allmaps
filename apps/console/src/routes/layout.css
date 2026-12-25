@@ -1,3 +1,34 @@
+@layer ui-sdk;
+
 @import '@allmaps/tailwind';
 
 @config '../../tailwind.config.ts';
+
+@keyframes compact-directory {
+  from {
+    width: 13.75rem;
+  }
+  to {
+    width: 8.25rem;
+  }
+}
+
+@utility scrollable-directory {
+  & tr > :first-child {
+    @apply sticky start-0 z-10 bg-inherit;
+  }
+
+  /* With table-fixed the first heading sets the width for the whole column. */
+  & thead th:first-child {
+    width: 9rem;
+
+    @supports (animation-timeline: scroll(inline)) and
+      (animation-range: 0px 1px) {
+      @media (prefers-reduced-motion: no-preference) {
+        animation: compact-directory auto linear both;
+        animation-timeline: scroll(nearest inline);
+        animation-range: 0px 5.5rem;
+      }
+    }
+  }
+}

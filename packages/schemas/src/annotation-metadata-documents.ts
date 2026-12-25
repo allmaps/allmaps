@@ -107,6 +107,27 @@ const fields: Field[] = [
       'URL identifying the Allmaps Annotation Page for this Manifest.'
   },
   {
+    path: 'analysis',
+    term: terms + 'analysis',
+    label: 'Map analysis',
+    description:
+      'Summary of georeferencing checks for the current map revision. Omitted until a result is available.'
+  },
+  {
+    path: 'analysis.warnings',
+    term: terms + 'warningCode',
+    label: 'Warning code',
+    description:
+      'Distinct warning codes reported by the analyzer. The array is empty when there are no warnings.'
+  },
+  {
+    path: 'analysis.errors',
+    term: terms + 'errorCode',
+    label: 'Error code',
+    description:
+      'Distinct error codes reported by the analyzer. The array is empty when there are no errors.'
+  },
+  {
     path: 'prominentColors',
     term: terms + 'prominentColors',
     label: 'Prominent colors',

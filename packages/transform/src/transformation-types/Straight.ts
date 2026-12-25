@@ -5,7 +5,10 @@ import { BaseTransformation } from './BaseTransformation.js'
 
 import type { Point } from '@allmaps/types'
 
-import type { StraightMeasures } from '../shared/types.js'
+import type {
+  StraightMeasures,
+  TransformationDataAsFloat64Array
+} from '../shared/types.js'
 
 export class Straight extends BaseTransformation {
   weightsArrays?: [number[], number[]]
@@ -67,19 +70,19 @@ export class Straight extends BaseTransformation {
   }
 
   // Evaluate the transformation function at a new point
-  evaluateFunction(newSourcePoint: Point): Point {
+  evaluateTransformation(sourceNewPoint: Point): Point {
     const { scale, translation } = this.getMeasures()
 
     const newDestinationPoint: Point = [
-      translation[0] + scale * newSourcePoint[0],
-      translation[1] + scale * newSourcePoint[1]
+      translation[0] + scale * sourceNewPoint[0],
+      translation[1] + scale * sourceNewPoint[1]
     ]
 
     return newDestinationPoint
   }
 
   // Evaluate the transformation function's partial derivative to x at a new point
-  evaluatePartialDerivativeX(_newSourcePoint: Point): Point {
+  evaluatePartialDerivativeX(_sourceNewPoint: Point): Point {
     const { scale } = this.getMeasures()
 
     const newDestinationPointPartDerX: Point = [scale, 0]
@@ -88,7 +91,7 @@ export class Straight extends BaseTransformation {
   }
 
   // Evaluate the transformation function's partial derivative to y at a new point
-  evaluatePartialDerivativeY(_newSourcePoint: Point): Point {
+  evaluatePartialDerivativeY(_sourceNewPoint: Point): Point {
     const { scale } = this.getMeasures()
 
     const newDestinationPointPartDerY: Point = [0, scale]
@@ -96,16 +99,24 @@ export class Straight extends BaseTransformation {
     return newDestinationPointPartDerY
   }
 
-  getTransformationDataAsFloat64Array(): {
-    weights: Float64Array
-    sourcePoints: Float64Array
-  } {
+  getTransformationDataAsFloat64Array(): TransformationDataAsFloat64Array {
     const { scale, translation } = this.getMeasures()
 
-    // Straight: [tx, ty, scale]
+    // Straight: [tx, ty, scale], absolute (not solved on translated points)
     return {
       weights: new Float64Array([translation[0], translation[1], scale]),
-      sourcePoints: new Float64Array(0)
+      sourcePoints: new Float64Array(0),
+      sourceMidPoint: new Float64Array([0, 0]),
+      destinationMidPoint: new Float64Array([0, 0])
     }
+  }
+
+  getInverseTransformation(): Straight {
+    const { scale, translation } = this.getMeasures()
+
+    return new Straight(this.destinationPoints, this.sourcePoints, {
+      scale: 1 / scale,
+      translation: scalePoint(translation, -1 / scale)
+    })
   }
 }

@@ -29,13 +29,13 @@
     "cors": "^2.8.5",
     "diff-match-patch": "^1.0.5",
     "drizzle-orm": "catalog:",
-    "express": "^5.1",
+    "express": "^5.3.0",
     "json0-ot-diff": "^1.1.2",
     "lodash-es": "catalog:",
     "ot-json1": "catalog:",
     "ramda": "^0.29.0",
     "sharedb": "catalog:",
-    "ws": "^8.13.0",
+    "ws": "^8.23.2",
     "zod": "catalog:"
   },
   "devDependencies": {

@@ -187,6 +187,10 @@ test('annotation metadata has its own node and identifies nested pages by IRI', 
             ],
             thumbnail: [{ id: thumbnail, type: 'Image' }]
           },
+          analysis: {
+            warnings: ['polynomial1sheartoohigh'],
+            errors: ['gcpgeorepeatedpoint']
+          },
           prominentColors: [{ rgb: [228, 210, 178], share: 0.821 }],
           year: 1905,
           scale: 4.87,
@@ -219,6 +223,14 @@ test('annotation metadata has its own node and identifies nested pages by IRI', 
                     }))
                   }
                 ]
+              }
+            ],
+            [terms + 'analysis']: [
+              {
+                [terms + 'warningCode']: [
+                  { '@value': 'polynomial1sheartoohigh' }
+                ],
+                [terms + 'errorCode']: [{ '@value': 'gcpgeorepeatedpoint' }]
               }
             ],
             [terms + 'prominentColors']: [

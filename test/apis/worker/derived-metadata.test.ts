@@ -4,8 +4,8 @@ import { expect, it, vi } from 'vitest'
 
 import { schema } from '@allmaps/db'
 import { generateChecksum, generateId } from '../../../packages/id/src/index.ts'
-import { deriveMetadata } from '../../../workers/iiif-processing/src/derive-metadata.ts'
-import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
+import { deriveMetadata } from '../../../workers/processing/src/derive-metadata.ts'
+import { importResource } from '../../../workers/processing/src/import-resource.ts'
 import { createTestContext } from '../test/helpers/context.ts'
 
 it('derives and refreshes manifest and canvas years from the verified source', async ({

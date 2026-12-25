@@ -1,13 +1,14 @@
 <script lang="ts">
+  import { Button } from '@allmaps/ui/button'
+  import { Input } from '@allmaps/ui/input'
   import { createListForm } from '$lib/lists.remote.js'
   import { submitRemoteFormWithoutReset } from '$lib/remote-form.js'
+  import DetailHeading from '$lib/components/DetailHeading.svelte'
   import { routes } from '$lib/routes.js'
 </script>
 
 <div class="max-w-xl mx-auto px-4 py-8">
-  <div class="mb-8">
-    <h1 class="text-3xl font-bold">New List</h1>
-  </div>
+  <DetailHeading back="/profile/lists" title="New list" />
 
   <div class="bg-white rounded-lg shadow p-6">
     <form
@@ -18,13 +19,12 @@
         <label for="name" class="block text-sm font-medium text-gray-700 mb-1">
           Name <span class="text-red-500">*</span>
         </label>
-        <input
+        <Input
           id="name"
           type="text"
           name="name"
           required
           placeholder="My List"
-          class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
         <p class="mt-1 text-xs text-gray-500">
           Display name. Spaces and capital letters are allowed.
@@ -35,20 +35,15 @@
         <p class="text-sm text-red-600">Could not create list.</p>
       {/if}
 
-      <div class="flex gap-3 pt-2">
-        <button
+      <div class="flex flex-wrap gap-3 pt-2">
+        <Button
           type="submit"
           disabled={!!createListForm.pending}
-          class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+          variant="primary"
         >
           {createListForm.pending ? 'Creating...' : 'Create List'}
-        </button>
-        <a
-          href={routes.profileLists()}
-          class="px-4 py-2 border border-gray-300 rounded hover:bg-gray-50"
-        >
-          Cancel
-        </a>
+        </Button>
+        <Button href={routes.profileLists()}>Cancel</Button>
       </div>
     </form>
   </div>

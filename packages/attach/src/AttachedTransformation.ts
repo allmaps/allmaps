@@ -7,7 +7,8 @@ import {
   multiplyArrayMatrix,
   newArrayMatrix,
   pasteArrayMatrixInPlace,
-  sliceArrayMatrix
+  sliceArrayMatrix,
+  translatePoint
 } from '@allmaps/stdlib'
 import {
   BaseIndependentLinearWeightsTransformation,
@@ -58,7 +59,7 @@ export class AttachedTransformation {
 
   ScpsById: Scp[][]
 
-  destinationPointsArrays: [number[], number[]]
+  translatedDestinationPointsArrays: [number[], number[]]
 
   trailingCumulativeCoefsArrayMatrixSizeById: Map<string, [number, number]>
   coefsArrayMatrices: [number[][], number[][]]
@@ -116,7 +117,8 @@ export class AttachedTransformation {
       )
     )
 
-    this.destinationPointsArrays = this.getDestinationPointsArrays()
+    this.translatedDestinationPointsArrays =
+      this.getTranslatedDestinationPointsArrays()
 
     this.trailingCumulativeCoefsArrayMatrixSizeById = new Map()
     this.coefsArrayMatrices = this.getCoefsArrayMatrices()
@@ -129,23 +131,37 @@ export class AttachedTransformation {
     this.weightsArraysById = new Map()
   }
 
-  getDestinationPointsArrays(): [number[], number[]] {
+  getTranslatedDestinationPointsArrays(): [number[], number[]] {
     // TODO: replace by .values().map() when map on iterator when becomes baseline
-    const destinationPointsArrays: [number[], number[]] = [[], []]
+    const translatedDestinationPointsArrays: [number[], number[]] = [[], []]
     this.transformationsById.forEach((transformation) => {
       const transformationDestinationPointsArrays =
-        transformation.getDestinationPointsArrays()
-      destinationPointsArrays[0].push(
+        transformation.getTranslatedDestinationPointsArrays()
+      translatedDestinationPointsArrays[0].push(
         ...transformationDestinationPointsArrays[0]
       )
-      destinationPointsArrays[1].push(
+      translatedDestinationPointsArrays[1].push(
         ...transformationDestinationPointsArrays[1]
       )
     })
-    destinationPointsArrays[0].push(...Array(this.attachments.length).fill(0))
-    destinationPointsArrays[1].push(...Array(this.attachments.length).fill(0))
+    // The rest of the arrays are not zero's,
+    // but contain the respective destiation midpoint offsets
+    for (const [scp0, scp1] of this.attachments) {
+      const t0 = this.transformationsById.get(scp0.transformationId)
+      const t1 = this.transformationsById.get(scp1.transformationId)
+      if (!t0 || !t1) {
+        throw new Error('Transformation not found for attachment.')
+      }
 
-    return destinationPointsArrays
+      translatedDestinationPointsArrays[0].push(
+        t1.destinationMidPoint[0] - t0.destinationMidPoint[0]
+      )
+      translatedDestinationPointsArrays[1].push(
+        t1.destinationMidPoint[1] - t0.destinationMidPoint[1]
+      )
+    }
+
+    return translatedDestinationPointsArrays
   }
 
   getCoefsArrayMatrices(): [number[][], number[][]] {
@@ -194,7 +210,7 @@ export class AttachedTransformation {
       ]
     }
 
-    // Add each attachment as a row with the source point coefs arrays
+    // Add each attachment as a row with the translated source point coefs arrays
     // for both of its transformations, in their corresponding column locations
     for (const attachment of this.attachments) {
       const transformation0 = this.transformationsById.get(
@@ -214,10 +230,22 @@ export class AttachedTransformation {
         )
       }
 
-      const attachementSourcePointCoefsArray0 =
-        transformation0?.getSourcePointCoefsArray(attachment[0].source)
-      const attachementSourcePointCoefsArray1 =
-        transformation1?.getSourcePointCoefsArray(attachment[1].source)
+      const attachementTranslatedSourcePointCoefsArray0 =
+        transformation0?.getTranslatedSourcePointCoefsArray(
+          translatePoint(
+            attachment[0].source,
+            transformation0.sourceMidPoint,
+            'subtract'
+          )
+        )
+      const attachementTranslatedSourcePointCoefsArray1 =
+        transformation1?.getTranslatedSourcePointCoefsArray(
+          translatePoint(
+            attachment[1].source,
+            transformation1.sourceMidPoint,
+            'subtract'
+          )
+        )
 
       const trailingCumulativeCoefsArrayMatrixSize0 =
         this.trailingCumulativeCoefsArrayMatrixSizeById.get(
@@ -242,13 +270,13 @@ export class AttachedTransformation {
         coefsArrayMatrix,
         trailingCumulativeCoefsArrayMatrixSize[0],
         trailingCumulativeCoefsArrayMatrixSize0[1],
-        [attachementSourcePointCoefsArray0]
+        [attachementTranslatedSourcePointCoefsArray0]
       )
       pasteArrayMatrixInPlace(
         coefsArrayMatrix,
         trailingCumulativeCoefsArrayMatrixSize[0],
         trailingCumulativeCoefsArrayMatrixSize1[1],
-        multiplyArrayMatrix([attachementSourcePointCoefsArray1], -1)
+        multiplyArrayMatrix([attachementTranslatedSourcePointCoefsArray1], -1)
       )
       trailingCumulativeCoefsArrayMatrixSize = [
         trailingCumulativeCoefsArrayMatrixSize[0] + 1,
@@ -263,7 +291,7 @@ export class AttachedTransformation {
   solve() {
     this.weightsArrays = solveIndependentlyPseudoInverse(
       this.coefsArrayMatrix,
-      this.destinationPointsArrays
+      this.translatedDestinationPointsArrays
     )
 
     this.processWeightsArrays()
@@ -322,7 +350,7 @@ export class AttachedTransformation {
     )
   }
 
-  evaluateFunction(newSourcePoint: Point, id: string): Point {
+  evaluateTransformation(sourceNewPoint: Point, id: string): Point {
     if (!this.weightsArrays) {
       this.solve()
     }
@@ -332,7 +360,7 @@ export class AttachedTransformation {
       throw new Error(`Transformation not found for transformationId ${id}.`)
     }
 
-    return transformation.evaluateFunction(newSourcePoint)
+    return transformation.evaluateTransformation(sourceNewPoint)
   }
 
   /**
@@ -373,7 +401,7 @@ export class AttachedTransformation {
 
     // Evaluate all points to evaluate
     spForEvaluation.forEach((sourcePoint) => {
-      sourcePoint.destination = this.evaluateFunction(
+      sourcePoint.destination = this.evaluateTransformation(
         sourcePoint.source,
         sourcePoint.transformationId
       )
@@ -447,6 +475,7 @@ export class AttachedTransformation {
    * or specifically set the option 'useMapTransformationTypes' to true to use the type defined in the Georeferenced Map.
    *
    * @param georeferencedMaps - Georeferenced Maps
+   * @param rcps - Resource Control Points
    * @param options - Options, including Projected GCP Transformer Options, and a transformation type to overrule the type defined in the Georeferenced Map
    * @returns {AttachedTransformation}
    */
