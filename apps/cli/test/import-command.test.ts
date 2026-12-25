@@ -102,3 +102,30 @@ test('dry-run prints only selected URLs and skips the credential store', async (
   expect(fetchFn).toHaveBeenCalledTimes(1)
   expect(stdout.mock.calls).toEqual([[`${sourceUrl}/1`]])
 })
+
+test('counts equivalent manifest URLs only once toward --limit', async () => {
+  const ids = [
+    'https://EXAMPLE.org/a',
+    'https://example.org/a',
+    'https://example.org/b',
+    'https://example.org/c'
+  ]
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      id: sourceUrl,
+      type: 'Collection',
+      items: ids.map((id) => ({ id, type: 'Manifest' }))
+    })
+  )
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const stdout = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+  await importIiif().parseAsync([sourceUrl, '--dry-run', '--limit', '2'], {
+    from: 'user'
+  })
+
+  expect(stdout.mock.calls).toEqual([
+    ['https://example.org/a'],
+    ['https://example.org/b']
+  ])
+})

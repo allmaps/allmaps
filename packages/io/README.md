@@ -168,7 +168,7 @@ MIT
 ###### Type
 
 ```ts
-'qgis' | 'arcgis-csv' | 'arcgis-tsv' | 'gdal'
+'arcgis-csv' | 'arcgis-tsv' | 'gdal' | 'qgis'
 ```
 
 ### `GcpFileFormatWithResourceYAxisUp`
@@ -176,7 +176,7 @@ MIT
 ###### Type
 
 ```ts
-'qgis' | 'arcgis-csv' | 'arcgis-tsv'
+'arcgis-csv' | 'arcgis-tsv' | 'qgis'
 ```
 
 ### `GcpResourceOrigin`
@@ -184,7 +184,7 @@ MIT
 ###### Type
 
 ```ts
-'top-left' | 'bottom-left'
+'bottom-left' | 'top-left'
 ```
 
 ### `GcpResourceYAxis`
@@ -192,7 +192,7 @@ MIT
 ###### Type
 
 ```ts
-'up' | 'down'
+'down' | 'up'
 ```
 
 ### `generateCheckCommand(command, message)`
@@ -218,7 +218,7 @@ and will be infered from the map by default.
 
 ###### Parameters
 
-* `map` (`{ type: "GeoreferencedMap"; resource: { id: string; type: "ImageService1" | "ImageService2" | "ImageService3" | "Canvas"; height?: number | undefined; width?: number | undefined; partOf?: Array<PartOfItemType> | undefined; provider?: Array<{ ...; }> | undefined; }; ... 8 more ...; _allmaps?: unknown; }`)
+* `map` (`{ '@context'?: "https://schemas.allmaps.org/map/2/context.json" | undefined; type: "GeoreferencedMap"; id?: string | undefined; created?: string | undefined; modified?: string | undefined; ... 5 more ...; _allmaps?: unknown; }`)
 * `options?` (`  | Partial<{
         gcpFileFormat: GcpFileFormat
         gcpResourceYAxis: GcpResourceYAxis
@@ -239,7 +239,7 @@ and will be infered from the map by default.
 
 ###### Parameters
 
-* `maps` (`Array<{ type: "GeoreferencedMap"; resource: { id: string; type: "ImageService1" | "ImageService2" | "ImageService3" | "Canvas"; height?: number | undefined; width?: number | undefined; partOf?: Array<PartOfItemType> | undefined; provider?: Array<{ ...; }> | undefined; }; ... 8 more ...; _allmaps?: unknown; }>`)
+* `maps` (`Array<{ '@context'?: "https://schemas.allmaps.org/map/2/context.json" | undefined; type: "GeoreferencedMap"; id?: string | undefined; created?: string | undefined; modified?: string | undefined; ... 5 more ...; _allmaps?: unknown; }>`)
 * `options?` (`  | Partial<{
         projectedTransformers: ProjectedGcpTransformer[]
         imageFilenames: {[key: string]: string}

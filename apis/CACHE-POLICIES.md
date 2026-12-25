@@ -20,6 +20,27 @@ until it has an explicit cache decision. Mutation routes are enumerated too.
 - Elevated limits and organization member/admin representations retain their
   existing private policies, in addition to the credential safeguard.
 
+## Rate limits on uncached reads
+
+The Workers check GET and HEAD requests after the public cache lookup and
+before opening a database connection. Cache hits, authentication endpoints,
+internal routes, writes and preflight requests are excluded.
+
+- Annotations `/?url=…` has a separate limit of 20 requests per minute per IP.
+  Excess requests receive HTTP 429 with `Retry-After: 60` before the external
+  IIIF fetch. Clients that know the Allmaps ID can use the resource URL directly.
+- Other reads share a threshold of 120 requests per minute per IP across REST
+  and Annotations. Exceeding it only logs `Uncached API read threshold exceeded`.
+  To watch live, run `pnpm exec wrangler tail --search "Uncached API read threshold exceeded"`
+  from either API directory. Add `--env dev` for development. Stored Worker logs
+  remain disabled.
+
+[Cloudflare rate limit counters](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+are approximate and local to each Cloudflare location. Both Workers use the
+same read namespace within each environment. Development and production use
+separate namespaces. Requests proceed when `CF-Connecting-IP` is absent or
+the binding fails.
+
 ## Public TTLs
 
 | Preset | Browser max-age | Shared s-maxage | stale-while-revalidate |
@@ -48,6 +69,7 @@ served under these public policies.
 | `/projections`, `/projections/:projectionId`                                                                                   | long                                       |
 | `/images/random`, `/canvases/random`, `/manifests/random`                                                                      | private, no-store                          |
 | `/lists`, `/lists/:listId`, `/users`, `/users/:userId`, `/organizations/:organizationId/users`                                 | private, no-store                          |
+| `/statistics`, `/statistics/*`, `/organizations/:organizationId/statistics`, `/organizations/:organizationId/statistics/history`| private, no-store                          |
 | All POST/PUT/PATCH/DELETE routes, including hidden IIIF PUT routes                                                             | private, no-store                          |
 
 ## Annotations endpoints
@@ -59,6 +81,7 @@ served under these public policies.
 | `/maps`, `/maps.geojson`                                                                               | short                               |
 | `/maps/:mapId` (including `@checksum` and `.geojson`)                                                  | medium                              |
 | `/images/:imageId` (including `@imageChecksum` and `.geojson`)                                         | medium                              |
+| `/images/:imageId` alias redirect (including `.geojson`)                                               | private, no-store                   |
 | `/canvases/:canvasId`, `/manifests/:manifestId`, `/organizations/:organizationSlug[.geojson]`          | medium                              |
 | `/maps/random`                                                                                         | private, no-store                   |
 | `/@:username/lists`, `/@:username/lists/:listId`, `/@:username/lists/:listId/georeference-annotations` | private, no-store                   |
@@ -89,7 +112,7 @@ headers, errors, and request cache-bypass directives also prevent shared reuse.
 
 Cache keys preserve the exact path and complete query string, representation,
 Origin, Accept and Accept-Encoding headers, host, and API/version namespace. The namespaces are
-`rest-v7` and `annotations-v6`; bump them if response semantics or visibility
+`rest-v7` and `annotations-v7`; bump them if response semantics or visibility
 rules change. Cache failures fall back to the handler. Writes and socket cleanup
 run through `waitUntil`. Responses report `X-Allmaps-Cache: HIT|MISS|BYPASS`.
 

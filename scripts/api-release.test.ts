@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
+import { readWorkerConfiguration } from './hyperdrive-config.ts'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import {
@@ -34,9 +36,7 @@ const environment = {
 const noSleep = async () => {}
 const developmentHyperdriveId = '1'.repeat(32)
 const productionHyperdriveId = '2'.repeat(32)
-const readFixtureConfig = (
-  api: 'rest' | 'annotations' | 'iiif-processing'
-) => ({
+const readFixtureConfig = (api: 'rest' | 'annotations' | 'processing') => ({
   name: api,
   hyperdrive: [{ binding: 'HYPERDRIVE', id: productionHyperdriveId }],
   env: {
@@ -175,11 +175,11 @@ test('only branch pushes and manual branch releases can select deployment target
   assert.deepEqual(releaseTarget(environment).workers, [
     'rest-develop',
     'annotations-develop',
-    'iiif-processing-develop'
+    'processing-develop'
   ])
   assert.deepEqual(
     releaseTarget({ ...environment, GITHUB_REF: 'refs/heads/main' }).workers,
-    ['rest', 'annotations', 'iiif-processing']
+    ['rest', 'annotations', 'processing']
   )
   for (const ref of [
     'refs/heads/auto-migrate',
@@ -284,19 +284,50 @@ test('preflight permits unrelated changes after the tested commit and rejects st
   )
 })
 
-const versionId = 'c41b92af-7c88-4ff7-acb5-b0546ad57e56'
-
-function recordUpload(outputFile: string | undefined) {
-  assert.ok(outputFile)
-  writeFileSync(
-    outputFile,
-    [
-      JSON.stringify({ type: 'wrangler-session' }),
-      JSON.stringify({ type: 'version-upload', version_id: versionId }),
-      ''
-    ].join('\n')
+test('REST targets separate interactive and bulk Workflows in both environments', () => {
+  const config = readWorkerConfiguration(
+    new URL('../workers/processing/wrangler.jsonc', import.meta.url)
   )
-}
+  const rest = readWorkerConfiguration(
+    new URL('../apis/rest/wrangler.jsonc', import.meta.url)
+  )
+  for (const [target, producer, suffix] of [
+    [config, rest, ''],
+    [config.env?.dev, rest.env?.dev, '-dev']
+  ] as const) {
+    const interactive = 'processing-interactive' + suffix
+    const bulk = 'processing-bulk' + suffix
+    assert.deepEqual(producer?.queues?.producers, [
+      { binding: 'INTERACTIVE_QUEUE', queue: interactive },
+      { binding: 'BULK_QUEUE', queue: bulk }
+    ])
+    for (const [name, queueBinding, workflowBinding, className] of [
+      [
+        interactive,
+        'INTERACTIVE_QUEUE',
+        'INTERACTIVE_WORKFLOW',
+        'InteractiveProcessing'
+      ],
+      [bulk, 'BULK_QUEUE', 'BULK_WORKFLOW', 'BulkProcessing']
+    ]) {
+      const queue = target?.queues?.producers?.find(
+        ({ binding }) => binding === queueBinding
+      )
+      assert.equal(queue?.queue, name)
+      const consumer = target?.queues?.consumers?.find(
+        ({ queue }) => queue === name
+      )
+      assert.equal(consumer?.dead_letter_queue, name + '-dead')
+      const workflow = target?.workflows?.find(
+        ({ binding }) => binding === workflowBinding
+      )
+      assert.equal(workflow?.name, name)
+      assert.equal(workflow?.class_name, className)
+      const limit = workflow?.concurrency?.limit
+      assert.ok(limit && Number.isSafeInteger(limit) && limit > 0)
+    }
+  }
+})
 
 for (const branch of ['develop', 'main']) {
   test(`${branch} deploy uses the checkout, selects the right Workers and waits for the submitted Railway deployment`, async () => {
@@ -308,9 +339,8 @@ for (const branch of ['develop', 'main']) {
         ...environment,
         GITHUB_REF: `refs/heads/${branch}`
       },
-      async (args, env) => {
+      async (args) => {
         commands.push(args)
-        if (args.includes('upload')) recordUpload(env.WRANGLER_OUTPUT_FILE_PATH)
         return args.includes('up')
           ? JSON.stringify({ deploymentId: 'submitted-deployment' })
           : ''
@@ -325,16 +355,26 @@ for (const branch of ['develop', 'main']) {
       noSleep
     )
     const envArgs = ['--env', branch === 'develop' ? 'dev' : '']
-    const iiif = [
-      '--filter',
-      '@allmaps/iiif-processing',
-      'exec',
-      'wrangler',
-      'versions'
-    ]
-    assert.deepEqual(commands.slice(0, -1), [
-      [...iiif, 'upload', '--keep-vars', '--tag', 'ci-12345-2', ...envArgs],
-      [...iiif, 'deploy', `${versionId}@100%`, '--yes', ...envArgs],
+    const profile = branch === 'develop' ? '.env.dev' : '.env.production'
+    const { THUMBNAILS_ENABLED, PUBLIC_IMPERSONATION_ORIGIN } = parseEnv(
+      readFileSync(new URL('../' + profile, import.meta.url), 'utf8')
+    )
+    if (branch === 'develop') assert.ok(PUBLIC_IMPERSONATION_ORIGIN)
+    else assert.equal(PUBLIC_IMPERSONATION_ORIGIN, undefined)
+    assert.deepEqual(commands.slice(0, -2), [
+      [
+        '--filter',
+        '@allmaps/processing',
+        'exec',
+        'wrangler',
+        'deploy',
+        '--keep-vars',
+        '--tag',
+        'ci-12345-2',
+        '--var',
+        'THUMBNAILS_ENABLED:' + THUMBNAILS_ENABLED,
+        ...envArgs
+      ],
       ...['@allmaps/api-rest', '@allmaps/api-annotations'].map((workspace) => [
         '--filter',
         workspace,
@@ -342,14 +382,33 @@ for (const branch of ['develop', 'main']) {
         'wrangler',
         'deploy',
         '--keep-vars',
+        ...(workspace === '@allmaps/api-rest' && branch === 'develop'
+          ? [
+              '--var',
+              'PUBLIC_IMPERSONATION_ORIGIN:' + PUBLIC_IMPERSONATION_ORIGIN
+            ]
+          : []),
         ...envArgs
       ])
     ])
-    assert.ok(commands[4].includes('@railway/cli@5.71.0'))
-    assert.ok(commands[4].includes(`Allmaps ${branch} ${sha}`))
-    assert.ok(commands[4].includes('--project'))
-    assert.ok(commands[4].includes('--environment'))
-    assert.ok(commands[4].includes('--service'))
+    const [setFlag, upload] = commands.slice(-2)
+    assert.deepEqual(setFlag.slice(3), [
+      'variable',
+      'set',
+      'THUMBNAILS_ENABLED=' + THUMBNAILS_ENABLED,
+      '--skip-deploys',
+      '--project',
+      environment.RAILWAY_PROJECT_ID,
+      '--environment',
+      environment.RAILWAY_ENVIRONMENT_ID,
+      '--service',
+      environment.RAILWAY_SERVICE_ID
+    ])
+    assert.ok(upload.includes('@railway/cli@5.71.0'))
+    assert.ok(upload.includes(`Allmaps ${branch} ${sha}`))
+    assert.ok(upload.includes('--project'))
+    assert.ok(upload.includes('--environment'))
+    assert.ok(upload.includes('--service'))
     assert.deepEqual(polledIds, ['submitted-deployment'])
     assert.equal(healthUrls.length, 3)
     assert.ok(
@@ -360,60 +419,28 @@ for (const branch of ['develop', 'main']) {
   })
 }
 
-for (const stage of ['upload', 'deploy']) {
-  test(`failed IIIF version ${stage} stops subsequent deployments`, async () => {
-    const commands: string[][] = []
-    await assert.rejects(
-      deploy(
-        environment,
-        async (args, env) => {
-          commands.push(args)
-          if (args.includes(stage)) throw new Error('Worker release failed')
-          if (args.includes('upload'))
-            recordUpload(env.WRANGLER_OUTPUT_FILE_PATH)
-          return ''
-        },
-        success,
-        noSleep
-      ),
-      /Worker release failed/
-    )
-    assert.equal(commands.length, stage === 'upload' ? 1 : 2)
-    assert.ok(
-      commands.every((args) => args.includes('@allmaps/iiif-processing'))
-    )
-  })
-}
-
-test('unusable upload output stops the release before deploying', async () => {
-  const upload = { type: 'version-upload', version_id: versionId }
-  for (const records of [
-    [{ type: 'wrangler-session' }],
-    [{ ...upload, version_id: null }],
-    [{ ...upload, version_id: 'invalid' }],
-    [upload, upload]
-  ]) {
-    const commands: string[][] = []
-    await assert.rejects(
-      deploy(
-        environment,
-        async (args, env) => {
-          commands.push(args)
-          assert.ok(env.WRANGLER_OUTPUT_FILE_PATH)
-          writeFileSync(
-            env.WRANGLER_OUTPUT_FILE_PATH,
-            records.map((record) => JSON.stringify(record)).join('\n')
-          )
-          return ''
-        },
-        success,
-        noSleep
-      ),
-      /Expected one uploaded Worker version ID/
-    )
-    assert.equal(commands.length, 1)
-    assert.ok(commands[0].includes('upload'))
-  }
+test('a failed IIIF deployment stops the release before the other services', async () => {
+  const commands: string[][] = []
+  await assert.rejects(
+    deploy(
+      environment,
+      async (args) => {
+        commands.push(args)
+        throw new Error('Workflow update failed')
+      },
+      success,
+      noSleep
+    ),
+    /Workflow update failed/
+  )
+  assert.equal(commands.length, 1)
+  assert.deepEqual(commands[0].slice(0, 5), [
+    '--filter',
+    '@allmaps/processing',
+    'exec',
+    'wrangler',
+    'deploy'
+  ])
 })
 
 test('missing release configuration fails before any deploy command', async () => {
@@ -554,10 +581,8 @@ test('release configuration normalizes values for HTTP requests and deployment c
   await deploy(
     { ...padded, GITHUB_TOKEN: undefined },
     async (args, commandEnvironment) => {
-      if (args.includes('upload'))
-        recordUpload(commandEnvironment.WRANGLER_OUTPUT_FILE_PATH)
       assert.equal(commandEnvironment.DATABASE_URL, undefined)
-      if (args.includes('up')) {
+      if (args.includes('up') || args.includes('variable')) {
         assert.equal(
           commandEnvironment.RAILWAY_TOKEN,
           environment.RAILWAY_TOKEN

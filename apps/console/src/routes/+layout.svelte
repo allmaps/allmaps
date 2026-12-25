@@ -1,33 +1,30 @@
 <script lang="ts">
-  /* eslint-disable svelte/no-navigation-without-resolve -- breadcrumbs are built from the active route */
+  /* eslint-disable svelte/no-navigation-without-resolve -- links use resolved routes */
+  import './layout.css'
+  import '@allmaps/ui/css/fonts.css'
+
   import { onNavigate } from '$app/navigation'
   import { navigating, page } from '$app/state'
 
+  import { routes } from '$lib/routes.js'
   import favicon from '$lib/assets/favicon.png'
 
-  import { Header } from '@allmaps/ui'
+  import { Logo, PageLoadingBar } from '@allmaps/ui'
 
   import ConsoleUserMenu from '$lib/components/ConsoleUserMenu.svelte'
   import DotsPattern from '$lib/components/DotsPattern.svelte'
 
   import type { Snippet } from 'svelte'
 
-  import './layout.css'
-  import '@allmaps/ui/css/fonts.css'
-
   type Props = {
     children: Snippet
-  }
-
-  type Crumb = {
-    label: string
-    href: string
   }
 
   let { children: pageChildren }: Props = $props()
 
   onNavigate((navigation) => {
     if (
+      navigation.from?.url.pathname === navigation.to?.url.pathname ||
       !document.startViewTransition ||
       document.visibilityState !== 'visible' ||
       navigation.willUnload
@@ -51,108 +48,123 @@
     })
   })
 
-  const listBreadcrumbId = $derived(
-    page.route.id === '/profile/lists/[listId]' ? page.params.listId : null
+  const title = 'Allmaps Console'
+  const description =
+    'Manage your Allmaps profile, import maps and explore statistics for maps, images and IIIF manifests.'
+  const imageAlt =
+    'Allmaps Console with charts and a map of Lynn atlas sheets shaded by ground control point count.'
+  const homeUrl = $derived(new URL('/', page.url).href)
+  const imageUrl = $derived(new URL('/allmaps-console.jpg', page.url).href)
+
+  const showNavigation = $derived(
+    page.data.session?.user && page.data.canViewOrganizations
   )
-  const resolvedListBreadcrumbLabel = $derived(
-    listBreadcrumbId
-      ? page.data.list?.label || page.data.list?.name || 'List'
-      : null
-  )
-
-  const organizationBreadcrumbId = $derived(
-    page.route.id === '/organizations/[organizationId]'
-      ? page.params.organizationId
-      : null
-  )
-  const resolvedOrganizationBreadcrumbLabel = $derived(
-    organizationBreadcrumbId
-      ? page.data.organization?.name || 'Organization'
-      : null
-  )
-
-  const userBreadcrumbId = $derived(
-    page.route.id === '/users/[userId]' ? page.params.userId : null
-  )
-  const resolvedUserBreadcrumbLabel = $derived(
-    userBreadcrumbId
-      ? page.data.user?.name || page.data.user?.email || 'User'
-      : null
-  )
-
-  let crumbs = $derived.by((): Crumb[] => {
-    const segments = page.url.pathname.split('/').filter(Boolean)
-    if (segments.length === 0) {
-      return []
-    }
-
-    const d = page.data
-    const result: Crumb[] = []
-
-    for (let i = 0; i < segments.length; i++) {
-      const seg = segments[i]
-      const href = '/' + segments.slice(0, i + 1).join('/')
-      const prev = segments[i - 1]
-
-      let label: string
-      if (i === 0 && seg === 'cli') label = 'CLI'
-      else if (seg === 'users') label = 'Users'
-      else if (seg === 'organizations') label = 'Organizations'
-      else if (seg === 'profile') label = 'Profile'
-      else if (seg === 'lists') label = 'Lists'
-      else if (seg === 'new') label = 'New'
-      else if (prev === 'users')
-        label = d.isCurrentUser
-          ? 'My Profile'
-          : (resolvedUserBreadcrumbLabel ?? 'User')
-      else if (prev === 'organizations')
-        label = resolvedOrganizationBreadcrumbLabel ?? 'Organization'
-      else if (prev === 'lists') label = resolvedListBreadcrumbLabel ?? 'List'
-      else label = seg
-
-      result.push({ label, href })
-    }
-
-    return result
-  })
 </script>
 
 <svelte:head>
   <link rel="icon" href={favicon} />
-  <title>Allmaps Console</title>
+  <title>{title}</title>
+  <meta name="description" content={description} />
+  <link rel="canonical" href={homeUrl} />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content={title} />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:url" content={homeUrl} />
+  <meta property="og:image" content={imageUrl} />
+  {#if imageUrl.startsWith('https:')}
+    <meta property="og:image:secure_url" content={imageUrl} />
+  {/if}
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content={imageAlt} />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content={title} />
+  <meta name="twitter:description" content={description} />
+  <meta name="twitter:image" content={imageUrl} />
+  <meta name="twitter:image:alt" content={imageAlt} />
 </svelte:head>
 
+{#snippet menuLink(label: string, href: string, current: boolean)}
+  <a
+    {href}
+    aria-current={current ? 'page' : undefined}
+    class="flex min-h-11 items-center font-sans text-sm font-medium whitespace-nowrap text-gray-700 hover:text-pink aria-[current=page]:text-black aria-[current=page]:underline aria-[current=page]:decoration-pink aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-8 @max-[22rem]:text-[0.8125rem]"
+    >{label}</a
+  >
+{/snippet}
+
 <div class="min-h-screen bg-gray-100 flex flex-col h-screen">
-  {#if navigating.to}
-    <div
-      class="fixed inset-x-0 top-0 z-[60] h-0.5 animate-pulse bg-blue-600"
-      role="progressbar"
-      aria-label="Loading page"
-    ></div>
+  {#if navigating.to && navigating.from?.url.pathname !== navigating.to.url.pathname}
+    <PageLoadingBar />
   {/if}
-  <div class="sticky top-0 z-50 bg-white">
-    <Header appName="Console">
-      <div class="flex items-center justify-between w-full gap-3">
-        <div class="flex items-center gap-3 font-sans text-sm">
-          {#each crumbs as crumb, i (crumb.href)}
-            <span class="text-gray-300 select-none">/</span>
-            {#if i < crumbs.length - 1}
-              <a
-                href={crumb.href}
-                class="text-gray-500 hover:text-gray-900 transition whitespace-nowrap"
-                >{crumb.label}</a
-              >
-            {:else}
-              <span class="text-gray-900 font-medium whitespace-nowrap"
-                >{crumb.label}</span
-              >
-            {/if}
-          {/each}
-        </div>
-        <ConsoleUserMenu />
-      </div>
-    </Header>
-  </div>
+  <header class="@container sticky top-0 z-50 bg-white shadow-sm">
+    <div
+      class="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 px-2 @max-[22rem]:gap-x-1 @max-[22rem]:px-1"
+    >
+      <a
+        href={routes.home()}
+        class="col-start-1 row-start-1 flex min-h-12 items-center gap-2 no-underline @max-[22rem]:gap-1"
+      >
+        <div class="w-8 @max-[22rem]:w-7"><Logo /></div>
+        <span
+          class="text-xl font-medium whitespace-nowrap @max-[22rem]:text-lg"
+        >
+          <span class="hidden @min-[40rem]:inline">Allmaps</span>
+          <span class="font-light">Console</span>
+        </span>
+      </a>
+      {#if showNavigation}
+        <nav
+          aria-label="Console"
+          class={[
+            'flex justify-end gap-2 self-stretch @max-[22rem]:gap-1 @min-[24rem]:gap-4 @min-[31rem]:gap-5',
+            page.data.isImpersonating
+              ? page.data.canListUsers
+                ? '@max-[51rem]:col-span-full @max-[51rem]:row-start-2 @max-[51rem]:justify-evenly'
+                : '@max-[32rem]:col-span-full @max-[32rem]:row-start-2 @max-[32rem]:justify-evenly'
+              : page.data.canListUsers
+                ? '@max-[36rem]:col-span-full @max-[36rem]:row-start-2 @max-[36rem]:justify-evenly'
+                : page.data.canListOrganizations &&
+                  '@max-[19rem]:col-span-full @max-[19rem]:row-start-2 @max-[19rem]:justify-evenly'
+          ]}
+        >
+          {@render menuLink('Statistics', routes.home(), page.route.id === '/')}
+          {#if page.data.canListUsers}
+            {@render menuLink(
+              'Users',
+              routes.users(),
+              !!page.route.id?.startsWith('/users') && !page.data.isCurrentUser
+            )}
+          {/if}
+          {#if page.data.canListOrganizations}
+            {@render menuLink(
+              'Organizations',
+              routes.organizations(),
+              !!page.route.id?.startsWith('/organizations')
+            )}
+          {/if}
+          {#if page.data.canViewDomains}
+            {@render menuLink(
+              'Domains',
+              routes.domains(),
+              page.route.id === '/domains'
+            )}
+          {/if}
+          {#if page.data.canImportFromAnyDomain}
+            {@render menuLink(
+              'Import',
+              routes.import(),
+              page.route.id === '/import'
+            )}
+          {/if}
+        </nav>
+      {/if}
+      <ConsoleUserMenu />
+    </div>
+  </header>
   <DotsPattern color="#d1d5db" opacity={0.9}>
     {@render pageChildren()}
   </DotsPattern>

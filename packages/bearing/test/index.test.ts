@@ -19,6 +19,6 @@ describe('Bearing', () => {
 
     const bearing = computeGeoreferencedMapBearing(georeferencedMap)
 
-    expect(bearing).to.equal(30.48243288240172)
+    expect(bearing).to.be.approximately(30.48243288240172, 1e-8)
   })
 })

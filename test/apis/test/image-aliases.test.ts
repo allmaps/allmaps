@@ -1,4 +1,10 @@
-import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
+import {
+  liveMapTarget,
+  resolveMapImages,
+  saveMapsToLive
+} from '@allmaps/api-shared/map-imports'
+import type { ProcessingTask } from '@allmaps/api-shared/processing'
+import { importResource } from '../../../workers/processing/src/import-resource.ts'
 import { generateChecksum } from '../../../packages/id/src/index.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -50,6 +56,7 @@ const infoV2 = (id: string) => ({
   height: 1000
 })
 let context: TestContext
+const messages: ProcessingTask[] = []
 const responses = new Map<string, unknown>()
 
 function addManifest(
@@ -84,7 +91,17 @@ function addManifest(
 }
 
 beforeAll(async () => {
-  context = await createTestContext({ seed: 'demo' })
+  context = await createTestContext({
+    seed: 'demo',
+    processingQueues: {
+      interactive: { sendBatch: vi.fn() },
+      bulk: {
+        async sendBatch(batch) {
+          messages.push(...batch.map((message) => message.body))
+        }
+      }
+    }
+  })
   addManifest(manifestUri, v2, encoded)
   responses.set(encoded + '/info.json', info(canonical))
   responses.set(canonical + '/info.json', info(canonical))
@@ -252,7 +269,7 @@ it('preserves the Canvas resource and control points on save and update without 
   await expectSnapshot(updatedGcps)
 })
 
-it('resolves missing metadata in REST before Live saves or updates the map', async ({
+it('resolves missing metadata before queued map saves and synchronous updates', async ({
   onTestFinished
 }) => {
   const { client, db, env, rest, shareDb } = context
@@ -312,8 +329,14 @@ it('resolves missing metadata in REST before Live saves or updates the map', asy
       body: JSON.stringify([map, { ...map, gcps: map.gcps.slice(0, 3) }])
     })
   )
-  expect(post.status).toBe(200)
-  const [saved] = await post.json()
+  expect(post.status).toBe(202)
+  expect(fetchSpy).not.toHaveBeenCalled()
+  const task = messages.findLast((message) => message.type === 'replace-maps')
+  if (!task) throw new Error('Expected queued map upload')
+  await resolveMapImages(db, task.maps)
+  const savedMaps = await saveMapsToLive(liveMapTarget(env), task.maps)
+  expect(Array.isArray(savedMaps)).toBe(true)
+  const [saved] = savedMaps as { imageId: string; mapIds: string[] }[]
   expect(saved.imageId).toBe(hash(uri))
   expect(saved.mapIds).toHaveLength(2)
   const [mapId] = saved.mapIds
@@ -494,19 +517,28 @@ it('resolves alternate services, preserves pixel coordinates and moves the edite
   expect(await getImageMaps(canonical, 200)).toEqual(currentMaps)
   await getImageMaps(base + '/missing', 404)
 
-  const filtered = await context.annotations.handle(
-    new Request(
-      context.env.PUBLIC_ANNOTATIONS_BASE_URL +
-        '/images/' +
-        hash(v2) +
-        '?minArea=1e20'
+  const images = context.env.PUBLIC_ANNOTATIONS_BASE_URL + '/images/'
+  const alias = await context.annotations.handle(new Request(images + hash(v2)))
+  expect(alias.status).toBe(302)
+  expect(alias.headers.get('Location')).toBe(images + hash(moved))
+  expect(alias.headers.get('Cache-Control')).toBe('private, no-store')
+
+  for (const suffix of ['?minArea=1e20', '.geojson?minArea=1e20&limit=%32']) {
+    const response = await context.annotations.handle(
+      new Request(images + hash(v2) + suffix)
     )
-  )
-  expect(filtered.status).toBe(200)
-  expect(await filtered.json()).toMatchObject({
-    type: 'AnnotationPage',
-    items: []
-  })
+    expect(response.status).toBe(302)
+    const location = response.headers.get('Location')!
+    expect(location).toBe(images + hash(moved) + suffix)
+
+    const current = await context.annotations.handle(new Request(location))
+    expect(current.status).toBe(200)
+    expect(await current.json()).toMatchObject(
+      suffix.startsWith('.geojson')
+        ? { type: 'FeatureCollection', features: [] }
+        : { type: 'AnnotationPage', items: [] }
+    )
+  }
 
   const getStatus = async (uri: string) => {
     const response = await request('/images/' + hash(uri) + '/georeferenced')
@@ -542,6 +574,14 @@ it('resolves alternate services, preserves pixel coordinates and moves the edite
   const historical = await readVersion(savedVersionUrl)
   expect(historical.resource.id).toBe(original.resource.id)
   expect(historical.gcps).toEqual(original.gcps)
+  const historicalGeoJson = await context.annotations.handle(
+    new Request(savedVersionUrl + '.geojson')
+  )
+  expect(historicalGeoJson.status).toBe(200)
+  expect(await historicalGeoJson.json()).toMatchObject({
+    type: 'FeatureCollection',
+    features: [expect.any(Object)]
+  })
 
   const snapshots = await context.client.query<{
     doc_id: string
@@ -924,6 +964,41 @@ it('migrates an unopened manifest image using its service dimensions', async () 
   expect((await record.json()).canvases[0].images).toMatchObject([
     { uri: destination }
   ])
+})
+
+it('resolves a shared service by manifest ID, then canvas ID', async () => {
+  const { db } = context
+  const shared = base + '/2/shared'
+  responses.set(shared + '/info.json', infoV2(shared))
+  await db.insert(schema.manifests).values([
+    { id: 'manifest-a', uri: base + '/manifest-a' },
+    { id: 'manifest-b', uri: base + '/manifest-b' }
+  ])
+
+  // Insert the winning group last, with the lowest canvas ID in another manifest.
+  for (const [manifestId, canvasId] of [
+    ['manifest-b', 'canvas-1'],
+    ['manifest-a', 'canvas-3'],
+    ['manifest-a', 'canvas-2']
+  ]) {
+    const preferred = base + '/3/' + canvasId
+    responses.set(preferred + '/info.json', info(preferred))
+    await db.insert(schema.canvases).values({
+      id: canvasId,
+      uri: base + '/' + canvasId,
+      width: 1000,
+      height: 1000
+    })
+    await db.insert(schema.manifestsToCanvases).values({
+      manifestId,
+      canvasId,
+      imageServiceUris: [preferred, shared]
+    })
+  }
+
+  expect((await resolveImageServices(db, [shared])).uri).toBe(
+    base + '/3/canvas-2'
+  )
 })
 
 it('keeps both HTTPS image services in the publisher group and skips an FTP alternate', async () => {

@@ -21,6 +21,7 @@ import Screenshot from '$lib/components/Screenshot.svelte'
 import Modal from '$lib/components/Modal.svelte'
 import MovingMapsBackground from '$lib/components/MovingMapsBackground.svelte'
 import NorthArrow from './components/NorthArrow.svelte'
+import PageLoadingBar from '$lib/components/PageLoadingBar.svelte'
 import Popover from './components/Popover.svelte'
 import ProjectionPicker from '$lib/components/ProjectionPicker.svelte'
 import Select from '$lib/components/Select.svelte'
@@ -46,8 +47,12 @@ import Projective from '$lib/components/icons/transformations/Projective.svelte'
 import Straight from '$lib/components/icons/transformations/Straight.svelte'
 import ThinPlateSpline from '$lib/icons/transformations/ThinPlateSpline.svelte'
 
+export { Dropzone } from './dropzone.js'
+export { SegmentedControl } from './segmented-control.js'
 export { Toggle, type Rounded } from './toggle.js'
 export { StarToggle } from './star-toggle.js'
+export { Input } from './input.js'
+export { DatePicker } from './date-picker.js'
 export { OTPInput } from './otp-input.js'
 export { ListDialog } from './list-dialog.js'
 export type { ListDialogItem, ListDialogState } from './list-dialog.js'
@@ -77,6 +82,7 @@ export {
   Modal,
   MovingMapsBackground,
   NorthArrow,
+  PageLoadingBar,
   Popover,
   ProjectionPicker,
   Select,

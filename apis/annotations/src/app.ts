@@ -185,7 +185,7 @@ export function createApp(env: AnnotationsEnv, betterAuth: BetterAuthContext) {
         detail: {
           summary: 'Allmaps Annotations API',
           description:
-            'Use `GET /` for the API version and documentation links. With a `url` parameter, Allmaps reads the public IIIF document and returns a `301` redirect to its annotations endpoint, preserving the map filters. For example, `GET /?url=https%3A%2F%2Fark.digitalcommonwealth.org%2Fark%3A%2F50959%2Fdj530101x%2Fmanifest&limit=3`.',
+            'Use `GET /` for the API version and documentation links. With a `url` parameter, Allmaps reads the public IIIF document and returns a `301` redirect to its annotations endpoint, preserving the map filters. URL resolution is limited to 20 requests per minute per IP address. On HTTP 429, wait for the number of seconds in the `Retry-After` header. For example, `GET /?url=https%3A%2F%2Fark.digitalcommonwealth.org%2Fark%3A%2F50959%2Fdj530101x%2Fmanifest&limit=3`.',
           tags: ['API']
         }
       }

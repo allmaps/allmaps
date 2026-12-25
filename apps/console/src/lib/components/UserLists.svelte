@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button } from '@allmaps/ui/button'
   import { routes } from '$lib/routes.js'
 
   import type { ListSummary } from '$lib/types.js'
@@ -13,12 +14,7 @@
 <div class="bg-white rounded-lg shadow p-6">
   <div class="flex items-center justify-between mb-4">
     <h2 class="text-xl font-semibold">My Lists</h2>
-    <a
-      href={routes.newProfileList()}
-      class="text-sm px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700"
-    >
-      New List
-    </a>
+    <Button href={routes.newProfileList()} variant="primary">New List</Button>
   </div>
   {#if lists.length === 0}
     <p class="text-sm text-gray-500 italic">No lists yet.</p>

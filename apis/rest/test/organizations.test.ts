@@ -74,12 +74,11 @@ function setup(
       callback(db),
     select: () => ({
       from: (table: unknown) => ({
-        where: async () =>
-          table === authSchema.organizations
-            ? state.organization
-              ? [{ ...state.organization }]
-              : []
-            : state.urls
+        where: () => {
+          if (table !== authSchema.organizations) return state.urls
+          const rows = state.organization ? [{ ...state.organization }] : []
+          return Object.assign(rows, { for: () => rows })
+        }
       })
     }),
     update,
@@ -88,10 +87,24 @@ function setup(
       values: (values: Organization | OrganizationUrl[]) => {
         if (table === authSchema.organizations) {
           state.organization = { metadata: null, ...values } as Organization
-          return { returning: async () => [state.organization] }
+          return {
+            onConflictDoNothing: () => ({
+              returning: async () => [state.organization]
+            })
+          }
         }
-        state.urls = values as OrganizationUrl[]
-        return Promise.resolve()
+        return {
+          onConflictDoNothing: () => ({
+            returning: async () => {
+              const inserted = (values as OrganizationUrl[]).filter(
+                (row) =>
+                  !state.urls.some((existing) => existing.url === row.url)
+              )
+              state.urls.push(...inserted)
+              return inserted
+            }
+          })
+        }
       }
     })
   }
@@ -103,6 +116,41 @@ function setup(
 
   return { app, db, state, set, update, deleteUrls }
 }
+
+describe('link organization domains', () => {
+  const path = '/organizations/organization-id/domains'
+  test.each(['admin', 'collaborator'])(
+    '%s can append a normalized domain',
+    async (role) => {
+      const { app, deleteUrls } = setup(null, true, role)
+      const result = await app.handle(
+        request(path, { domain: 'MAPS.Example.org' })
+      )
+      expect(result.status).toBe(200)
+      expect(result.headers.get('Cache-Control')).toBe('private, no-store')
+      expect(await result.json()).toMatchObject({
+        domains: ['original.example.org', 'maps.example.org']
+      })
+      expect(deleteUrls).not.toHaveBeenCalled()
+    }
+  )
+  test('owners cannot change domains', async () => {
+    const { app, state } = setup(null, true, 'user', 'owner')
+    expect(
+      (await app.handle(request(path, { domain: 'maps.example.org' }))).status
+    ).toBe(403)
+    expect(state.urls).toHaveLength(1)
+  })
+  test('rejects invalid domains and missing organizations', async () => {
+    const { app } = setup(null, false)
+    expect(
+      (await app.handle(request(path, { domain: 'bad/path' }))).status
+    ).toBe(400)
+    expect(
+      (await app.handle(request(path, { domain: 'maps.example.org' }))).status
+    ).toBe(404)
+  })
+})
 
 describe('organization PATCH', () => {
   test.each(['contributor', 'supporter', 'innovator', null])(

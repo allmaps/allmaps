@@ -10,7 +10,7 @@ import { generateIiifChecksum } from '@allmaps/iiif-parser'
 import { eq } from 'drizzle-orm'
 import { schema } from '@allmaps/db'
 import { generateChecksum, generateId } from '../../../packages/id/src/index.ts'
-import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
+import { importResource } from '../../../workers/processing/src/import-resource.ts'
 import { createTestContext, type TestContext } from '../test/helpers/context.ts'
 
 let context: TestContext
@@ -166,7 +166,12 @@ it('skips matching Editor sources regardless of age and imports publisher change
   onTestFinished
 }) => {
   const sendBatch = vi.fn(async (_messages: { body: ProcessingTask }[]) => {})
-  const context = await createTestContext({ processingQueue: { sendBatch } })
+  const context = await createTestContext({
+    processingQueues: {
+      interactive: { sendBatch },
+      bulk: { sendBatch: vi.fn() }
+    }
+  })
   onTestFinished(() => context.close())
   const uri = 'https://publisher.example/queued-image'
   const id = await generateId(uri)
@@ -283,7 +288,12 @@ it('ignores generated range IDs and detects changes to alt services and dates', 
 
 it('only queues Editor sources after a saved user operation and skips further edits in that session', async () => {
   const sendBatch = vi.fn(async (_messages: { body: ProcessingTask }[]) => {})
-  const context = await createTestContext({ processingQueue: { sendBatch } })
+  const context = await createTestContext({
+    processingQueues: {
+      interactive: { sendBatch },
+      bulk: { sendBatch: vi.fn() }
+    }
+  })
   try {
     const map = await toDbMap3(fixtureMap)
     const doc = context.shareDb.connection.get('images', map.resource.id)

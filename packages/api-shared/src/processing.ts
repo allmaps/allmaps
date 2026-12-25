@@ -1,3 +1,4 @@
+import { GeoreferencedMapSchema } from '@allmaps/annotation'
 import { z } from 'zod'
 import { ResponseError } from './shared/errors.js'
 
@@ -30,6 +31,7 @@ export const thumbnailTaskSchema = z.object({
 })
 export type ThumbnailTask = z.infer<typeof thumbnailTaskSchema>
 export const mapProcessors = {
+  analysis: { version: 2, quietSeconds: 60 },
   prominentColors: { version: 1, quietSeconds: 120 }
 } as const
 
@@ -48,10 +50,30 @@ export const mapColorsTaskSchema = z.object({
 })
 export type MapColorsTask = z.infer<typeof mapColorsTaskSchema>
 
+const mapAnalysisTaskSchema = z.object({
+  type: z.literal('map-analysis'),
+  imageId: z.string().regex(/^[0-9a-f]{16}$/),
+  mapId: z.string().min(1),
+  checksum: z.string().regex(/^[0-9a-f]{16}$/),
+  backfillMapVersion: z.int().optional()
+})
+export type MapAnalysisTask = z.infer<typeof mapAnalysisTaskSchema>
+
+const uploadMapsSchema = z.array(GeoreferencedMapSchema).min(1)
+
 export const processingTaskSchema = z.discriminatedUnion('type', [
   importTaskSchema,
+  z.object({
+    type: z.literal('replace-maps'),
+    maps: uploadMapsSchema
+  }),
+  z.object({
+    type: z.literal('save-maps-if-empty'),
+    maps: uploadMapsSchema
+  }),
   thumbnailTaskSchema,
   mapColorsTaskSchema,
+  mapAnalysisTaskSchema,
   z.object({
     type: z.literal('scan-manifest'),
     manifestId: z.string().regex(/^[0-9a-f]{16}$/),
@@ -74,6 +96,9 @@ type ProcessingMessage<T> = {
 export type ProcessingQueue<T extends ProcessingTask = ProcessingTask> = {
   sendBatch(messages: ProcessingMessage<T>[]): Promise<unknown>
 }
+
+export type ProcessingLane = 'interactive' | 'bulk'
+export type ProcessingQueues = Record<ProcessingLane, ProcessingQueue>
 
 export type ImportQueue = ProcessingQueue<ImportTask>
 
@@ -115,17 +140,17 @@ export function batchImportTasks<T extends ProcessingTask>(tasks: T[]) {
 
 // Node API runners publish through the Cloudflare HTTP API.
 export function httpProcessingQueue(
-  environment: Record<string, string | undefined>
+  environment: Record<string, string | undefined>,
+  lane: ProcessingLane
 ): ProcessingQueue | undefined {
-  const {
-    CLOUDFLARE_ACCOUNT_ID: accountId,
-    IIIF_QUEUE_ID: queueId,
-    IIIF_QUEUE_TOKEN: token
-  } = environment
+  const { CLOUDFLARE_ACCOUNT_ID: accountId, IIIF_QUEUE_TOKEN: token } =
+    environment
+  const key = lane === 'bulk' ? 'BULK_QUEUE_ID' : 'INTERACTIVE_QUEUE_ID'
+  const queueId = environment[key]
   if (!queueId && !token) return
   if (!accountId || !queueId || !token)
     throw new Error(
-      'Set CLOUDFLARE_ACCOUNT_ID, IIIF_QUEUE_ID and IIIF_QUEUE_TOKEN together'
+      `Set CLOUDFLARE_ACCOUNT_ID, ${key} and IIIF_QUEUE_TOKEN together`
     )
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/queues/${encodeURIComponent(queueId)}/messages/batch`
   return {

@@ -1,5 +1,5 @@
 import { apiExamples, mapsQuerySchema } from '@allmaps/api-shared/elysia'
-import { queryMaps } from '@allmaps/api-shared/db'
+import { canonicalImageId, queryMaps } from '@allmaps/api-shared/db'
 import { setCacheControl } from '@allmaps/api-shared'
 
 import type { BetterAuthContext } from '@allmaps/db/auth'
@@ -31,12 +31,23 @@ export function createImagesRoutes(
     .use(createBetterAuthPlugin(betterAuth))
     .get(
       `/images/${imageRoute.path}`,
-      async ({ request, env, db, params, set, getLimitRole }) => {
+      async ({ request, env, db, params, set, getLimitRole, redirect }) => {
         const { imageId, imageChecksum, ext } = imageRoute.parse(params)
         const { filters, userRole } = await readAnnotationQuery(
           request,
           getLimitRole
         )
+        if (!imageChecksum) {
+          const canonicalId = await canonicalImageId(db, imageId)
+          if (canonicalId !== imageId) {
+            const suffix = ext ? `.${ext}` : ''
+            const { search } = new URL(request.url)
+            return redirect(
+              `${env.PUBLIC_ANNOTATIONS_BASE_URL}/images/${canonicalId}${suffix}${search}`,
+              302
+            )
+          }
+        }
         setCacheControl(
           set,
           userRole === 'public' ? 'public-medium' : 'private-no-store'
@@ -68,7 +79,7 @@ export function createImagesRoutes(
         detail: {
           summary: 'Get annotations for a IIIF image',
           description:
-            'Return an `AnnotationPage` for maps on a IIIF image. By default, the response contains all matching current annotations. Add `limit` to cap the result or `.geojson` to get a GeoJSON `FeatureCollection` of map footprints. Use `@{version}` with an image version from the REST API’s image versions endpoint to retrieve a snapshot. A known image with no matching maps returns an empty collection. For example, `GET /images/49a3f72c4b4dd342.geojson`.',
+            'Return an `AnnotationPage` for maps on a IIIF image. By default, the response contains all matching current annotations. Add `limit` to cap the result or `.geojson` to get a GeoJSON `FeatureCollection` of map footprints. Image aliases return a `302` redirect to the canonical image, preserving the query string and `.geojson` suffix. Use `@{version}` with an image version from the REST API’s image versions endpoint to retrieve a snapshot without redirecting. A known image with no matching maps returns an empty collection. For example, `GET /images/49a3f72c4b4dd342.geojson`.',
           tags: ['Images']
         }
       }

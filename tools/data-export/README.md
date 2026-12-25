@@ -9,11 +9,22 @@ functions as the API:
 - `generateFeature()` from `@allmaps/api-shared`
 - `generateAnnotation()` from `@allmaps/annotation`
 
+The full export uses the API’s Drizzle expressions for the year, thumbnail
+metadata, analysis summary and prominent colors. The API and streaming query
+share a `DbRow` type. These fields must be selected but can be null. The
+serializer omits unavailable metadata from `_allmaps` just as the API does.
+
+The global and organization downloads include these fields in `maps.json`,
+`maps.ndjson`, `maps.geojson` and `maps.geojsonl`. The flattened GeoJSON,
+Georeference Annotations and PMTiles retain their existing formats.
+
 ## Environment
 
 - `DATABASE_URL`: Postgres connection string for this export job
 - `ANNOTATIONS_BASE_URL`: base URL for annotation/map links, defaults to
   `https://annotations.allmaps.org`
+- `PUBLIC_THUMBNAILS_BASE_URL` defaults to `https://thumbnails.allmaps.org`.
+- `DATA_EXPORT_MODE` selects `full` (default) or `pmtiles` for export and upload.
 - `DATA_EXPORT_OUTPUT_DIR`: output directory, defaults to `./data`
 - `DATA_EXPORT_BATCH_SIZE`: cursor batch size, defaults to `500`
 - `DATA_EXPORT_R2_DESTINATION`: rclone destination, defaults to
@@ -29,6 +40,11 @@ pnpm --filter @allmaps/data-export run export localhost
 pnpm --filter @allmaps/data-export run export production
 pnpm --filter @allmaps/data-export run pmtiles
 ```
+
+The `run` script exports from the production profile, generates PMTiles and
+uploads the selected files. It passes the resolved mode, directory and
+destination to the scripts. When invoking separate commands, set these values
+in the shell so the upload uses the same settings as the export.
 
 ## GitHub Actions
 
@@ -56,19 +72,29 @@ The workflow uses these secrets in the GitHub `production` environment:
 Give the R2 credentials read/write access to the `allmaps-files` bucket. The
 endpoint is the existing R2 S3 API endpoint, not `files.allmaps.org`.
 
-To run it manually, select **Actions → Data export → Run workflow** on `main`:
+The scheduled job runs at **03:17 UTC** with two modes.
+
+- **Monday** runs `full`, publishing all downloads, organization exports and
+  `maps.pmtiles` from one database pass.
+- **Tuesday through Sunday** run `pmtiles`. This query skips the image,
+  organization, canvas and manifest joins. It generates a fresh local
+  `maps-flattened.geojson` for Tippecanoe. Only `maps.pmtiles` is uploaded and
+  verified, so Explore updates daily while the downloads stay on Monday’s snapshot.
+
+For manual runs, select **Actions → Data export → Run workflow** on `main`.
+Choose the mode (`full` by default) and destination.
 
 - `trial` (default) uploads to `r2:allmaps-files/github-actions-test`.
 - `production` uploads to `r2:allmaps-files`, updating the public downloads.
 
-Trial runs use the same production database and generate the full export. Their
-uploads stay under the test prefix; remove that prefix from R2 when finished.
+Both trial modes read the production database. Trial uploads stay under the
+test prefix. Remove that prefix from R2 when finished.
 Uploads use `rclone copy`, retaining existing files that are absent from a run.
 The job uploads only after the export and PMTiles generation both succeed.
 Uploads are per file, so readers may see a mixture of versions during publishing.
 
 Set the **repository Actions variable** `DATA_EXPORT_SCHEDULE_ENABLED` to `true`
-after a successful trial to enable daily production exports at **03:17 UTC**.
+after a successful trial to enable both schedules.
 Set it to `false` to pause scheduled exports; manual runs remain available.
 The workflow must be on the default branch (`main`) for GitHub to schedule it.
 The production environment permits only `main`. Runs share a concurrency group,
@@ -91,7 +117,9 @@ repository root:
 Variables are merged in that order, with existing system environment variables
 used as a fallback for variables not present in the env files.
 
-The current scaffold writes:
+## Output files
+
+A full export writes the following files.
 
 - `maps.json`
 - `maps.ndjson`

@@ -1,10 +1,11 @@
-import { distance, rms } from '@allmaps/stdlib'
+import { distance, midPoint, rms, translatePoints } from '@allmaps/stdlib'
 
 import type { Point } from '@allmaps/types'
 
 import type {
   TransformationTypeMeasures,
-  TransformationType
+  TransformationType,
+  TransformationDataAsFloat64Array
 } from '../shared/types.js'
 
 /** A transformation cannot be fitted with the supplied number of control points. */
@@ -30,6 +31,12 @@ export abstract class BaseTransformation {
 
   pointCount: number
   pointCountMinimum: number
+
+  sourceMidPoint: Point
+  destinationMidPoint: Point
+
+  translatedSourcePoints: Point[]
+  translatedDestinationPoints: Point[]
 
   private errors?: number[]
   private destinationRmse?: number
@@ -67,6 +74,20 @@ export abstract class BaseTransformation {
           (this.pointCount === 1 ? ' is given.' : ' are given.')
       )
     }
+
+    this.sourceMidPoint = midPoint(...this.sourcePoints)
+    this.destinationMidPoint = midPoint(...this.destinationPoints)
+
+    this.translatedSourcePoints = translatePoints(
+      this.sourcePoints,
+      this.sourceMidPoint,
+      'subtract'
+    )
+    this.translatedDestinationPoints = translatePoints(
+      this.destinationPoints,
+      this.destinationMidPoint,
+      'subtract'
+    )
   }
 
   /**
@@ -95,39 +116,49 @@ export abstract class BaseTransformation {
   /**
    * Evaluate the transformation function at a new point
    *
-   * @param newSourcePoint - a source point
+   * @param sourceNewPoint - a source point
    * @returns the source point, transformed to destination space
    */
-  abstract evaluateFunction(newSourcePoint: Point): Point
+  abstract evaluateTransformation(sourceNewPoint: Point): Point
 
   /**
    * Evaluate the transformation function's partial derivative to x at a new point
    *
-   * @param newSourcePoint - a source point
+   * @param sourceNewPoint - a source point
    * @returns the x and y component of the partial derivative to x at the source point
    */
-  abstract evaluatePartialDerivativeX(newSourcePoint: Point): Point
+  abstract evaluatePartialDerivativeX(sourceNewPoint: Point): Point
 
   /**
    * Evaluate the transformation function's partial derivative to y at a new point
    *
-   * @param newSourcePoint - a source point
+   * @param sourceNewPoint - a source point
    * @returns the x and y component of the partial derivative to y at the source point
    */
-  abstract evaluatePartialDerivativeY(newSourcePoint: Point): Point
+  abstract evaluatePartialDerivativeY(sourceNewPoint: Point): Point
 
   /**
-   * Get transformation weights in a format suitable for WASM rendering.
-   * This provides a standardized way to extract internal transformation parameters
-   * for use in WebAssembly-based rendering pipelines.
+   * Get transformation data in a format suitable for WASM rendering.
+   *
+   * Weights are solved on translated points, so evaluating means:
+   * subtract sourceMidPoint from the input, apply the weights, add destinationMidPoint to the output.
    *
    * @returns An object containing:
-   *   - weights: Transformation-specific weight parameters as Float64Array
-   *   - sourcePoints: Flattened source control points as Float64Array (for TPS only, empty otherwise)
+   *   - weights: Transformation-specific weight parameters
+   *   - sourcePoints: Flattened *translated* source control points (RBF only, empty otherwise)
+   *   - sourceMidPoint: [x, y]
+   *   - destinationMidPoint: [x, y]
    */
-  abstract getTransformationDataAsFloat64Array(): {
-    weights: Float64Array
-    sourcePoints: Float64Array
+  abstract getTransformationDataAsFloat64Array(): TransformationDataAsFloat64Array
+
+  protected getMidPointsAsFloat64Arrays(): Pick<
+    TransformationDataAsFloat64Array,
+    'sourceMidPoint' | 'destinationMidPoint'
+  > {
+    return {
+      sourceMidPoint: new Float64Array(this.sourceMidPoint),
+      destinationMidPoint: new Float64Array(this.destinationMidPoint)
+    }
   }
 
   /**
@@ -138,7 +169,7 @@ export abstract class BaseTransformation {
   getDestinationTransformedSourcePoints(): Point[] {
     if (!this.destinationTransformedSourcePoints) {
       this.destinationTransformedSourcePoints = this.sourcePoints.map(
-        (sourcePoint) => this.evaluateFunction(sourcePoint)
+        (sourcePoint) => this.evaluateTransformation(sourcePoint)
       )
     }
 
@@ -176,5 +207,13 @@ export abstract class BaseTransformation {
       )
     }
     return this.destinationRmse
+  }
+
+  /**
+   * Get the inverse transformation, if it can be derived from this one exactly.
+   * Returns undefined for transformation types where it can not.
+   */
+  getInverseTransformation(): BaseTransformation | undefined {
+    return undefined
   }
 }

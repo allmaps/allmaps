@@ -14,7 +14,7 @@ import { getIiifFixtureJson } from '@allmaps/tools-iiif-server'
 
 import { createDemoTestContext, type TestContext } from './helpers/context.ts'
 import { fixtureMap } from './fixtures/map.ts'
-import { importResource } from '../../../workers/iiif-processing/src/import-resource.ts'
+import { importResource } from '../../../workers/processing/src/import-resource.ts'
 
 describe('image document schema', () => {
   it('distinguishes empty, classified and mapped documents without stripping data', async () => {

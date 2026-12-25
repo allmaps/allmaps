@@ -11,4 +11,18 @@ if [[ "$R2_DESTINATION" == http://* || "$R2_DESTINATION" == https://* ]]; then
   exit 1
 fi
 
-rclone --config="./config/rclone.conf" copy "$OUTPUT_DIR" "$R2_DESTINATION"
+options=(--config=./config/rclone.conf)
+case "${DATA_EXPORT_MODE:-full}" in
+  full) ;;
+  pmtiles)
+    test -s "$OUTPUT_DIR/maps.pmtiles"
+    options+=(--include /maps.pmtiles)
+    ;;
+  *)
+    echo "Unknown export mode: $DATA_EXPORT_MODE" >&2
+    exit 1
+    ;;
+esac
+
+rclone "${options[@]}" copy "$OUTPUT_DIR" "$R2_DESTINATION"
+rclone "${options[@]}" check "$OUTPUT_DIR" "$R2_DESTINATION" --one-way --size-only

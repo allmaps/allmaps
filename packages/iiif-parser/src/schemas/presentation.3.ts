@@ -204,15 +204,13 @@ export const EmbeddedCollection3Schema = z.object({
 export const Collection3Schema = z.object({
   id: z.string().url(),
   type: z.literal('Collection'),
-  get items() {
-    return z.array(
-      z.union([
-        EmbeddedManifest3Schema,
-        Collection3Schema,
-        EmbeddedCollection3Schema
-      ])
-    )
-  },
+  // Keep inline collections for the iterative pass in Collection.
+  items: z.array(
+    z.discriminatedUnion('type', [
+      EmbeddedManifest3Schema,
+      EmbeddedCollection3Schema.pick({ id: true, type: true }).loose()
+    ])
+  ),
   label: optionalValue(LanguageValue3Schema),
   description: optionalValue(LanguageValue3Schema),
   metadata: optionalValue(Metadata3Schema),

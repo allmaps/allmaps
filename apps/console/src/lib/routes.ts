@@ -2,7 +2,10 @@ import { resolve } from '$app/paths'
 
 export const routes = {
   home: () => resolve('/'),
+  profile: () => resolve('/profile'),
   users: () => resolve('/users'),
+  domains: () => resolve('/domains'),
+  import: () => resolve('/import'),
   user: (userId: string) => resolve('/users/[userId]', { userId }),
   organizations: () => resolve('/organizations'),
   newOrganization: () => resolve('/organizations/new'),
@@ -12,4 +15,16 @@ export const routes = {
   newProfileList: () => resolve('/profile/lists/new'),
   profileList: (listId: string) =>
     resolve('/profile/lists/[listId]', { listId })
+}
+
+export function statisticsPath(
+  url: URL,
+  parameter: 'organization' | 'filter' | 'view',
+  value: string | null
+) {
+  const search = new URLSearchParams(url.search)
+  if (parameter === 'organization') search.delete('filter')
+  if (value) search.set(parameter, value)
+  else search.delete(parameter)
+  return search.size ? (`/?${search}` as const) : '/'
 }

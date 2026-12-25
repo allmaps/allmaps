@@ -257,7 +257,7 @@ There are no parameters.
 
 `void`.
 
-### `WarpedMapLayer#addGeoreferenceAnnotation(annotation, mapOptions)`
+### `WarpedMapLayer#addGeoreferenceAnnotation(annotation, mapOptions, batchOptions)`
 
 Adds a Georeference Annotation
 
@@ -267,12 +267,14 @@ Adds a Georeference Annotation
   * Georeference Annotation
 * `mapOptions?` (`Partial<WebGL2WarpedMapOptions> | undefined`)
   * Map options
+* `batchOptions?` (`Partial<BatchOptions> | undefined`)
+  * Batch options
 
 ###### Returns
 
-Map IDs of the maps that were added, or an error per map (`Array<string | Error>`).
+Batch results of the maps that were added (`Array<BatchMapResult>`).
 
-### `WarpedMapLayer#addGeoreferenceAnnotationByUrl(annotationUrl, mapOptions)`
+### `WarpedMapLayer#addGeoreferenceAnnotationByUrl(annotationUrl, mapOptions, batchOptions)`
 
 Adds a Georeference Annotation by URL
 
@@ -282,10 +284,12 @@ Adds a Georeference Annotation by URL
   * URL of a Georeference Annotation
 * `mapOptions?` (`Partial<WebGL2WarpedMapOptions> | undefined`)
   * Map options
+* `batchOptions?` (`Partial<BatchOptions> | undefined`)
+  * Batch options
 
 ###### Returns
 
-Map IDs of the maps that were added, or an error per map (`Promise<Array<string | Error>>`).
+Batch results of the maps that were added (`Promise<Array<BatchMapResult>>`).
 
 ### `WarpedMapLayer#addGeoreferencedMap(georeferencedMap, mapOptions)`
 
@@ -334,6 +338,26 @@ This uses the image info of related maps. When using addImageInfos(), call it be
 ###### Returns
 
 `Promise<void>`.
+
+### `WarpedMapLayer#boundPassWarpedMapEvent`
+
+###### Parameters
+
+* `event` (`Event`)
+
+###### Returns
+
+`void`.
+
+### `WarpedMapLayer#boundUpdate`
+
+###### Parameters
+
+There are no parameters.
+
+###### Returns
+
+`void`.
 
 ### `WarpedMapLayer#bringMapsForward(mapIds)`
 
@@ -452,12 +476,20 @@ Get the bounding box of all maps in the layer
 
 The result is returned in lon-lat `EPSG:4326` by default.
 
-Note: more selection options are available on this function of WarpedMapList
-
 ###### Parameters
 
-* `options?` (`Partial<ProjectionOptions & MaskOptions> | undefined`)
-  * Mask and projection options, defaults to applied mask and current projection
+* `options?` (`  | Partial<
+        MaskOptions & {
+          onlyVisible?: boolean
+          mapIds?: Iterable<string>
+          geoPoint?: Point
+          geoBbox?: Bbox
+          projectedGeoPoint?: Point
+          projectedGeoBbox?: Bbox
+          sorted: boolean
+        } & ProjectionOptions     >
+    | undefined`)
+  * Selection and projection options, defaults to applied mask and current projection
 
 ###### Returns
 
@@ -483,12 +515,20 @@ Get the center of the bounding box of all maps in the layer
 
 The result is returned in lon-lat `EPSG:4326` by default.
 
-Note: more selection options are available on this function of WarpedMapList
-
 ###### Parameters
 
-* `options?` (`Partial<ProjectionOptions & MaskOptions> | undefined`)
-  * Mask and projection options, defaults to applied mask and current projection
+* `options?` (`  | Partial<
+        MaskOptions & {
+          onlyVisible?: boolean
+          mapIds?: Iterable<string>
+          geoPoint?: Point
+          geoBbox?: Bbox
+          projectedGeoPoint?: Point
+          projectedGeoBbox?: Bbox
+          sorted: boolean
+        } & ProjectionOptions     >
+    | undefined`)
+  * Selection and projection options, defaults to applied mask and current projection
 
 ###### Returns
 
@@ -500,12 +540,20 @@ Get the convex hull of all maps in the layer
 
 The result is returned in lon-lat `EPSG:4326` by default.
 
-Note: more selection options are available on this function of WarpedMapList
-
 ###### Parameters
 
-* `options?` (`Partial<ProjectionOptions & MaskOptions> | undefined`)
-  * Mask and projection options, defaults to applied mask and current projection
+* `options?` (`  | Partial<
+        MaskOptions & {
+          onlyVisible?: boolean
+          mapIds?: Iterable<string>
+          geoPoint?: Point
+          geoBbox?: Bbox
+          projectedGeoPoint?: Point
+          projectedGeoBbox?: Bbox
+          sorted: boolean
+        } & ProjectionOptions     >
+    | undefined`)
+  * Selection and projection options, defaults to applied mask and current projection
 
 ###### Returns
 
@@ -533,13 +581,13 @@ There are no parameters.
 
 ###### Returns
 
-`{ interactive?: boolean | undefined; className?: string | undefined; pane?: string | undefined; zIndex?: number | undefined; warpedMapFactory?: WarpedMapFactory<WebGL2WarpedMap> | undefined; ... 77 more ...; distortionMeasure?: DistortionMeasure | undefined; }`.
+`{ fetchFn?: FetchFn | undefined; gcps?: Array<Gcp> | undefined; resourceMask?: Ring | undefined; transformationType?: TransformationType | undefined; ... 80 more ...; zIndex?: number | undefined; }`.
 
 ### `WarpedMapLayer#getMapDefaultOptions(mapId)`
 
 Get the default options of a map
 
-These come from the default option settings for WebGL2WarpedMaps and the map's georeferenced map proporties
+These come from the default option settings for WebGL2WarpedMaps and the map's georeferenced map properties
 
 ###### Parameters
 
@@ -550,15 +598,31 @@ These come from the default option settings for WebGL2WarpedMaps and the map's g
 
 `WebGL2WarpedMapOptions | undefined`.
 
-### `WarpedMapLayer#getMapIds()`
+### `WarpedMapLayer#getMapIds(partialOptions)`
 
 Get mapIds for all maps in the layer
 
-Note: more selection options are available on this function of WarpedMapList
+The options allow a.o. to:
+
+* filter for visible maps
+* filter for specific mapIds
+* filter for maps that overlap with a given point. Use geoPoint or projectedGeoPoint. Optionally specify projection for projectedGeoPoint. Use applyMask and applyAffineTransform to specify which mask should be used when computing overlap.
+* filter for maps whose bbox overlap with the specified bbox. Use geoBbox or projectedGeoBbox. Optionally specify projection for projectedGeoBbox. Use applyMask and applyAffineTransform to specify which mask should be used when computing overlap.
 
 ###### Parameters
 
-There are no parameters.
+* `partialOptions?` (`  | Partial<
+        MaskOptions & {
+          onlyVisible?: boolean
+          mapIds?: Iterable<string>
+          geoPoint?: Point
+          geoBbox?: Bbox
+          projectedGeoPoint?: Point
+          projectedGeoBbox?: Bbox
+          sorted: boolean
+        } & ProjectionOptions     >
+    | undefined`)
+  * Selection and projection options, defaults to all maps, applied mask and current projection
 
 ###### Returns
 
@@ -612,14 +676,22 @@ Get the bounding box of all selected maps
 
 The result is returned in lon-lat `EPSG:4326` by default.
 
-Note: more selection options are available on this function of WarpedMapList
-
 ###### Parameters
 
 * `mapIds` (`Array<string>`)
   * Map IDs
-* `options?` (`Partial<ProjectionOptions & MaskOptions> | undefined`)
-  * Mask and projection options, defaults to applied mask and current projection
+* `options?` (`  | Partial<
+        MaskOptions & {
+          onlyVisible?: boolean
+          mapIds?: Iterable<string>
+          geoPoint?: Point
+          geoBbox?: Bbox
+          projectedGeoPoint?: Point
+          projectedGeoBbox?: Bbox
+          sorted: boolean
+        } & ProjectionOptions     >
+    | undefined`)
+  * Selection and projection options, defaults to applied mask and current projection
 
 ###### Returns
 
@@ -631,14 +703,22 @@ Get the center of the bounding box of all selected maps
 
 The result is returned in lon-lat `EPSG:4326` by default.
 
-Note: more selection options are available on this function of WarpedMapList
-
 ###### Parameters
 
 * `mapIds` (`Array<string>`)
   * Map IDs
-* `options?` (`Partial<ProjectionOptions & MaskOptions> | undefined`)
-  * Mask and projection options, defaults to applied mask and current projection
+* `options?` (`  | Partial<
+        MaskOptions & {
+          onlyVisible?: boolean
+          mapIds?: Iterable<string>
+          geoPoint?: Point
+          geoBbox?: Bbox
+          projectedGeoPoint?: Point
+          projectedGeoBbox?: Bbox
+          sorted: boolean
+        } & ProjectionOptions     >
+    | undefined`)
+  * Selection and projection options, defaults to applied mask and current projection
 
 ###### Returns
 
@@ -646,18 +726,26 @@ The center of the bbox of all selected maps, in the chosen projection, or undefi
 
 ### `WarpedMapLayer#getMapsConvexHull(mapIds, options)`
 
-Get the convex hull of all selected maps maps
+Get the convex hull of all selected maps
 
 The result is returned in lon-lat `EPSG:4326` by default.
-
-Note: more selection options are available on this function of WarpedMapList
 
 ###### Parameters
 
 * `mapIds` (`Array<string>`)
   * Map IDs
-* `options?` (`Partial<ProjectionOptions & MaskOptions> | undefined`)
-  * Mask and projection options, defaults to applied mask and current projection
+* `options?` (`  | Partial<
+        MaskOptions & {
+          onlyVisible?: boolean
+          mapIds?: Iterable<string>
+          geoPoint?: Point
+          geoBbox?: Bbox
+          projectedGeoPoint?: Point
+          projectedGeoBbox?: Bbox
+          sorted: boolean
+        } & ProjectionOptions     >
+    | undefined`)
+  * Selection and projection options, defaults to applied mask and current projection
 
 ###### Returns
 
@@ -702,18 +790,31 @@ There are no parameters.
 
 `WarpedMapList<WebGL2WarpedMap>`.
 
-### `WarpedMapLayer#getWarpedMaps(mapIds)`
+### `WarpedMapLayer#getWarpedMaps(partialOptions)`
 
 Get the WarpedMap instances for all maps, or all selected maps
 
-If no argument is passed, the WarpedMap instance of all maps in the layer is passed
+The options allow a.o. to:
 
-Note: more selection options are available on this function of WarpedMapList
+* filter for visible maps
+* filter for specific mapIds
+* filter for maps that overlap with a given point. Use geoPoint or projectedGeoPoint. Optionally specify projection for projectedGeoPoint. Use applyMask and applyAffineTransform to specify which mask should be used when computing overlap.
+* filter for maps whose bbox overlap with the specified bbox. Use geoBbox or projectedGeoBbox. Optionally specify projection for projectedGeoBbox. Use applyMask and applyAffineTransform to specify which mask should be used when computing overlap.
 
 ###### Parameters
 
-* `mapIds?` (`Array<string> | undefined`)
-  * Map IDs
+* `partialOptions?` (`  | Partial<
+        MaskOptions & {
+          onlyVisible?: boolean
+          mapIds?: Iterable<string>
+          geoPoint?: Point
+          geoBbox?: Bbox
+          projectedGeoPoint?: Point
+          projectedGeoBbox?: Bbox
+          sorted: boolean
+        } & ProjectionOptions     >
+    | undefined`)
+  * Selection and projection options, defaults to all maps, applied mask and current projection
 
 ###### Returns
 
@@ -812,7 +913,7 @@ There are no parameters.
 
 `void`.
 
-### `WarpedMapLayer#removeGeoreferenceAnnotation(annotation)`
+### `WarpedMapLayer#removeGeoreferenceAnnotation(annotation, batchOptions)`
 
 Removes a Georeference Annotation
 
@@ -820,12 +921,14 @@ Removes a Georeference Annotation
 
 * `annotation` (`unknown`)
   * Georeference Annotation
+* `batchOptions?` (`Partial<BatchOptions> | undefined`)
+  * Batch options
 
 ###### Returns
 
-Map IDs of the maps that were removed, or an error per map (`Array<string | Error>`).
+Batch results of the maps that were removed (`Array<BatchMapResult>`).
 
-### `WarpedMapLayer#removeGeoreferenceAnnotationByUrl(annotationUrl)`
+### `WarpedMapLayer#removeGeoreferenceAnnotationByUrl(annotationUrl, batchOptions)`
 
 Removes a Georeference Annotation by URL
 
@@ -833,10 +936,12 @@ Removes a Georeference Annotation by URL
 
 * `annotationUrl` (`string`)
   * URL of a Georeference Annotation
+* `batchOptions?` (`Partial<BatchOptions> | undefined`)
+  * Batch options
 
 ###### Returns
 
-Map IDs of the maps that were removed, or an error per map (`Promise<Array<string | Error>>`).
+Batch results of the maps that were removed (`Promise<Array<BatchMapResult>>`).
 
 ### `WarpedMapLayer#removeGeoreferencedMap(georeferencedMap)`
 
@@ -882,7 +987,7 @@ Doesn't reset render options or specific warped map layer options. Use setOption
 
 ###### Parameters
 
-* `layerOptionKeys?` (`Array<string> | undefined`)
+* `layerOptionKeys?` (`Array<"animatedOptions" | "anticipateVisibility" | "applyMask" | "batchFailureMode" | "colorize" | "colorizeColor" | "createRTree" | "debugTiles" | "debugTriangles" | "distortionColor00" | ... 59 more ... | "warpedMapFactory"> | undefined`)
   * Keys of the layer options to reset
 * `animationOptions?` (`Partial<AnimationOptions> | undefined`)
   * Animation options
@@ -903,16 +1008,12 @@ passing an empty array resets none.
 * `mapIds` (`Array<string>`)
   * IDs of the maps whose options to reset
 * `mapsOptionKeys?` (`  | Array<
-        | keyof SpecificWebGL2WarpedMapOptions
         | keyof SpecificTriangulatedWarpedMapOptions
+        | keyof SpecificWebGL2WarpedMapOptions
         | keyof WarpedMapOptions     >
     | undefined`)
   * Keys of the map-specific options to reset
-* `layerOptionKeys?` (`  | Array<
-        | keyof SpecificWebGL2WarpedMapOptions
-        | keyof SpecificTriangulatedWarpedMapOptions
-        | keyof WarpedMapOptions     >
-    | undefined`)
+* `layerOptionKeys?` (`Array<"animatedOptions" | "anticipateVisibility" | "applyMask" | "batchFailureMode" | "colorize" | "colorizeColor" | "createRTree" | "debugTiles" | "debugTriangles" | "distortionColor00" | ... 59 more ... | "warpedMapFactory"> | undefined`)
   * Keys of the layer options to reset
 * `animationOptions?` (`Partial<AnimationOptions> | undefined`)
   * Animation options
@@ -932,8 +1033,8 @@ Omitting `mapsOptionKeys` resets all options; passing an empty array resets none
 * `mapIds` (`Array<string>`)
   * IDs of the maps whose options to reset
 * `mapsOptionKeys?` (`  | Array<
-        | keyof SpecificWebGL2WarpedMapOptions
         | keyof SpecificTriangulatedWarpedMapOptions
+        | keyof SpecificWebGL2WarpedMapOptions
         | keyof WarpedMapOptions     >
     | undefined`)
   * Keys of the options to reset
@@ -971,7 +1072,7 @@ Send maps to back
 
 ###### Parameters
 
-* `mapIds` (`Array<string>`)
+* `mapIds` (`Iterable<string>`)
   * IDs of the maps
 
 ###### Returns
@@ -982,7 +1083,7 @@ Send maps to back
 
 Set the layer options
 
-Doesn't set render options or specific warped map layer options. Use setOptions() instead.
+Also sets the options of this layer instance.
 
 ###### Parameters
 
@@ -990,13 +1091,16 @@ Doesn't set render options or specific warped map layer options. Use setOptions(
   * Layer options to set
 * `animationOptions?` (`Partial<AnimationOptions> | undefined`)
   * Animation options
-  ```js
-  warpedMapLayer.setLayerOptions({ transformationType: 'thinPlateSpline' })
-  ```
 
 ###### Returns
 
 `void`.
+
+###### Examples
+
+```ts
+warpedMapLayer.setLayerOptions({ transformationType: 'thinPlateSpline' })
+```
 
 ### `WarpedMapLayer#setLayerTransformationType(transformationType, animationOptions)`
 
@@ -1054,7 +1158,7 @@ This is equivalent to using the reset function for map-specific option.
 
 * `mapId` (`string`)
   * Map ID for which to set the options
-* `mapOptions` (`{ renderMaps?: boolean | undefined; renderLines?: boolean | undefined; renderPoints?: boolean | undefined; renderGcps?: boolean | undefined; renderGcpsColor?: string | undefined; renderGcpsSize?: number | undefined; renderGcpsBorderColor?: string | undefined; ... 56 more ...; distortionMeasure?: DistortionMeasure | ...`)
+* `mapOptions` (`{ fetchFn?: FetchFn | undefined; gcps?: Array<Gcp> | undefined; resourceMask?: Ring | undefined; transformationType?: TransformationType | undefined; ... 60 more ...; debugTiles?: boolean | undefined; }`)
   * Map-specific options to set
 * `animationOptions?` (`Partial<AnimationOptions> | undefined`)
   * Animation options
@@ -1221,12 +1325,12 @@ Set the layer opacity
 
 ### `WarpedMapLayer#setOptions(options)`
 
-Set the options
+Set the options of this layer instance
 
 ###### Parameters
 
-* `options?` (`  | Partial<WebGL2RenderOptions>
-    | Partial<LeafletWarpedMapLayerOptions>
+* `options?` (`  | Partial<LeafletWarpedMapLayerOptions>
+    | Partial<WebGL2RenderOptions>
     | undefined`)
   * Options to set
 

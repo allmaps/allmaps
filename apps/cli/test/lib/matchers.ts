@@ -3,12 +3,12 @@ import { expect } from 'vitest'
 declare module 'vitest' {
   interface Assertion {
     toRoughlyEqual(expected: unknown, precision: number): void
-    toRoughlyEqualText(expected: string, decimalPlaces: number): void
+    toRoughlyEqualText(expected: string, tolerance: number): void
   }
 
   interface AsymmetricMatchersContaining {
     toRoughlyEqual(expected: unknown, precision: number): void
-    toRoughlyEqualText(expected: string, decimalPlaces: number): void
+    toRoughlyEqualText(expected: string, tolerance: number): void
   }
 }
 
@@ -128,95 +128,59 @@ function deepEqualWithPrecision(
       }
 }
 
-expect.extend({
-  toRoughlyEqual(received: unknown, expected: unknown, precision: number) {
-    const result = deepEqualWithPrecision(received, expected, precision)
+export const geographicTolerance = 1e-8
+export const resourceTolerance = 1e-6
 
-    if (!result.pass) {
-      const diff =
-        typeof result.actualValue === 'number' &&
-        typeof result.expectedValue === 'number'
-          ? Math.abs(result.actualValue - result.expectedValue)
-          : 'N/A'
+function toRoughlyEqual(
+  received: unknown,
+  expected: unknown,
+  precision: number
+) {
+  const result = deepEqualWithPrecision(received, expected, precision)
 
-      return {
-        pass: false,
-        message: () =>
-          `Expected values to roughly equal (precision: ${precision})\n\n` +
-          `Path: ${result.failPath}\n` +
-          `Expected: ${result.expectedValue}\n` +
-          `Received: ${result.actualValue}\n` +
-          `Diff: ${diff}\n`
-      }
-    }
+  if (!result.pass) {
+    const diff =
+      typeof result.actualValue === 'number' &&
+      typeof result.expectedValue === 'number'
+        ? Math.abs(result.actualValue - result.expectedValue)
+        : 'N/A'
 
     return {
-      pass: true,
-      message: () => ''
-    }
-  },
-
-  toRoughlyEqualText(
-    received: string,
-    expected: string,
-    decimalPlaces: number
-  ) {
-    const { isNot } = this
-
-    // Function to normalize floating point numbers to specified decimal places
-    const normalizeNumbers = (text: string, decimalPlaces: number): string => {
-      // Match floating point numbers (including scientific notation)
-      // Matches numbers that are preceded/followed by non-alphanumeric chars (or start/end)
-      const floatRegex =
-        /(?<![a-zA-Z0-9])[-+]?(?:\d+\.?\d*|\d*\.\d+)(?:[eE][-+]?\d+)?(?![a-zA-Z0-9])/g
-
-      return text.replace(floatRegex, (match) => {
-        const num = parseFloat(match)
-
-        // If it's not a valid number, return as-is
-        if (isNaN(num)) {
-          return match
-        }
-
-        // Format with fixed decimal places
-        return num.toFixed(decimalPlaces)
-      })
-    }
-
-    const normalizedReceived = normalizeNumbers(received, decimalPlaces)
-    const normalizedExpected = normalizeNumbers(expected, decimalPlaces)
-
-    const pass = normalizedReceived === normalizedExpected
-
-    if (!pass) {
-      // Generate a line-by-line diff
-      const expectedLines = normalizedExpected.split('\n')
-      const receivedLines = normalizedReceived.split('\n')
-      const maxLines = Math.max(expectedLines.length, receivedLines.length)
-
-      const diff: string[] = []
-      for (let i = 0; i < maxLines; i++) {
-        const expLine = expectedLines[i] ?? ''
-        const recLine = receivedLines[i] ?? ''
-
-        if (expLine !== recLine) {
-          diff.push(`Line ${i + 1}:`)
-          diff.push(`- Expected: ${expLine}`)
-          diff.push(`+ Received: ${recLine}`)
-        }
-      }
-
-      return {
-        pass: false,
-        message: () =>
-          `Text does not match after normalizing numbers to ${decimalPlaces} decimal places.\n\n${diff.join('\n')}`
-      }
-    }
-
-    return {
-      pass: true,
+      pass: false,
       message: () =>
-        `Expected text ${isNot ? 'not ' : ''}to roughly equal with ${decimalPlaces} decimal places`
+        `Expected values to roughly equal (precision: ${precision})\n\n` +
+        `Path: ${result.failPath}\n` +
+        `Expected: ${result.expectedValue}\n` +
+        `Received: ${result.actualValue}\n` +
+        `Diff: ${diff}\n`
     }
+  }
+
+  return {
+    pass: true,
+    message: () => ''
+  }
+}
+
+// Capturing the numbers keeps every intervening character, including whitespace.
+function splitNumericText(text: string) {
+  const numberPattern =
+    /(?<![\w.])([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)(?![\w.])/
+
+  return text.split(numberPattern).map((part, index) => {
+    if (index % 2 === 0) return part
+    const value = Number(part)
+    return Number.isFinite(value) ? value : part
+  })
+}
+
+expect.extend({
+  toRoughlyEqual,
+  toRoughlyEqualText(received: string, expected: string, tolerance: number) {
+    return toRoughlyEqual(
+      splitNumericText(received),
+      splitNumericText(expected),
+      tolerance
+    )
   }
 })
