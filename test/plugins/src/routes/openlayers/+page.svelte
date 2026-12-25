@@ -12,7 +12,7 @@
   import OptionInputs from '$lib/components/OptionInputs.svelte'
   import AnnotationSelector from '$lib/components/AnnotationSelector.svelte'
 
-  import { WarpedMapLayer } from '@allmaps/openLayers'
+  import { WarpedMapLayer } from '@allmaps/openlayers'
   import { WarpedMapList } from '@allmaps/render'
   import { WebGL2WarpedMap } from '@allmaps/render/webgl2'
   import { mergeOptions } from '@allmaps/stdlib'
