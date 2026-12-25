@@ -16,7 +16,10 @@
   import { getUiState } from '$lib/state/ui.svelte.js'
 
   import { generateId } from '$lib/shared/ids.js'
-  import { polygonDifference } from '$lib/shared/geometry.js'
+  import {
+    openResourceMask,
+    resourceMaskDifference
+  } from '$lib/shared/resource-mask.js'
   import { getResourceMask } from '$lib/shared/maps.js'
   import { MapsEvents } from '$lib/shared/maps-events.js'
   import { UiEvents } from '$lib/shared/ui-events.js'
@@ -170,14 +173,15 @@
         Math.round(coordinate[1])
       ]) as ResourceMask
 
-    return resourceMask
+    return openResourceMask(resourceMask)
   }
 
   function createFeature(transformer: GcpTransformer, map: DbMap3) {
-    const resourceMask = getResourceMask(map)
+    const resourceMask = openResourceMask(getResourceMask(map))
 
     if (resourceMask.length < 3) {
-      throw new Error('Resource mask is must have 3 or more vertices')
+      // A malformed mask should not prevent other maps from loading.
+      return
     }
 
     const geoCoordinates = transformer.transformToGeo([
@@ -205,7 +209,9 @@
     map: DbMap3
   ) {
     const feature = createFeature(transformer, map)
-    resourceDraw.addFeatures([feature])
+    if (feature) {
+      resourceDraw.addFeatures([feature])
+    }
   }
 
   function makeResourceMaskFeatureActive(mapId?: string, redraw = false) {
@@ -344,7 +350,16 @@
     const resourceMaskCurrent = getResourceMask(map)
     const resourceMaskEdited = getResourceMaskFromFeature(transformer, feature)
 
-    const diff = polygonDifference(resourceMaskCurrent, resourceMaskEdited)
+    if (resourceMaskEdited.length < 3) {
+      replaceFeatureFromState(mapId)
+      return
+    }
+
+    const diff = resourceMaskDifference(resourceMaskCurrent, resourceMaskEdited)
+    if (diff?.operation === 'replaceMask') {
+      mapsState.replaceResourceMask({ mapId, resourceMask: diff.resourceMask })
+      return
+    }
 
     if (diff) {
       const { operation, index, point } = diff
@@ -379,6 +394,11 @@
 
     const mapId = ensureStringId(feature.id)
     const resourceMask = getResourceMaskFromFeature(transformer, feature)
+
+    if (resourceMask.length < 3) {
+      resourceDraw?.removeFeatures([mapId])
+      return
+    }
 
     const image = sourceState.activeImage
 
