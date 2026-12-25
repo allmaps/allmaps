@@ -1,8 +1,8 @@
 <script lang="ts">
-  // import { parseResourceMask } from '@allmaps/io'
-
+  import { untrack } from 'svelte'
   import { Modal } from '@allmaps/ui'
 
+  import { openResourceMask } from '$lib/shared/resource-mask.js'
   import FileUpload from '$lib/components/UploadFile.svelte'
   import Textarea from '$lib/components/Textarea.svelte'
   import Message from '$lib/components/Message.svelte'
@@ -31,13 +31,10 @@
     }
   })
 
-  let resourceMaskString = $state<string>(
-    resourceMaskToString(map.resourceMask)
-  )
-  let resourceMask = $state<ResourceMask>(map.resourceMask)
-  let message = $state<MessageType>(
-    getMessageFromResourceMask(map.resourceMask)
-  )
+  const initialMask = untrack(() => openResourceMask(map.resourceMask))
+  let resourceMaskString = $state(resourceMaskToString(initialMask))
+  let resourceMask = $state<ResourceMask>(initialMask)
+  let message = $state<MessageType>(getMessageFromResourceMask(initialMask))
 
   function getMessageFromResourceMask(resourceMask: ResourceMask): MessageType {
     return {
@@ -128,6 +125,7 @@
     }
 
     if (resourceMask) {
+      resourceMask = openResourceMask(resourceMask)
       if (resourceMask.length >= 3) {
         return resourceMask
       } else {

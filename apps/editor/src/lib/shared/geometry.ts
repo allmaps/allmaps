@@ -1,59 +1,6 @@
-import type { Point } from '$lib/types/shared.js'
 import type { DbMap } from '$lib/types/maps.js'
 
 import { getResourceMask } from '$lib/shared/maps.js'
-
-type PointDifference = {
-  index: number
-  operation: 'insert' | 'replace' | 'remove'
-  point: Point
-}
-
-function pointsEqual(point1: Point, point2: Point) {
-  return point1[0] === point2[0] && point1[1] === point2[1]
-}
-
-export function polygonDifference(
-  oldPolygon: Point[],
-  newPolygon: Point[]
-): PointDifference | undefined {
-  const minLength = Math.min(oldPolygon.length, newPolygon.length)
-
-  let index = 0
-  for (index; index < minLength; index++) {
-    if (!pointsEqual(oldPolygon[index], newPolygon[index])) {
-      break
-    }
-  }
-
-  const lengthDifference = Math.abs(oldPolygon.length - newPolygon.length)
-  if (lengthDifference > 1) {
-    throw new Error('Only one point can be added, removed or changed at a time')
-  }
-
-  if (oldPolygon.length < newPolygon.length) {
-    // point inserted
-    return {
-      index,
-      operation: 'insert',
-      point: newPolygon[index]
-    }
-  } else if (oldPolygon.length > newPolygon.length) {
-    // point removed
-    return {
-      index,
-      operation: 'remove',
-      point: oldPolygon[index]
-    }
-  } else if (index < minLength) {
-    // point updated
-    return {
-      index,
-      operation: 'replace',
-      point: newPolygon[index]
-    }
-  }
-}
 
 export function getMaskExtent(map: DbMap) {
   const resourceMask = getResourceMask(map)
