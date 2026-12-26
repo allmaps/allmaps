@@ -10,7 +10,8 @@ function tile(
   name: string,
   ids: string[],
   extent: number,
-  otherMapIds?: string
+  otherMapIds?: string,
+  dimensions?: (id: string) => { width: number; height: number; x: number }
 ) {
   return gzipSync(
     fromVectorTileJs({
@@ -23,6 +24,10 @@ function tile(
           feature: (i) => ({
             properties: {
               id: ids[i],
+              ...(dimensions && {
+                width: dimensions(ids[i]).width,
+                height: dimensions(ids[i]).height
+              }),
               year: 1847,
               hasAnalysisIssues: false,
               hasThumbnail: true,
@@ -42,7 +47,7 @@ function tile(
                 { x: 12, y: 0 },
                 { x: 12, y: 12 },
                 { x: 0, y: 0 }
-              ]
+              ].map(({ x, y }) => ({ x: x + (dimensions?.(ids[i]).x ?? 0), y }))
             ]
           })
         }
@@ -121,6 +126,26 @@ test('only points with matching masks participate in the coverage fade', () => {
     )
   }
   assert.deepEqual(shapes(1), ['mask', 'mask', undefined])
-  assert.deepEqual(shapes(3), ['mask', 'mask', undefined])
+  assert.deepEqual(shapes(2), ['mask', 'mask', undefined])
+  assert.deepEqual(shapes(3), [undefined])
   assert.deepEqual(shapes(4), [undefined])
+})
+
+test('retain isolated footprints before overlapping or oversized fallbacks', () => {
+  const crowded = Array.from({ length: 68 }, (_, i) => String(i))
+  const ids = [...crowded, 'isolated', 'oversized']
+  const fallback = tile('small_map_masks', ids, 4096, undefined, (id) => ({
+    width: id === 'oversized' ? 21 : id === 'isolated' ? 7 : 10,
+    height: 6,
+    x: id === 'isolated' ? 2048 : 0
+  }))
+  const covered = new Set<string>()
+  const merged = mergeTile(fallback, null, 3, new Map(), covered)
+  assert.ok(merged)
+  const masks = new VectorTile(new PbfReader(gunzipSync(merged))).layers
+    .small_map_masks
+  assert.equal(masks.length, 64)
+  assert.equal(covered.size, masks.length)
+  assert.ok(covered.has('isolated'))
+  assert.ok(!covered.has('oversized'))
 })
