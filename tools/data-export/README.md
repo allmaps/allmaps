@@ -147,9 +147,11 @@ records are for client-side queries, not geographic display.
   When an oversized tile needs additional grouping, merged points record
   the coarsest grid that contributed to them. On grouped coverage polygons, `weight`
   counts all maps in the group. Missing weights mean one map.
-  Explore combines these points and polygons
-  in a WebGL coverage layer. The grouped layers remain available to other
-  clients, including presentations.
+  Each tile supplements grouped outlines with up to 64 missing heat polygons,
+  favoring large footprints in sparsely covered areas. Points remain available
+  when a polygon is missing. Explore blends from a point to its polygon as the
+  shorter side grows from 4 to 9 screen pixels. The grouped layers remain
+  available to other clients, including presentations.
 - Level 15 contains `catalog_v2`. Each key is the PMTiles Hilbert tile ID of a
   map center at zoom `clamp(7 - floor(log2(span)), 0, 14)`, where span is the
   longer Web Mercator dimension in a 512 px world. Each map has a simplified,

@@ -12,8 +12,8 @@ node ./src/heat-features.ts "$output_dir/maps-flattened.geojson" "$archive_dir/t
 # A collection of tiny sheets can have only points. Tippecanoe rejects empty input.
 if [[ -s "$temp_dir/masks.geojsonl" ]]; then
   tippecanoe \
-    --maximum-tile-bytes=395000 -r1 -z14 --full-detail=14 --low-detail=14 \
-    --no-tiny-polygon-reduction --drop-densest-as-needed \
+    --no-tile-size-limit --no-feature-limit -r1 -z14 --full-detail=14 --low-detail=14 \
+    --no-tiny-polygon-reduction \
     -o "$temp_dir/masks.mbtiles" "$temp_dir/masks.geojsonl"
 fi
 # Aggregated cells already have explicit zoom ranges. Keep all points here;

@@ -13,6 +13,37 @@ function decode(bytes: Uint8Array | null) {
   return bytes ? new VectorTile(new PbfReader(gunzipSync(bytes))).layers : {}
 }
 
+// Apply the byte budget locally. A crowded tile must not force sparse
+// tiles at the same zoom to use rectangles for large isolated sheets.
+const maskBudget = 395_000
+
+function span(feature: Pick<VectorTileFeature, 'properties'>) {
+  return Math.max(
+    Number(feature.properties.width),
+    Number(feature.properties.height)
+  )
+}
+
+// Prefer large, isolated footprints. An axis-aligned rectangle is much
+// more conspicuous there than among overlapping sheets in the same 64px cell.
+function prioritizeMissing(missing: VectorTileFeature[]) {
+  const limit = 64
+  if (missing.length <= limit) return missing
+  const counts = new Map<number, number>()
+  const ranked = missing.map((feature) => {
+    const [left, top, right, bottom] = feature.bbox()
+    const column = Math.floor(((left + right) * 4) / feature.extent)
+    const row = Math.floor(((top + bottom) * 4) / feature.extent)
+    const cell = row * 16 + column
+    counts.set(cell, (counts.get(cell) ?? 0) + 1)
+    return { feature, cell, size: span(feature) }
+  })
+  ranked.sort(
+    (a, b) => b.size / counts.get(b.cell)! - a.size / counts.get(a.cell)!
+  )
+  return ranked.slice(0, limit).map(({ feature }) => feature)
+}
+
 export function mergeTile(
   index: Uint8Array | null,
   detail: Uint8Array | null,
@@ -57,17 +88,27 @@ export function mergeTile(
       masks.push(feature)
     }
   }
-  if (!masks.length && !represented.size) {
-    if (covered && fallback)
-      for (let i = 0; i < fallback.length; i++)
-        covered.add(String(fallback.feature(i).properties.id))
-    return index
-  }
+  // Keep the detailed groups. Use remaining space for the largest missing
+  // sheets, bounding triangulation work even on dense overview tiles.
+  const missing: VectorTileFeature[] = []
   for (let i = 0; fallback && i < fallback.length; i++) {
     const feature = fallback.feature(i)
-    if (!represented.has(String(feature.properties.id).split('/').at(-1)!))
-      masks.push(feature)
+    if (represented.has(String(feature.properties.id).split('/').at(-1)!))
+      continue
+    if (span(feature) * 2 ** zoom > 160) continue
+    missing.push(feature)
   }
+  const retained = prioritizeMissing(missing)
+  if (
+    !masks.length &&
+    retained.length === (fallback?.length ?? 0) &&
+    (!index || index.length <= maskBudget)
+  ) {
+    if (covered)
+      for (const feature of retained) covered.add(String(feature.properties.id))
+    return index
+  }
+  masks.push(...retained)
   delete layers.small_map_masks
   // Preserve the detailed tile's integer coordinates, including holes and clipped edges.
   const extent = masks.reduce(
@@ -107,7 +148,8 @@ export function mergeTile(
   if (!features.length && !Object.keys(layers).length) return null
   let bytes = encode()
   // Reserve space for the independently tiled heat points.
-  while (bytes.length > 395_000 && features.length) {
+  if (bytes.length > maskBudget) features.sort((a, b) => span(b) - span(a))
+  while (bytes.length > maskBudget && features.length) {
     features.length = Math.floor(features.length * 0.9)
     bytes = encode()
   }
@@ -138,7 +180,7 @@ export function markHeatShapes(
         covered.has(p.id) || covered.has(p.id.slice(p.id.lastIndexOf('/') + 1))
       delete p.id
       const shortSide = Math.min(Number(p.width), Number(p.height)) * 2 ** zoom
-      if (hasMask && shortSide >= 12) continue
+      if (hasMask && shortSide >= 9) continue
       // The coverage shader sizes each point continuously. Mark only the
       // points that need to fade as their corresponding mask becomes visible.
       if (hasMask) p.heatShape = 'mask'
