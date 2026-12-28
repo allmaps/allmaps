@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { JSDOM } from 'jsdom'
 import { createRawSnippet } from 'svelte'
 import { render } from 'svelte/server'
 import { svelteLoader } from './helpers/svelte-loader.ts'
@@ -11,6 +12,8 @@ const { default: RangeSlider } =
   await import('../src/lib/components/ui/range-slider/range-slider.svelte')
 const { default: OpacitySlider } =
   await import('../src/lib/components/ui/opacity-slider/opacity-slider.svelte')
+const { default: OpacitySliderPlayground } =
+  await import('../src/starlight/components/OpacitySliderPlayground.svelte')
 const { default: Checkbox } =
   await import('../src/lib/components/Checkbox.svelte')
 const { default: Toggle } =
@@ -110,6 +113,16 @@ test('the SDK preserves the native keyboard input element and its shortcut label
   const { body } = render(Kbd, { props: { children } })
   assert.match(body, /<kbd\s/)
   assert.match(body, /<span>Enter<\/span>/)
+})
+
+test('the opacity playground keeps a white control behind the droplet', () => {
+  const { body } = render(OpacitySliderPlayground)
+  const button = JSDOM.fragment(body).querySelector(
+    'button[aria-label="Map opacity"]'
+  )
+  assert.ok(button)
+  assert.ok(button.parentElement?.classList.contains('bg-white'))
+  assert.ok(button.classList.contains('bg-transparent'))
 })
 
 test('the opacity control exposes its layer name and collapsed state before hydration', () => {

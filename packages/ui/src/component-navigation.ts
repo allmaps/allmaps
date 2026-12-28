@@ -20,7 +20,7 @@ export const onRequest = defineRouteMiddleware(({ locals }) => {
       tag: 'link',
       attrs: {
         rel: 'stylesheet',
-        href: `${import.meta.env.BASE_URL.replace(/\/$/, '')}/ui-sdk-preview.css`
+        href: `${import.meta.env.BASE_URL.replace(/\/$/, '')}/playground-backgrounds.css`
       }
     }
   )

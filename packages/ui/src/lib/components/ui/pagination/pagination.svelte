@@ -42,7 +42,7 @@
       : Math.max(1, Math.ceil(count / perPage))
   )
   const control =
-    'inline-flex h-10 min-w-10 cursor-pointer items-center justify-center gap-1 rounded-lg px-2 font-medium tabular-nums select-none not-data-current:not-aria-disabled:hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground aria-disabled:cursor-not-allowed aria-disabled:opacity-40 data-current:bg-pink data-current:text-white'
+    'inline-flex h-10 min-w-10 cursor-pointer items-center justify-center gap-1 rounded-lg bg-transparent px-2 font-medium tabular-nums select-none not-data-current:not-aria-disabled:hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground aria-disabled:cursor-not-allowed aria-disabled:opacity-40 data-current:bg-pink data-current:text-white'
 
   // Allmaps uses zero-based indexes for arrays and URLs. UI SDK starts at 1.
   function changePage(pageNumber: number) {

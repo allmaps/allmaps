@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte'
-  import { black, white } from '@allmaps/tailwind'
   import PlaygroundSelect from './PlaygroundSelect.svelte'
   import {
     backgroundColors,
@@ -11,7 +10,7 @@
 
   import { playgroundUsage } from './playground-usage.js'
 
-  let background = $state('white')
+  let background = $state('theme')
 
   onMount(() => {
     const saved = document.documentElement.dataset.playgroundBackground
@@ -48,8 +47,8 @@
 <div class="not-content space-y-4 font-allmaps-ui text-foreground">
   <div class="overflow-hidden rounded-xl border border-border">
     <div
-      style:background-color={`var(--playground-background, ${white})`}
-      style:color={`var(--playground-foreground, ${black})`}
+      style:background-color={`var(--playground-background, ${backgroundColors.theme})`}
+      style:color="var(--playground-foreground, var(--allmaps-ui-foreground))"
       class="flex min-h-64 min-w-0 flex-col"
     >
       <div

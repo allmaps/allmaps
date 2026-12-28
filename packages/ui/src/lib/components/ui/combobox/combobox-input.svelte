@@ -34,7 +34,7 @@
   />
   <ComboboxTrigger
     aria-label={triggerLabel}
-    class="absolute inset-y-0 end-0 grid w-10 cursor-pointer place-items-center text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
+    class="absolute inset-y-0 end-0 grid w-10 cursor-pointer place-items-center bg-transparent text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
   >
     <CaretDownIcon size={16} aria-hidden="true" />
   </ComboboxTrigger>
