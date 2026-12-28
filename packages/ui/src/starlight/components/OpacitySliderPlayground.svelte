@@ -4,17 +4,19 @@
   export function formatUsage(opacity = 1, disabled = false) {
     return svelteExample(
       [
+        "import { MapControl } from '@allmaps/ui/map-control'",
         "import { OpacitySlider } from '@allmaps/ui/opacity-slider'",
         '',
         `let opacity = $state(${opacity})`
       ],
-      `<div class="size-10">\n  <OpacitySlider bind:opacity${disabled ? ' disabled' : ''} />\n</div>`
+      `<MapControl>\n  <OpacitySlider variant="map" bind:opacity${disabled ? ' disabled' : ''} />\n</MapControl>`
     )
   }
 </script>
 
 <script lang="ts">
   import { Checkbox } from '$lib/checkbox.js'
+  import { MapControl } from '$lib/map-control.js'
   import { OpacitySlider } from '$lib/opacity-slider.js'
   import mapCrop from '../../../../../apps/docs/public/examples/ocr/san-francisco-crop.jpg?url'
   import Playground from './Playground.svelte'
@@ -37,9 +39,9 @@
           class="block aspect-video w-full object-cover"
           style:opacity
         />
-        <div class="absolute right-3 bottom-3 size-10 rounded-full shadow-md">
-          <OpacitySlider bind:opacity {disabled} />
-        </div>
+        <MapControl class="absolute right-3 bottom-3">
+          <OpacitySlider variant="map" bind:opacity {disabled} />
+        </MapControl>
       </div>
       <figcaption
         class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-border bg-white px-3 py-2 text-xs text-black"

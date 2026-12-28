@@ -14,7 +14,7 @@ export const backgrounds = [
   {
     name: 'theme',
     label: 'Theme background',
-    color: 'var(--allmaps-ui-muted)'
+    color: 'var(--allmaps-ui-background)'
   },
   { name: 'white', label: 'White', color: white },
   { name: 'black', label: 'Black', color: black },
