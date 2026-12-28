@@ -4,9 +4,11 @@ UI components and functions for Allmaps.
 
 ## Component styleguide
 
-The [Allmaps UI styleguide](https://ui.allmaps.org) documents AllmapsLogo,
-Button, Dialog, DropdownMenu, Kbd, LoginDialog, LoginMenu, and OTPInput. Each component
-has an interactive example and usage notes.
+The [Allmaps UI styleguide](https://ui.allmaps.org) provides interactive
+examples and usage notes for shared components, including
+[RangeSlider](https://ui.allmaps.org/components/range-slider),
+[MapControl](https://ui.allmaps.org/components/map-control) and
+[LocateUser](https://ui.allmaps.org/components/locate-user).
 
 Run `pnpm --filter @allmaps/ui dev` from the repository root to open the
 Astro Starlight development server on port 5505. Component pages live in
@@ -62,6 +64,111 @@ The original `import { Select } from '@allmaps/ui'` is unchanged. The new entry
 point follows shadcn-svelte's composable API, uses UI SDK for behavior and
 Phosphor icons, and imports its own CSS. It does not require an app to scan the
 package for Tailwind classes. See [the Select README](src/lib/components/ui/select/README.md).
+
+### Range slider
+
+`RangeSlider` uses the foreground color for the selected range. Set
+`trackColor="darkblue"` or another Allmaps palette name to change it.
+The rest of the track stays gray.
+
+A custom `track` snippet draws its own background and selection behind the
+two thumbs. The slider handles dragging, keyboard controls and accessible labels.
+
+```svelte
+<script lang="ts">
+  import { RangeSlider } from '@allmaps/ui/range-slider'
+
+  let range = $state<[number, number]>([20, 80])
+</script>
+
+<RangeSlider
+  label="Distance"
+  thumbLabels={['Minimum distance', 'Maximum distance']}
+  min={0}
+  max={100}
+  draggableRange
+  bind:value={range}
+>
+  {#snippet track()}
+    <div
+      class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-gray-200"
+    >
+      <div
+        class="absolute h-full rounded-full bg-darkblue"
+        style:inset-inline-start={range[0] + '%'}
+        style:inset-inline-end={100 - range[1] + '%'}
+      ></div>
+    </div>
+  {/snippet}
+</RangeSlider>
+```
+
+For nonlinear axes, supply a `scale` with `position(value)` returning a fraction
+from 0 to 1 and `valueAt(fraction)` returning a valid stepped value. Use the
+same positions when drawing the track. The values in `bind:value` stay in
+the original units. Set `stacked` to place the label and values above the
+track, or supply a `valueLabel` snippet to customize the readout.
+
+### Map controls
+
+Use `MapControl` for one floating button or a group of controls. It defaults
+to a horizontal pill with a white background, subtle border and shadow.
+Give a group a descriptive `label`. Use `orientation="vertical"` to stack
+controls and `rounded="rounded"` for a rounded rectangle. Use `class` for
+positioning, padding and responsive layout, such as `class="sm:flex-row"`
+on a vertical group.
+
+Use `variant="map"` on `Button`, `Toggle` and `OpacitySlider` inside the group.
+Icon buttons are 32 px across with 22 px icons. On touch screens they are
+44 px across with 26 px icons.
+Use `Button` for actions and `Toggle` for options that stay pressed. For a menu
+trigger, import `mapButtonClass` from `@allmaps/ui/map-control` and pass it
+to the trigger’s `class` prop.
+
+### User location
+
+`@allmaps/ui/location` provides `LocationState`, the `LocateUser` buttons and
+a `LocationMarker` dot. These work without a map library. Create one state
+per location session. The browser requests access on activation and needs
+a secure context such as HTTPS or localhost.
+
+```svelte
+<script lang="ts">
+  import { MapControl } from '@allmaps/ui/map-control'
+  import { LocateUser, LocationState } from '@allmaps/ui/location'
+
+  const location = new LocationState()
+</script>
+
+<MapControl label="My location">
+  <LocateUser {location} />
+</MapControl>
+
+{#if location.position}
+  {location.position.coords.latitude}, {location.position.coords.longitude}
+{/if}
+```
+
+The crosshair starts following. Press it again to stop. When the user pans,
+call `location.browse()` to keep receiving positions without moving the view.
+The crosshair now resumes following and the × stops tracking in place.
+`LocateUser` stops location updates when unmounted.
+
+For MapLibre, add the following component alongside the control and pass it
+the same state. It handles panning, marker updates and camera movement.
+Pass an optional `getPadding` callback to reserve space for panels.
+
+```svelte
+<script lang="ts">
+  import { UserLocation } from '@allmaps/ui/maplibre'
+</script>
+
+<UserLocation {map} {location} />
+```
+
+For use without buttons, call `start()` to watch the position.
+Read `mode` (`off`, `following` or `browsing`), `pending`, `error` and
+`position`. Call `stop()` when finished to clear the position and any watch.
 
 ### Shared Tailwind theme
 

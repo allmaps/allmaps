@@ -32,7 +32,8 @@ export function formatButtonUsage({
   const attributes = []
   const children = []
   if (variant !== 'default') attributes.push(`variant="${variant}"`)
-  if (rounded !== 'rounded') attributes.push(`rounded="${rounded}"`)
+  if (rounded !== (variant === 'map' ? 'full' : 'rounded'))
+    attributes.push(`rounded="${rounded}"`)
   if (icon === 'only') {
     const name = escapeMarkup(label || 'Open map').replaceAll('"', '&quot;')
     attributes.push('iconOnly', `aria-label="${name}"`)

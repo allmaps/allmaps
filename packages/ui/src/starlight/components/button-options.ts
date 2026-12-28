@@ -4,5 +4,6 @@ export const variants: ButtonVariant[] = [
   'default',
   'primary',
   'ghost',
+  'map',
   'destructive'
 ]

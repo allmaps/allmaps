@@ -24,5 +24,25 @@ Use `Kbd.Root` for a single key. For a combination like Shift + Enter, wrap the 
 
 The existing `import { Kbd } from '@allmaps/ui'` also renders a single key.
 
+To make the displayed key work, call `useShortcut` in the component’s script. The shortcut is active while the component is mounted. In this example, pressing **H** and clicking the toggle change the same setting.
+
+```svelte
+<script lang="ts">
+  import * as Kbd from '@allmaps/ui/kbd'
+  import { useShortcut } from '@allmaps/ui/shortcuts'
+  import { Toggle } from '@allmaps/ui/toggle'
+
+  let heatVisible = $state(true)
+
+  useShortcut('h', () => (heatVisible = !heatVisible), {
+    description: 'Toggle heatmap'
+  })
+</script>
+
+<Toggle bind:pressed={heatVisible} aria-keyshortcuts="H">
+  Heatmap <Kbd.Root aria-hidden="true">H</Kbd.Root>
+</Toggle>
+```
+
 </div>
 </ComponentPage>

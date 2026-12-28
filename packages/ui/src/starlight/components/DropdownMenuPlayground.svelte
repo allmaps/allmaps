@@ -17,6 +17,7 @@
   let message = $state('')
   let showIcons = $state(true)
   let enableShortcut = $state(true)
+  let context = $state(false)
 
   function toggleFavorite() {
     favorite = !favorite
@@ -43,18 +44,29 @@
 </script>
 
 <Playground
-  usage={formatDropdownMenuUsage({ align, showIcons, enableShortcut })}
+  usage={formatDropdownMenuUsage({ align, showIcons, enableShortcut, context })}
 >
   {#snippet preview()}
     <div class="grid justify-items-center gap-3">
       <DropdownMenu.Root bind:open>
-        <DropdownMenu.Trigger
-          onkeydowncapture={enableShortcut ? handleShortcut : undefined}
-        >
-          {#snippet child({ props })}
-            <Button {...props}>Map actions</Button>
-          {/snippet}
-        </DropdownMenu.Trigger>
+        {#if context}
+          <DropdownMenu.ContextTrigger
+            tabindex={0}
+            aria-label="Map actions"
+            onkeydowncapture={enableShortcut ? handleShortcut : undefined}
+            class="rounded-lg border border-dashed border-gray-400 bg-white px-6 py-5 text-center text-sm text-gray-900 select-none focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            Right-click, long press or use Shift+F10
+          </DropdownMenu.ContextTrigger>
+        {:else}
+          <DropdownMenu.Trigger
+            onkeydowncapture={enableShortcut ? handleShortcut : undefined}
+          >
+            {#snippet child({ props })}
+              <Button {...props}>Map actions</Button>
+            {/snippet}
+          </DropdownMenu.Trigger>
+        {/if}
         <DropdownMenu.Content
           {align}
           onkeydowncapture={enableShortcut ? handleShortcut : undefined}
@@ -108,6 +120,7 @@
       options={['start', 'center', 'end']}
       bind:value={align}
     />
+    <Checkbox bind:checked={context}>Open as context menu</Checkbox>
     <Checkbox bind:checked={showIcons}>Show icons</Checkbox>
     <Checkbox bind:checked={enableShortcut}>Enable F shortcut</Checkbox>
   {/snippet}

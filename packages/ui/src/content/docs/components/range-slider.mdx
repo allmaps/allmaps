@@ -1,0 +1,46 @@
+---
+title: RangeSlider
+description: Select two endpoints on a shared scale.
+sections: [Playground, Usage, Props]
+---
+
+import UsageCode from '../../../starlight/components/UsageCode.astro'
+import ComponentPage from '../../../starlight/components/ComponentPage.astro'
+import RangeSliderPlayground, {
+  formatUsage
+} from '../../../starlight/components/RangeSliderPlayground.svelte'
+
+<ComponentPage>
+<div slot="playground">
+
+<RangeSliderPlayground client:load />
+
+</div>
+<div slot="usage">
+
+Move either thumb or focus it and press the arrow keys. Drag between the thumbs to move both years together. Turn on **Custom histogram track** to see how a snippet can draw a distribution behind the thumbs. The bars use sample counts.
+
+A custom track draws both the selected and unselected parts. Keep the snippet decorative so the slider can handle pointer and keyboard input. For a nonlinear axis, use the same `scale.position` to place the graphics and the thumbs.
+
+<UsageCode live code={formatUsage()} />
+
+</div>
+<div slot="props">
+
+| Prop                                 | Behavior                                                                                                            |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `bind:value`                         | A pair of numbers in ascending order, in the original units.                                                        |
+| `label`, `thumbLabels`               | Name the slider and give each endpoint a distinct accessible name.                                                  |
+| `min`, `max`, `step`                 | Set the limits and step size. The default step is 1.                                                                |
+| `largeStep`, `minStepsBetweenThumbs` | Set the Page Up and Page Down increment and the minimum gap in steps.                                               |
+| `draggableRange`                     | Move both endpoints together while keeping the interval the same size.                                              |
+| `stacked`                            | Place the label and values above the track.                                                                         |
+| `trackColor`                         | Select an Allmaps palette color for the default track. Defaults to the foreground color.                            |
+| `track`                              | Draw a custom track with a Svelte snippet.                                                                          |
+| `scale`                              | Provide `position(value)` to return a fraction from 0 to 1 and `valueAt(fraction)` to return a valid stepped value. |
+| `format`, `valueLabel`               | Set number formatting or supply a snippet for the readout.                                                          |
+| `onDragChange`                       | Receive `true` when a thumb or the selected range starts moving and `false` when the drag ends.                     |
+| `disabled`                           | Prevent interaction.                                                                                                |
+
+</div>
+</ComponentPage>

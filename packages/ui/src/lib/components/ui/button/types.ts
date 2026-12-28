@@ -5,7 +5,8 @@ import type {
   HTMLButtonAttributes
 } from 'svelte/elements'
 
-export type ButtonVariant = 'default' | 'primary' | 'ghost' | 'destructive'
+export type ButtonVariant =
+  'default' | 'primary' | 'ghost' | 'destructive' | 'map'
 
 type SharedProps = {
   children?: Snippet

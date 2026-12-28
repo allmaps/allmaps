@@ -3,12 +3,11 @@ import { svelteExample } from './playground-usage.js'
 export function formatDropdownMenuUsage({
   align = 'start',
   showIcons = true,
-  enableShortcut = true
+  enableShortcut = true,
+  context = false
 } = {}) {
-  const script = [
-    "import * as DropdownMenu from '@allmaps/ui/dropdown-menu'",
-    "import { Button } from '@allmaps/ui/button'"
-  ]
+  const script = ["import * as DropdownMenu from '@allmaps/ui/dropdown-menu'"]
+  if (!context) script.push("import { Button } from '@allmaps/ui/button'")
   if (enableShortcut) script.push("import * as Kbd from '@allmaps/ui/kbd'")
   if (showIcons) {
     for (const icon of [
@@ -44,14 +43,19 @@ export function formatDropdownMenuUsage({
   const shortcut = enableShortcut ? ' onkeydowncapture={handleShortcut}' : ''
   const icon = (name: string) =>
     showIcons ? `<${name} aria-hidden="true" /> ` : ''
-  return svelteExample(
-    script,
-    `<DropdownMenu.Root${enableShortcut ? ' bind:open' : ''}>
-  <DropdownMenu.Trigger${shortcut}>
+  const trigger = context
+    ? `<DropdownMenu.ContextTrigger tabindex={0} aria-label="Map actions"${shortcut}>
+    Right-click, long press or use Shift+F10
+  </DropdownMenu.ContextTrigger>`
+    : `<DropdownMenu.Trigger${shortcut}>
     {#snippet child({ props })}
       <Button {...props}>Map actions</Button>
     {/snippet}
-  </DropdownMenu.Trigger>
+  </DropdownMenu.Trigger>`
+  return svelteExample(
+    script,
+    `<DropdownMenu.Root${enableShortcut ? ' bind:open' : ''}>
+  ${trigger}
   <DropdownMenu.Content align="${align}"${shortcut}>
     <DropdownMenu.Item onSelect={toggleFavorite}${enableShortcut ? ' aria-keyshortcuts="F"' : ''}>
       ${icon('StarIcon')}{favorite ? 'Remove from favorites' : 'Add to favorites'}${enableShortcut ? '\n      <DropdownMenu.Shortcut><Kbd.Root>F</Kbd.Root></DropdownMenu.Shortcut>' : ''}
