@@ -2,6 +2,7 @@ import sharp from 'sharp'
 import { expect, it, vi } from 'vitest'
 import { and, eq } from 'drizzle-orm'
 import { schema } from '@allmaps/db'
+import { toDbMap3 } from '@allmaps/api-shared'
 import { missingThumbnails } from '@allmaps/api-shared/db'
 import { generateId } from '../../../packages/id/src/index.ts'
 import { generateIiifChecksum, Image } from '@allmaps/iiif-parser'
@@ -508,4 +509,77 @@ it('enables the Live publisher only with a secure REST URL and service credentia
       PUBLIC_REST_BASE_URL: 'http://dev.api.allmaps.org'
     })
   ).toThrow('HTTPS')
+})
+
+it('verifies escaped service IDs and keeps thumbnail keys on the edited image', async ({
+  onTestFinished
+}) => {
+  const { db, close } = await createTestContext({ seed: 'map' })
+  onTestFinished(close)
+  const base = (await db.select().from(schema.images))[0]
+  const map = await toDbMap3(fixtureMap)
+  const uri = 'https://fixtures.allmaps.test/iiif/item%252F123'
+  const declared = uri.replace('%252F', '%2F')
+  const id = await generateId(uri)
+  const alias = await generateId(declared)
+  await db
+    .insert(schema.images)
+    .values({ id, uri, width: base.width, height: base.height })
+  await db.insert(schema.maps).values({
+    id,
+    imageId: id,
+    checksum: id,
+    imageChecksum: id,
+    version: 1,
+    map
+  })
+  const info = { ...(base.data as Record<string, unknown>), id: declared }
+  const publisherFetch = vi.fn()
+  const put = vi.fn()
+  const publish = () =>
+    publishThumbnails(db, { put }, { ...backfillCodecs, publisherFetch }, id)
+  const aliases = () =>
+    db
+      .select()
+      .from(schema.imageAliases)
+      .where(eq(schema.imageAliases.imageId, alias))
+  publisherFetch
+    .mockResolvedValueOnce(Response.json(info))
+    .mockResolvedValueOnce(Response.json({ ...info, width: 1 }))
+  await expect(publish()).rejects.toThrow('different image service')
+  expect(await aliases()).toEqual([])
+  // An independently stored service cannot be claimed even if the two
+  // endpoints currently report identical metadata.
+  await db.insert(schema.images).values({ id: alias, uri: declared })
+  publisherFetch
+    .mockResolvedValueOnce(Response.json(info))
+    .mockResolvedValueOnce(Response.json(info))
+  await expect(publish()).rejects.toThrow('different image service')
+  expect(await aliases()).toEqual([])
+  expect(put).not.toHaveBeenCalled()
+  await db.delete(schema.images).where(eq(schema.images.id, alias))
+
+  const jpeg = await sharp({
+    create: { width: 10, height: 10, channels: 3, background: 'navy' }
+  })
+    .jpeg()
+    .toBuffer()
+  publisherFetch
+    .mockResolvedValueOnce(Response.json(info))
+    .mockResolvedValueOnce(Response.json(info))
+    .mockResolvedValueOnce(new Response(new Uint8Array(jpeg)))
+  await publish()
+  expect(await aliases()).toEqual([{ imageId: alias, canonicalImageId: id }])
+  expect(await db.query.images.findFirst({ where: { id } })).toMatchObject({
+    uri,
+    data: { id: uri }
+  })
+  expect(
+    await db.query.images.findFirst({ where: { id: alias } })
+  ).toBeUndefined()
+  expect(put.mock.calls.map(([key]) => key)).toEqual([
+    id + '/256.webp',
+    id + '/512.webp',
+    id + '/1024.webp'
+  ])
 })

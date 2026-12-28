@@ -1,3 +1,8 @@
+import {
+  canonicalImageId,
+  lockImageIds,
+  registerImageAliases
+} from './queries/image-aliases.js'
 import { refreshMapColorInputs } from './queries/map-processes.js'
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import { ZodError } from 'zod'
@@ -55,6 +60,20 @@ export type ThumbnailBucket = {
   ): Promise<unknown>
 }
 
+// Only accept one layer of slash escaping in the identifier. Decoding the
+// entire URI would also change query parameters and other reserved characters.
+function differsBySlashEncoding(stored: URL, declared: URL) {
+  const unescapeSlashes = (path: string) =>
+    path.replace(/%252f|%2f/gi, (match) => (match.length === 5 ? '%2F' : '/'))
+  return (
+    stored.search === declared.search &&
+    stored.hash === declared.hash &&
+    stored.pathname !== declared.pathname &&
+    (unescapeSlashes(stored.pathname) === declared.pathname ||
+      unescapeSlashes(declared.pathname) === stored.pathname)
+  )
+}
+
 async function ensureImageInfo(
   db: DbOrTx,
   imageId: string,
@@ -63,7 +82,12 @@ async function ensureImageInfo(
   const { images } = schema
   const eligible = and(eq(images.id, imageId), thumbnailEligible(db))
   const [source] = await db
-    .select({ uri: images.uri, data: images.data })
+    .select({
+      uri: images.uri,
+      data: images.data,
+      width: images.width,
+      height: images.height
+    })
     .from(images)
     .where(eligible)
   if (!source) return
@@ -78,8 +102,7 @@ async function ensureImageInfo(
     }
   }
 
-  const url = new URL(source.uri)
-  url.pathname = url.pathname.replace(/\/$/, '') + '/info.json'
+  const url = new URL(Image.getInfoUrl(source.uri))
   const { data } = await fetchIiifDocument(
     url.href,
     'image',
@@ -87,12 +110,67 @@ async function ensureImageInfo(
     AbortSignal.timeout(30000),
     publisherFetch
   )
-  const declaredUri = Image.parse(data).uri
-  if (declaredUri !== source.uri || (await generateId(declaredUri)) !== imageId)
-    throw new Error(
-      'Thumbnail info.json declares a different image service on ' +
-        url.hostname
+  const parsed = Image.parse(data)
+  const declaredId = await generateId(parsed.uri)
+  const mismatch = new Error(
+    'Thumbnail info.json declares a different image service on ' + url.hostname
+  )
+  if ((await generateId(source.uri)) !== imageId) throw mismatch
+
+  let info = data
+  if (parsed.uri !== source.uri) {
+    const stored = new URL(source.uri)
+    const declared = new URL(parsed.uri)
+    if (
+      stored.origin !== declared.origin ||
+      stored.username ||
+      stored.password ||
+      declared.username ||
+      declared.password ||
+      parsed.width !== source.width ||
+      parsed.height !== source.height
     )
+      throw mismatch
+
+    const known = (await canonicalImageId(db, declaredId)) === imageId
+    if (!known) {
+      if (!differsBySlashEncoding(stored, declared)) throw mismatch
+      // An encoded slash can identify a different image. Require both services
+      // to return the same parsed information, including the declared ID.
+      const confirmation = await fetchIiifDocument(
+        Image.getInfoUrl(parsed.uri),
+        'image',
+        [url.hostname],
+        AbortSignal.timeout(30000),
+        publisherFetch
+      )
+      if (
+        (await generateIiifChecksum('image', confirmation.data)) !==
+        (await generateIiifChecksum('image', data))
+      )
+        throw mismatch
+    }
+
+    await lockImageIds(db, [imageId, declaredId])
+    if ((await canonicalImageId(db, imageId)) !== imageId) throw mismatch
+    const target = await canonicalImageId(db, declaredId)
+    if (target !== imageId) {
+      if (
+        known ||
+        target !== declaredId ||
+        (await db.query.images.findFirst({
+          where: { id: declaredId },
+          columns: { id: true }
+        }))
+      )
+        throw mismatch
+    }
+    // storeImage derives the Allmaps ID from the document. Keep the edited
+    // service URI and request pixels from the same service that supplied it.
+    if (!data || typeof data !== 'object') throw mismatch
+    info = { ...data, ['@id' in data ? '@id' : 'id']: source.uri }
+    if (Image.parse(info).uri !== source.uri) throw mismatch
+  }
 
   // Let a concurrent import win, and never recreate a removed or archived row.
   const [unchanged] = await db
@@ -102,13 +180,18 @@ async function ensureImageInfo(
       and(
         eligible,
         eq(images.uri, source.uri),
+        sql`${images.width} is not distinct from ${source.width}`,
+        sql`${images.height} is not distinct from ${source.height}`,
         source.data === null
           ? isNull(images.data)
           : eq(images.data, source.data)
       )
     )
     .for('update')
-  if (unchanged) await storeImage(db, data)
+  if (!unchanged) return
+  if (declaredId !== imageId)
+    await registerImageAliases(db, [declaredId], imageId)
+  await storeImage(db, info)
 }
 
 export async function publishThumbnails(
