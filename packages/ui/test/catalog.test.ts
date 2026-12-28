@@ -7,6 +7,8 @@ import { svelteLoader } from './helpers/svelte-loader.ts'
 const { default: Logo } =
   await import('../src/lib/components/AllmapsLogo.svelte')
 const { default: Kbd } = await import('../src/lib/components/ui/kbd/kbd.svelte')
+const { default: RangeSlider } =
+  await import('../src/lib/components/ui/range-slider/range-slider.svelte')
 const { default: OpacitySlider } =
   await import('../src/lib/components/ui/opacity-slider/opacity-slider.svelte')
 const { default: Checkbox } =
@@ -226,4 +228,45 @@ test('a passive compass has image semantics and shows a distinct image-up direct
   assert.match(body, /aria-label="Map orientation"/)
   assert.doesNotMatch(body, /<button|tabindex=/)
   assert.match(body, /<line[^>]*rotate\(30 400 400\)/)
+})
+
+test('the range slider exposes both named thumbs and the selected endpoints', () => {
+  const { body } = render(RangeSlider, {
+    props: {
+      label: 'Year',
+      thumbLabels: ['Earliest year', 'Latest year'],
+      min: 1500,
+      max: 2000,
+      value: [1700, 1850]
+    }
+  })
+  const inputs = body.match(/<input\b[^>]*type="range"[^>]*>/g) ?? []
+  assert.equal(inputs.length, 2)
+  assert.match(inputs[0], /aria-label="Earliest year"/)
+  assert.match(inputs[0], /value="1700"/)
+  assert.match(inputs[1], /aria-label="Latest year"/)
+  assert.match(inputs[1], /value="1850"/)
+})
+
+test('the range slider colors the selection only on the default track', () => {
+  const props = {
+    label: 'Distance',
+    thumbLabels: ['Minimum', 'Maximum'] as [string, string],
+    min: 0,
+    max: 100,
+    value: [20, 80] as [number, number]
+  }
+  const color = /var\(--allmaps-color-darkblue\)/
+  const colored = { ...props, trackColor: 'darkblue' as const }
+  assert.doesNotMatch(render(RangeSlider, { props }).body, color)
+  const { body } = render(RangeSlider, { props: colored })
+  assert.match(
+    body.match(/<[^>]*data-slot="slider-indicator"[^>]*>/)?.[0] ?? '',
+    color
+  )
+  const track = createRawSnippet(() => ({ render: () => '<svg></svg>' }))
+  assert.doesNotMatch(
+    render(RangeSlider, { props: { ...colored, track } }).body,
+    color
+  )
 })

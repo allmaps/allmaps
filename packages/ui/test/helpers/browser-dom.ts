@@ -9,6 +9,7 @@ for (const name of [
   'document',
   'navigator',
   'Node',
+  'NodeFilter',
   'Element',
   'HTMLElement',
   'HTMLInputElement',

@@ -24,13 +24,14 @@ With the droplet focused, press Enter or Space to open the slider. Use the arrow
 
 <UsageCode live code={formatUsage()} />
 
-The droplet fills its container’s width and stays square. Set the container width to size it. Apply the bound value to the layer you want to fade.
+By default, the droplet fills its container’s width and stays square. Set the container width to size it. Apply the bound value to the layer you want to fade.
 
 </div>
 <div slot="props">
 
 | Prop       | Behavior                                                               |
 | ---------- | ---------------------------------------------------------------------- |
+| `variant`  | `default` fills its container. `map` matches the other map buttons.    |
 | `opacity`  | Bindable number from 0 (transparent) to 1 (opaque). Defaults to 1.     |
 | `disabled` | Disables the control. Defaults to `false`.                             |
 | `label`    | Accessible name for the trigger and slider. Defaults to `Map opacity`. |

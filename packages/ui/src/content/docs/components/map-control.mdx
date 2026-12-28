@@ -1,0 +1,41 @@
+---
+title: MapControl
+description: Group floating buttons, toggles and sliders on a map.
+sections: [Playground, Usage, Props]
+---
+
+import UsageCode from '../../../starlight/components/UsageCode.astro'
+import ComponentPage from '../../../starlight/components/ComponentPage.astro'
+import MapControlPlayground, {
+  formatUsage
+} from '../../../starlight/components/MapControlPlayground.svelte'
+
+<ComponentPage>
+<div slot="playground">
+
+<MapControlPlayground client:load />
+
+</div>
+<div slot="usage">
+
+Try the droplet to fade the historical map. Use the text toggle to hide the blue outlines around recognized words, then press the reset arrow to restore both layers.
+
+Use `variant="map"` on [Button](/components/button), [Toggle](/components/toggle) and [OpacitySlider](/components/opacity-slider) inside a group. Give each icon an accessible name. For a menu trigger, pass `mapButtonClass` from `@allmaps/ui/map-control` to its `class` prop.
+
+The example exposes `opacity` and `highlight` for your map layers. Position the group in a relatively positioned map container with a class such as `absolute right-3 bottom-3`.
+
+<UsageCode live code={formatUsage()} />
+
+</div>
+<div slot="props">
+
+| Prop          | Behavior                                                                  |
+| ------------- | ------------------------------------------------------------------------- |
+| `label`       | Give related controls an accessible group name. Omit for a single button. |
+| `orientation` | Arrange controls horizontally (the default) or vertically.                |
+| `rounded`     | Use `full` for a pill or `rounded` for a rounded rectangle.               |
+| `class`       | Set the group's position or responsive layout.                            |
+| `children`    | Supply controls in focus order.                                           |
+
+</div>
+</ComponentPage>

@@ -1,6 +1,6 @@
 ---
 title: DropdownMenu
-description: Open a list of actions from a button.
+description: Open a list of actions from a button or a context menu.
 sections: [Playground, Usage]
 ---
 
@@ -20,6 +20,8 @@ import DropdownMenuPlayground from '../../../starlight/components/DropdownMenuPl
 <div slot="usage">
 
 Set `align` on `DropdownMenu.Content` to `start`, `center`, or `end` to align the menu with its trigger. Use the arrow keys to move between enabled items and Escape to return to the trigger. With **Enable F shortcut** checked, press **F** on the trigger or inside the menu to toggle the map’s favorite status.
+
+Choose **Open as context menu** to try right-click, long press or **Shift+F10**. Use `DropdownMenu.ContextTrigger` with `tabindex={0}` for a standalone area. When wrapping a focusable button or toggle, keep that control as the only tab stop and set `finalFocus` on `DropdownMenu.Content` to its selector so Escape returns focus to it.
 
 Hover over **Add to collection** or focus it and press **Right Arrow** to open its submenu. Choose a collection with Enter, or press **Left Arrow** to return to the parent item. Wrap `SubTrigger` and `SubContent` in `DropdownMenu.Sub` to create a submenu.
 

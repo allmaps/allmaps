@@ -2,6 +2,7 @@ import Root from './dropdown-menu.svelte'
 import Sub from './dropdown-menu-sub.svelte'
 import CheckboxGroup from './dropdown-menu-checkbox-group.svelte'
 import CheckboxItem from './dropdown-menu-checkbox-item.svelte'
+import ContextTrigger from './dropdown-menu-context-trigger.svelte'
 import Content from './dropdown-menu-content.svelte'
 import Group from './dropdown-menu-group.svelte'
 import Item from './dropdown-menu-item.svelte'
@@ -20,11 +21,13 @@ export {
   CheckboxGroup,
   CheckboxItem,
   Content,
+  ContextTrigger,
   Portal,
   Root as DropdownMenu,
   CheckboxGroup as DropdownMenuCheckboxGroup,
   CheckboxItem as DropdownMenuCheckboxItem,
   Content as DropdownMenuContent,
+  ContextTrigger as DropdownMenuContextTrigger,
   Portal as DropdownMenuPortal,
   Group as DropdownMenuGroup,
   Item as DropdownMenuItem,

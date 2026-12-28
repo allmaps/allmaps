@@ -1,0 +1,47 @@
+---
+title: LocateUser
+description: Follow a location, browse the map and return to the marker.
+sections: [Playground, Usage, Props]
+---
+
+import UsageCode from '../../../starlight/components/UsageCode.astro'
+import ComponentPage from '../../../starlight/components/ComponentPage.astro'
+import LocateUserPlayground, {
+  formatUsage
+} from '../../../starlight/components/LocateUserPlayground.svelte'
+
+<ComponentPage>
+<div slot="playground">
+
+<LocateUserPlayground client:load />
+
+</div>
+<div slot="usage">
+
+The playground simulates a position in Amsterdam. It never requests your device location.
+
+1. Press the crosshair to start **following**.
+2. Drag the map or press **Pan east** to start **browsing**. The marker stays on the map.
+3. Press the crosshair to recenter or **×** to stop tracking. When following, pressing the crosshair again turns tracking **off**.
+
+Turn off **Show MapLibre map** to try the same controls without a map library. In your own app, call `location.browse()` when the user pans and render `LocationMarker` at the reported position.
+
+The example below uses the browser's location service. Access requires HTTPS or localhost and the user's permission. Create one `LocationState` per session. With MapLibre, pass the same state to both components and load the MapLibre stylesheet in your app.
+
+<UsageCode live code={formatUsage()} />
+
+</div>
+<div slot="props">
+
+| Prop                      | Behavior                                                                 |
+| ------------------------- | ------------------------------------------------------------------------ |
+| `LocateUser.location`     | The shared `LocationState`. Unmounting the control stops tracking.       |
+| `LocateUser.disabled`     | Disable the crosshair. The stop button remains available while browsing. |
+| `UserLocation.map`        | The MapLibre map whose camera and marker follow the position.            |
+| `UserLocation.location`   | The same state used by the control.                                      |
+| `UserLocation.getPadding` | Return MapLibre padding to keep the marker clear of panels.              |
+
+Read `location.mode`, `position`, `pending` and `error` to display the current state. Call `start()` to watch and `stop()` to clear the session. For tests or simulations, pass a provider with `watchPosition` and `clearWatch` to the constructor.
+
+</div>
+</ComponentPage>

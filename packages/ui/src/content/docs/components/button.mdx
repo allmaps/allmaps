@@ -1,6 +1,6 @@
 ---
 title: Button
-description: Trigger an action or follow a link. Labeled and icon-only buttons share a 40px minimum height and a 44px minimum touch target.
+description: Trigger an action or follow a link. Standard buttons have a 40px minimum height. All variants have a 44px minimum touch target.
 sections: [Playground, Usage, Examples, Props]
 ---
 
@@ -22,6 +22,11 @@ import ButtonExamples from '../../../starlight/components/ButtonExamples.svelte'
 
 <UsageCode live code={formatButtonUsage()} />
 
+Use `variant="map"` for actions in a floating map control. The map variant
+defaults to `rounded="full"` and uses 22px icons in 32px buttons. On touch
+devices, the icons grow to 26px and the buttons to 44px. For an icon-only
+action, add `iconOnly` and an accessible name with `aria-label`.
+
 </div>
 
 <div slot="examples">
@@ -34,7 +39,7 @@ import ButtonExamples from '../../../starlight/components/ButtonExamples.svelte'
 
 | Prop               | Values                                                                      | Default        |
 | ------------------ | --------------------------------------------------------------------------- | -------------- |
-| `variant`          | `default`, `primary`, `ghost`, `destructive`                                | `default`      |
+| `variant`          | `default`, `primary`, `ghost`, `map`, `destructive`                         | `default`      |
 | `rounded`          | `rounded`, `full`                                                           | `rounded`      |
 | `icon`             | Optional Svelte snippet for the icon                                        | unset          |
 | `iconPosition`     | `leading` or `trailing`                                                     | `leading`      |

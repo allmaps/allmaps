@@ -1,4 +1,4 @@
-import { registerHooks } from 'node:module'
+import { registerHooks, stripTypeScriptTypes } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { compile, compileModule } from 'svelte/compiler'
@@ -25,15 +25,23 @@ export const browserSvelteLoader = registerHooks({
     }
   },
   load(url, context, next) {
-    if (url.endsWith('.svelte') || url.endsWith('.svelte.js')) {
+    if (
+      url.endsWith('.svelte') ||
+      url.endsWith('.svelte.js') ||
+      url.endsWith('.svelte.ts')
+    ) {
       const filename = fileURLToPath(url)
+      const source = readFileSync(filename, 'utf8')
       const compiler = url.endsWith('.svelte') ? compile : compileModule
       return {
         format: 'module',
-        source: compiler(readFileSync(filename, 'utf8'), {
-          filename,
-          generate: 'client'
-        }).js.code,
+        source: compiler(
+          url.endsWith('.ts') ? stripTypeScriptTypes(source) : source,
+          {
+            filename,
+            generate: 'client'
+          }
+        ).js.code,
         shortCircuit: true
       }
     }

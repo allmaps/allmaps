@@ -3,6 +3,7 @@
 
   export function formatUsage({
     star = false,
+    variant = 'default',
     rounded = 'rounded',
     pressed = false,
     disabled = false
@@ -10,7 +11,10 @@
     const component = star ? 'StarToggle' : 'Toggle'
     const binding = star ? 'starred' : 'pressed'
     const props = [
-      !star && rounded === 'full' && 'rounded="full"',
+      !star && variant === 'map' && 'variant="map"',
+      !star &&
+        rounded !== (variant === 'map' ? 'full' : 'rounded') &&
+        `rounded="${rounded}"`,
       `bind:${binding}`,
       disabled && 'disabled'
     ]
@@ -38,12 +42,13 @@
   import PlaygroundSelect from './PlaygroundSelect.svelte'
 
   let { star = false }: { star?: boolean } = $props()
+  let variant = $state<'default' | 'map'>('default')
   let rounded = $state<Rounded>('rounded')
   let pressed = $state(false)
   let disabled = $state(false)
 </script>
 
-<Playground usage={formatUsage({ star, rounded, pressed, disabled })}>
+<Playground usage={formatUsage({ star, variant, rounded, pressed, disabled })}>
   {#snippet preview()}
     {#if star}
       <StarToggle
@@ -52,11 +57,16 @@
         {disabled}
       />
     {:else}
-      <Toggle bind:pressed {rounded} {disabled}>Map labels</Toggle>
+      <Toggle {variant} bind:pressed {rounded} {disabled}>Map labels</Toggle>
     {/if}
   {/snippet}
   {#snippet controls()}
     {#if !star}
+      <PlaygroundSelect
+        label="Variant"
+        options={['default', 'map']}
+        bind:value={variant}
+      />
       <PlaygroundSelect
         label="Rounded"
         options={['rounded', 'full']}

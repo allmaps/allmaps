@@ -49,6 +49,8 @@ import ThinPlateSpline from '$lib/icons/transformations/ThinPlateSpline.svelte'
 
 export { Dropzone } from './dropzone.js'
 export { SegmentedControl } from './segmented-control.js'
+export { MapControl } from './map-control.js'
+export { RangeSlider } from './range-slider.js'
 export { Toggle, type Rounded } from './toggle.js'
 export { StarToggle } from './star-toggle.js'
 export { Input } from './input.js'
