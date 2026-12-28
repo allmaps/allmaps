@@ -77,6 +77,46 @@ MIT
 
 ## API
 
+### `BasemapPreset`
+
+###### Type
+
+```ts
+BasemapProtomapsPreset | BasemapRasterPreset
+```
+
+### `BasemapPresetId`
+
+###### Type
+
+```ts
+'esri-world-imagery' | 'esri-world-topo' | 'osm' | 'protomaps'
+```
+
+### `BasemapPresetItem`
+
+###### Type
+
+```ts
+{label: string; value: BasemapPresetId} & BasemapPreset
+```
+
+### `BasemapProtomapsPreset`
+
+###### Fields
+
+* `attribution?` (`string`)
+* `type` (`'protomaps'`)
+
+### `BasemapRasterPreset`
+
+###### Fields
+
+* `attribution?` (`string`)
+* `maxzoom?` (`number`)
+* `type` (`'raster'`)
+* `url` (`string`)
+
 ### `addTerrain(map, maplibregl, tiles)`
 
 ###### Parameters
@@ -89,6 +129,14 @@ MIT
 
 `void`.
 
+### `basemapPresets`
+
+###### Type
+
+```ts
+Array<{ label: string; value: "protomaps"; type: "protomaps"; attribution: string; } | { label: string; value: "esri-world-topo"; type: "raster"; url: string; attribution: string; } | { label: string; value: "esri-world-imagery"; type: "raster"; url: string; attribution: string; } | { ...; }>
+```
+
 ### `basemapStyle(lang, glyphs, sprite, tileJson)`
 
 ###### Parameters
@@ -97,6 +145,27 @@ MIT
 * `glyphs?` (`string | undefined`)
 * `sprite?` (`string | undefined`)
 * `tileJson?` (`string | undefined`)
+
+###### Returns
+
+`{ version: 8; name?: string; metadata?: unknown; center?: Array<number>; zoom?: number; bearing?: number; pitch?: number; light?: LightSpecification; ... 5 more ...; layers: Array<LayerSpecification>; }`.
+
+### `getBasemapPreset(id)`
+
+###### Parameters
+
+* `id?` (`string | undefined`)
+
+###### Returns
+
+`{label: string; value: BasemapPresetId} & BasemapPreset`.
+
+### `rasterBasemapStyle(basemap, glyphs)`
+
+###### Parameters
+
+* `basemap` (`{url: string; type: 'raster'; attribution?: string; maxzoom?: number}`)
+* `glyphs?` (`string | undefined`)
 
 ###### Returns
 

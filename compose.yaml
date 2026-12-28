@@ -29,6 +29,10 @@ x-env: &env
   BETTER_AUTH_TRUSTED_ORIGINS: ${SCHEME:-http}://*.${DOMAIN:-allmaps.localhost}${URL_PORT-:${HTTP_PORT:-5490}}
   GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
   GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+  # Shared by REST and Live: Live's POST and PATCH /maps refuse requests
+  # without it. At least 16 characters, e.g. `openssl rand -hex 32`.
+  # Development mode supplies a local value (docker/dev-run.sh).
+  LIVE_INTERNAL_TOKEN: ${LIVE_INTERNAL_TOKEN:-}
   USE_CACHE: 'false'
   BROWSER_CACHE_HOURS: 1
   CLOUDFLARE_CACHE_HOURS: 1

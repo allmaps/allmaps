@@ -328,6 +328,26 @@ Method called when the layer has been added to the Map.
 
 `void`.
 
+### `WarpedMapLayer#onContextLost`
+
+###### Parameters
+
+* `event` (`MapContextEvent`)
+
+###### Returns
+
+`void`.
+
+### `WarpedMapLayer#onContextRestored`
+
+###### Parameters
+
+* `event` (`MapContextEvent`)
+
+###### Returns
+
+`void`.
+
 ### `WarpedMapLayer#onRemove()`
 
 Method called when the layer has been removed from the Map.

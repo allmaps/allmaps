@@ -171,7 +171,8 @@ export class UiState extends UiEventTarget {
     if (browser) {
       try {
         this.#firstUse = localStorage.getItem(FIRST_USE_KEY) !== 'false'
-        this.#mapGuideOpen = localStorage.getItem(MAP_GUIDE_OPEN_KEY) !== 'false'
+        this.#mapGuideOpen =
+          localStorage.getItem(MAP_GUIDE_OPEN_KEY) !== 'false'
       } catch {
         console.warn('Error reading from localStorage')
       }

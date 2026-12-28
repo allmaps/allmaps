@@ -24,6 +24,10 @@ import ShareDbPostgresDb from './postgres.ts'
 
 import { DbMap3Schema, DbMapsSchema } from '@allmaps/db/maps'
 
+import { useEditorAuth } from './auth.ts'
+import type { EditorAuthOptions } from './auth.ts'
+
+import type { IncomingMessage } from 'node:http'
 import type { Polygon } from 'geojson'
 import type { WebSocket } from 'ws'
 import type { GeoreferencedMap } from '@allmaps/annotation'
@@ -36,6 +40,11 @@ ShareDB.types.register(json1.type)
 
 const projectionsByDbId = getProjectionsByDbId()
 const debug = debuglog('allmaps:sharedb')
+
+export type AllmapsShareDBOptions = {
+  // When set, only signed-in editors may submit ops over the websocket
+  auth?: EditorAuthOptions
+}
 
 type PersistEntry = {
   debouncedPersist: DebouncedFunc<() => Promise<void>>
@@ -67,12 +76,22 @@ export default class AllmapsShareDB {
   readonly SNAPSHOT_MAX_WAIT_MS = 10 /* seconds */ * 1000
   readonly SNAPSHOT_IDLE_TTL_MS = 2 /* minutes */ * 60 * 1000
 
-  constructor(postgresContext: { db: Db }) {
+  constructor(
+    postgresContext: { db: Db },
+    options: AllmapsShareDBOptions = {}
+  ) {
     this.db = postgresContext.db
 
     const shareDbPostgresDb = new ShareDbPostgresDb(postgresContext)
 
     this.shareDb = new ShareDB({ db: shareDbPostgresDb })
+
+    // Before connecting: the connect middleware marks this process's own
+    // connection as the server, which may always edit
+    if (options.auth) {
+      useEditorAuth(this.shareDb, options.auth)
+    }
+
     this.connection = this.shareDb.connect()
 
     this.shareDb.use('submit', (context, callback) => {
@@ -379,9 +398,9 @@ export default class AllmapsShareDB {
     })
   }
 
-  onWebSocketConnection(ws: WebSocket) {
+  onWebSocketConnection(ws: WebSocket, req?: IncomingMessage) {
     const stream = new WebSocketJSONStream(ws)
-    this.shareDb.listen(stream)
+    this.shareDb.listen(stream, req)
   }
 
   private saveDoc(imageId: string, dbMaps: DbMaps3) {

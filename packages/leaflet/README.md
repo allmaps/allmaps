@@ -257,7 +257,7 @@ There are no parameters.
 
 `void`.
 
-### `WarpedMapLayer#addGeoreferenceAnnotation(annotation, mapOptions)`
+### `WarpedMapLayer#addGeoreferenceAnnotation(annotation, mapOptions, batchOptions)`
 
 Adds a Georeference Annotation
 
@@ -267,12 +267,13 @@ Adds a Georeference Annotation
   * Georeference Annotation
 * `mapOptions?` (`Partial<WebGL2WarpedMapOptions> | undefined`)
   * Map options
+* `batchOptions?` (`Partial<BatchOptions> | undefined`)
 
 ###### Returns
 
-Map IDs of the maps that were added, or an error per map (`Array<string | Error>`).
+Map IDs of the maps that were added, or an error per map (`Array<BatchMapResult>`).
 
-### `WarpedMapLayer#addGeoreferenceAnnotationByUrl(annotationUrl, mapOptions)`
+### `WarpedMapLayer#addGeoreferenceAnnotationByUrl(annotationUrl, mapOptions, batchOptions)`
 
 Adds a Georeference Annotation by URL
 
@@ -282,10 +283,11 @@ Adds a Georeference Annotation by URL
   * URL of a Georeference Annotation
 * `mapOptions?` (`Partial<WebGL2WarpedMapOptions> | undefined`)
   * Map options
+* `batchOptions?` (`Partial<BatchOptions> | undefined`)
 
 ###### Returns
 
-Map IDs of the maps that were added, or an error per map (`Promise<Array<string | Error>>`).
+Map IDs of the maps that were added, or an error per map (`Promise<Array<BatchMapResult>>`).
 
 ### `WarpedMapLayer#addGeoreferencedMap(georeferencedMap, mapOptions)`
 
@@ -533,7 +535,7 @@ There are no parameters.
 
 ###### Returns
 
-`{ interactive?: boolean | undefined; className?: string | undefined; pane?: string | undefined; zIndex?: number | undefined; warpedMapFactory?: WarpedMapFactory<WebGL2WarpedMap> | undefined; ... 77 more ...; distortionMeasure?: DistortionMeasure | undefined; }`.
+`{ fetchFn?: FetchFn | undefined; gcps?: Array<Gcp> | undefined; resourceMask?: Ring | undefined; transformationType?: TransformationType | undefined; ... 79 more ...; zIndex?: number | undefined; }`.
 
 ### `WarpedMapLayer#getMapDefaultOptions(mapId)`
 
@@ -812,7 +814,7 @@ There are no parameters.
 
 `void`.
 
-### `WarpedMapLayer#removeGeoreferenceAnnotation(annotation)`
+### `WarpedMapLayer#removeGeoreferenceAnnotation(annotation, batchOptions)`
 
 Removes a Georeference Annotation
 
@@ -820,12 +822,13 @@ Removes a Georeference Annotation
 
 * `annotation` (`unknown`)
   * Georeference Annotation
+* `batchOptions?` (`Partial<BatchOptions> | undefined`)
 
 ###### Returns
 
-Map IDs of the maps that were removed, or an error per map (`Array<string | Error>`).
+Map IDs of the maps that were removed, or an error per map (`Array<BatchMapResult>`).
 
-### `WarpedMapLayer#removeGeoreferenceAnnotationByUrl(annotationUrl)`
+### `WarpedMapLayer#removeGeoreferenceAnnotationByUrl(annotationUrl, batchOptions)`
 
 Removes a Georeference Annotation by URL
 
@@ -833,10 +836,11 @@ Removes a Georeference Annotation by URL
 
 * `annotationUrl` (`string`)
   * URL of a Georeference Annotation
+* `batchOptions?` (`Partial<BatchOptions> | undefined`)
 
 ###### Returns
 
-Map IDs of the maps that were removed, or an error per map (`Promise<Array<string | Error>>`).
+Map IDs of the maps that were removed, or an error per map (`Promise<Array<BatchMapResult>>`).
 
 ### `WarpedMapLayer#removeGeoreferencedMap(georeferencedMap)`
 
@@ -903,14 +907,14 @@ passing an empty array resets none.
 * `mapIds` (`Array<string>`)
   * IDs of the maps whose options to reset
 * `mapsOptionKeys?` (`  | Array<
-        | keyof SpecificWebGL2WarpedMapOptions
         | keyof SpecificTriangulatedWarpedMapOptions
+        | keyof SpecificWebGL2WarpedMapOptions
         | keyof WarpedMapOptions     >
     | undefined`)
   * Keys of the map-specific options to reset
 * `layerOptionKeys?` (`  | Array<
-        | keyof SpecificWebGL2WarpedMapOptions
         | keyof SpecificTriangulatedWarpedMapOptions
+        | keyof SpecificWebGL2WarpedMapOptions
         | keyof WarpedMapOptions     >
     | undefined`)
   * Keys of the layer options to reset
@@ -932,8 +936,8 @@ Omitting `mapsOptionKeys` resets all options; passing an empty array resets none
 * `mapIds` (`Array<string>`)
   * IDs of the maps whose options to reset
 * `mapsOptionKeys?` (`  | Array<
-        | keyof SpecificWebGL2WarpedMapOptions
         | keyof SpecificTriangulatedWarpedMapOptions
+        | keyof SpecificWebGL2WarpedMapOptions
         | keyof WarpedMapOptions     >
     | undefined`)
   * Keys of the options to reset
@@ -1054,7 +1058,7 @@ This is equivalent to using the reset function for map-specific option.
 
 * `mapId` (`string`)
   * Map ID for which to set the options
-* `mapOptions` (`{ renderMaps?: boolean | undefined; renderLines?: boolean | undefined; renderPoints?: boolean | undefined; renderGcps?: boolean | undefined; renderGcpsColor?: string | undefined; renderGcpsSize?: number | undefined; renderGcpsBorderColor?: string | undefined; ... 56 more ...; distortionMeasure?: DistortionMeasure | ...`)
+* `mapOptions` (`{ fetchFn?: FetchFn | undefined; gcps?: Array<Gcp> | undefined; resourceMask?: Ring | undefined; transformationType?: TransformationType | undefined; ... 59 more ...; debugTiles?: boolean | undefined; }`)
   * Map-specific options to set
 * `animationOptions?` (`Partial<AnimationOptions> | undefined`)
   * Animation options
@@ -1225,8 +1229,8 @@ Set the options
 
 ###### Parameters
 
-* `options?` (`  | Partial<WebGL2RenderOptions>
-    | Partial<LeafletWarpedMapLayerOptions>
+* `options?` (`  | Partial<LeafletWarpedMapLayerOptions>
+    | Partial<WebGL2RenderOptions>
     | undefined`)
   * Options to set
 

@@ -28,10 +28,22 @@ function copySetCookieHeader(
 export function createBetterAuthPlugin<TEnv = Record<string, unknown>>(
   betterAuth: BetterAuthContext
 ) {
-  const { auth } = betterAuth
+  const { auth, getEditor } = betterAuth
 
   return createElysia<TEnv>({ name: 'better-auth' })
     .macro({
+      // Lineage: signed in with GitHub
+      editor: {
+        async resolve({ status, request: { headers } }) {
+          const editor = await getEditor(headers)
+
+          if (!editor) {
+            return status(401, { error: 'Sign in with GitHub to edit' })
+          }
+
+          return { editor }
+        }
+      },
       auth: {
         async resolve({ status, request: { headers } }) {
           const session = await auth.api.getSession({ headers })

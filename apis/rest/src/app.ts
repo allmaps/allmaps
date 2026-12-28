@@ -105,18 +105,21 @@ export function createApp(env: RestEnv, betterAuth: BetterAuthContext) {
     .use(projections)
     .get(
       '/',
-      async ({ env, getOptionalSession, set }) => {
+      async ({ env, request, getOptionalSession, set }) => {
         const session = await getOptionalSession()
         setCacheControl(set, session ? 'private-no-store' : 'public-short')
 
         let user
 
         if (session && session.user) {
+          // Lineage: signed in with GitHub, so allowed to edit
+          const editor = await betterAuth.getEditor(request.headers)
           user = {
             id: `${env.PUBLIC_REST_BASE_URL}/users/${session.user.id}`,
             name: session.user.name,
             email: session.user.email,
-            slug: session.user.slug
+            slug: session.user.slug,
+            canEdit: Boolean(editor)
           }
         }
 

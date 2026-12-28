@@ -34,10 +34,19 @@ const mapRoute = new RegExpRoute<{
   /^(?<mapId>[0-9a-f]{16})(@(?<version>[0-9a-f]{16}))?(\.(?<ext>geojson))?$/
 )
 
-async function callLive(liveBaseUrl: string, path: string, body: unknown) {
-  const response = await fetch(`${liveBaseUrl}${path}`, {
+async function callLive(
+  env: { PUBLIC_LIVE_BASE_URL: string; LIVE_INTERNAL_TOKEN?: string },
+  path: string,
+  body: unknown
+) {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (env.LIVE_INTERNAL_TOKEN) {
+    headers.Authorization = `Bearer ${env.LIVE_INTERNAL_TOKEN}`
+  }
+
+  const response = await fetch(`${env.PUBLIC_LIVE_BASE_URL}${path}`, {
     method: path.includes('/maps/') ? 'PATCH' : 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(body)
   })
 
@@ -105,7 +114,7 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
       '/maps',
       async ({ env, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return callLive(env.PUBLIC_LIVE_BASE_URL, '/maps', body)
+        return callLive(env, '/maps', body)
       },
       {
         admin: true,
@@ -157,7 +166,7 @@ export function createMapsRoutes(betterAuth: BetterAuthContext) {
       '/maps/:mapId',
       async ({ env, params, body, set }) => {
         setCacheControl(set, 'private-no-store')
-        return callLive(env.PUBLIC_LIVE_BASE_URL, `/maps/${params.mapId}`, body)
+        return callLive(env, `/maps/${params.mapId}`, body)
       },
       {
         admin: true,

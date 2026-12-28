@@ -20,6 +20,7 @@
     "@allmaps/tools-apis": "workspace:*",
     "@allmaps/env": "workspace:^",
     "@allmaps/api-rest": "workspace:*",
+    "@allmaps/api-live": "workspace:*",
     "@allmaps/tools-seed": "workspace:*",
     "@allmaps/tools-setup": "workspace:*",
     "@allmaps/tools-iiif-server": "workspace:*"

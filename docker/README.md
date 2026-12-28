@@ -94,12 +94,14 @@ not.
 
 ```sh
 echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)" >> .env
+echo "LIVE_INTERNAL_TOKEN=$(openssl rand -hex 32)" >> .env
 docker compose -f compose.yaml up -d --build
 ```
 
 The `-f compose.yaml` leaves out development mode. Deployment has no default
-`BETTER_AUTH_SECRET`, so the first line makes one; without it the REST and Annotations APIs
-refuse to start. Each service runs from its own image, with no source code mounted. The
+`BETTER_AUTH_SECRET` or `LIVE_INTERNAL_TOKEN`, so the first two lines make them. Without
+`BETTER_AUTH_SECRET`, the REST, Annotations and Live APIs refuse to start. Without
+`LIVE_INTERNAL_TOKEN`, Live refuses the REST API's map writes (`POST` and `PATCH /maps`). Each service runs from its own image, with no source code mounted. The
 Node apps and APIs, the Tile Server and Preview (`workerd`) and the IIIF image server
 (Java) run on `ubuntu:24.04`; PostgreSQL runs on `postgres:17-bookworm` with PostGIS added,
 and the proxy on `caddy:2`. A new database starts with no organizations and no maps.
@@ -116,7 +118,7 @@ changing it changes every permalink.
 
 Put settings in a `.env` file next to `compose.yaml`. Compose reads it automatically, and it
 is ignored by git. Everything has a default that works on your own machine, except
-`BETTER_AUTH_SECRET` in deployment.
+`BETTER_AUTH_SECRET` and `LIVE_INTERNAL_TOKEN` in deployment.
 
 | Setting                                    | Default                | What it does                                                                                      |
 | ------------------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------- |
@@ -129,7 +131,8 @@ is ignored by git. Everything has a default that works on your own machine, exce
 | `TRUSTED_PROXIES`                          |                        | Required with `TLS=proxy`: IP ranges of the proxy in front of Caddy                               |
 | `TLS_CERTS_DIR`                            | `./docker/caddy/certs` | Folder with `cert.pem` and `key.pem` for `TLS=files`                                              |
 | `BETTER_AUTH_SECRET`                       |                        | Signs login sessions. Required in deployment: `openssl rand -base64 32`                           |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` |                        | GitHub login; see below. Without them, login is off                                               |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` |                        | GitHub login; see below. Without them, nobody can edit                                            |
+| `LIVE_INTERNAL_TOKEN`                      |                        | Shared by REST and Live for map writes. Required in deployment: `openssl rand -hex 32`            |
 | `BASEMAP`                                  | `osm`                  | The modern map under warped maps: `osm`, `esri-world-topo`, `esri-world-imagery` or `protomaps`   |
 | `GEOCODE_EARTH_KEY`                        |                        | Enables place search in the Editor                                                                |
 
@@ -192,14 +195,21 @@ HTTP_PORT=80
 
 ### GitHub login
 
-Login is optional. To turn it on, register a GitHub OAuth app
+Anyone can open and look at maps in the Editor. Editing needs a GitHub login: any GitHub
+account will do, and there is no organization or team check. Live refuses edits over its
+websocket from anyone else, and the REST API refuses the Editor's `PUT /images` and
+`PUT /manifests`. Every accepted edit is stored with the editor's Allmaps user id, GitHub id
+and GitHub login (in the `m` field of each row in the `ops` table).
+
+Without a GitHub OAuth app, nobody can edit. To set one up, register a GitHub OAuth app
 (https://github.com/settings/applications/new):
 
 - **Homepage URL**: the Console, for example `http://console.allmaps.localhost:5490`
 - **Authorization callback URL**: the REST API followed by `/auth/callback/github`, for
   example `http://api.allmaps.localhost:5490/auth/callback/github`
 
-Then add its client ID and a client secret to `.env`, and sign in through the Console:
+Then add its client ID and a client secret to `.env`, and sign in with the button in the
+Editor's header (or through the Console):
 
 ```sh
 GITHUB_CLIENT_ID=...

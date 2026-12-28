@@ -282,9 +282,7 @@
             <Select.Content>
               {#each examples as option (option.annotationUrl)}
                 <Select.Item value={option.annotationUrl} label={option.label}>
-                  {#snippet children()}
-                    {@render exampleLabel(option.label)}
-                  {/snippet}
+                  {@render exampleLabel(option.label)}
                 </Select.Item>
               {/each}
             </Select.Content>

@@ -12,6 +12,86 @@ MIT
 
 Maximum number of maps available without authentication in the Allmaps APIs (`200`).
 
+### `new ResourceFetchError(kind, input, options)`
+
+###### Parameters
+
+* `kind` (`'http' | 'network-or-cors'`)
+* `input` (`URL | RequestInfo`)
+* `options` (`ResourceFetchErrorOptions | undefined`)
+
+###### Returns
+
+`ResourceFetchError`.
+
+###### Extends
+
+* `Error`
+
+### `ResourceFetchError#cause?`
+
+###### Type
+
+```ts
+unknown
+```
+
+### `ResourceFetchError#corsLikely`
+
+###### Type
+
+```ts
+boolean
+```
+
+### `ResourceFetchError#input`
+
+###### Type
+
+```ts
+URL | RequestInfo
+```
+
+### `ResourceFetchError#kind`
+
+###### Type
+
+```ts
+'http' | 'network-or-cors'
+```
+
+### `ResourceFetchError#status?`
+
+###### Type
+
+```ts
+number
+```
+
+### `ResourceFetchError#statusText?`
+
+###### Type
+
+```ts
+string
+```
+
+### `ResourceFetchError#url`
+
+###### Type
+
+```ts
+string
+```
+
+### `ResourceFetchErrorKind`
+
+###### Type
+
+```ts
+'http' | 'network-or-cors'
+```
+
 ### `angle(line)`
 
 ###### Parameters
@@ -291,7 +371,7 @@ Maximum number of maps available without authentication in the Allmaps APIs (`20
 
 ###### Parameters
 
-* `geometry` (`Geometry | GeojsonGeometry`)
+* `geometry` (`GeojsonGeometry | Geometry`)
 
 ###### Returns
 
@@ -311,7 +391,7 @@ Maximum number of maps available without authentication in the Allmaps APIs (`20
 
 ###### Parameters
 
-* `geometry` (`Geometry | GeojsonGeometry`)
+* `geometry` (`GeojsonGeometry | Geometry`)
 * `angle` (`number`)
 
 ###### Returns
@@ -378,11 +458,11 @@ Maximum number of maps available without authentication in the Allmaps APIs (`20
 
 ###### Parameters
 
-* `geojsonGeometries` (`Array<GeojsonPoint | GeojsonLineString | GeojsonPolygon>`)
+* `geojsonGeometries` (`Array<GeojsonLineString | GeojsonPoint | GeojsonPolygon>`)
 
 ###### Returns
 
-`GeojsonMultiPoint | GeojsonMultiLineString | GeojsonMultiPolygon`.
+`GeojsonMultiLineString | GeojsonMultiPoint | GeojsonMultiPolygon`.
 
 ### `contractGeojsonLineStringsToGeojsonMultiLineString(geojsonLineStrings)`
 
@@ -471,11 +551,11 @@ Maximum number of maps available without authentication in the Allmaps APIs (`20
 
 ###### Parameters
 
-* `geojsonMultiGeometry` (`GeojsonMultiPoint | GeojsonMultiLineString | GeojsonMultiPolygon`)
+* `geojsonMultiGeometry` (`GeojsonMultiLineString | GeojsonMultiPoint | GeojsonMultiPolygon`)
 
 ###### Returns
 
-`Array<GeojsonPoint> | Array<GeojsonLineString> | Array<GeojsonPolygon>`.
+`Array<GeojsonLineString> | Array<GeojsonPoint> | Array<GeojsonPolygon>`.
 
 ### `expandGeojsonMultiLineStringToGeojsonLineStrings(geojsonMultiLineString)`
 
@@ -531,7 +611,7 @@ Georeference annotations for the IIIF resource (`Promise<any>`).
 
 ###### Parameters
 
-* `input` (`RequestInfo | URL`)
+* `input` (`URL | RequestInfo`)
 * `init?` (`RequestInit | undefined`)
 * `fetchFn?` (`FetchFn | undefined`)
 
@@ -555,7 +635,7 @@ Georeference annotations for the IIIF resource (`Promise<any>`).
 
 ###### Parameters
 
-* `input` (`RequestInfo | URL`)
+* `input` (`URL | RequestInfo`)
 * `init?` (`RequestInit | undefined`)
 * `fetchFn?` (`FetchFn | undefined`)
 
@@ -567,7 +647,7 @@ Georeference annotations for the IIIF resource (`Promise<any>`).
 
 ###### Parameters
 
-* `input` (`RequestInfo | URL`)
+* `input` (`URL | RequestInfo`)
 * `init?` (`RequestInit | undefined`)
 * `fetchFn?` (`FetchFn | undefined`)
 
@@ -595,20 +675,6 @@ Georeference annotations for the IIIF resource (`Promise<any>`).
 
 `[number, number]`.
 
-### `getMapQueryCredentials(limit)`
-
-Choose credentials for a public map search. Larger requests still need the
-signed-in user's tier; ordinary searches can use the shared response cache.
-
-###### Parameters
-
-* `limit` (`number`)
-  * Requested number of maps
-
-###### Returns
-
-Fetch credentials mode (`'include' | 'omit' | 'same-origin'`).
-
 ### `geojsonFeatureCollectionToGeojsonGeometries(geojsonFeatureCollection)`
 
 ###### Parameters
@@ -627,18 +693,18 @@ Fetch credentials mode (`'include' | 'omit' | 'same-origin'`).
 
 ###### Returns
 
-`  | GeojsonPoint
-  | GeojsonLineString
-  | GeojsonPolygon
-  | GeojsonMultiPoint
+`  | GeojsonLineString
   | GeojsonMultiLineString
-  | GeojsonMultiPolygon`.
+  | GeojsonMultiPoint
+  | GeojsonMultiPolygon
+  | GeojsonPoint
+  | GeojsonPolygon`.
 
 ### `geojsonFeaturesToGeojsonFeatureCollection(geojsonFeatures)`
 
 ###### Parameters
 
-* `geojsonFeatures` (`GeojsonFeature | Array<GeojsonFeature>`)
+* `geojsonFeatures` (`Array<GeojsonFeature> | GeojsonFeature`)
 
 ###### Returns
 
@@ -659,12 +725,12 @@ Fetch credentials mode (`'include' | 'omit' | 'same-origin'`).
 
 ###### Parameters
 
-* `geojsonGeometry` (`  | GeojsonPoint
-    | GeojsonLineString
-    | GeojsonPolygon
-    | GeojsonMultiPoint
+* `geojsonGeometry` (`  | GeojsonLineString
     | GeojsonMultiLineString
-    | GeojsonMultiPolygon`)
+    | GeojsonMultiPoint
+    | GeojsonMultiPolygon
+    | GeojsonPoint
+    | GeojsonPolygon`)
 * `properties?` (`unknown`)
 
 ###### Returns
@@ -685,12 +751,12 @@ Fetch credentials mode (`'include' | 'omit' | 'same-origin'`).
 
 ###### Parameters
 
-* `geojsonGeometry` (`  | GeojsonPoint
-    | GeojsonLineString
-    | GeojsonPolygon
-    | GeojsonMultiPoint
+* `geojsonGeometry` (`  | GeojsonLineString
     | GeojsonMultiLineString
-    | GeojsonMultiPolygon`)
+    | GeojsonMultiPoint
+    | GeojsonMultiPolygon
+    | GeojsonPoint
+    | GeojsonPolygon`)
 
 ###### Returns
 
@@ -773,7 +839,7 @@ Fetch credentials mode (`'include' | 'omit' | 'same-origin'`).
 
 ###### Parameters
 
-* `geometry` (`Geometry | GeojsonGeometry`)
+* `geometry` (`GeojsonGeometry | Geometry`)
 
 ###### Returns
 
@@ -800,28 +866,6 @@ Fetch credentials mode (`'include' | 'omit' | 'same-origin'`).
 
 `{type: 'circle'; attributes?: SvgAttributes; coordinates: Point}`.
 
-### `getColorHistogram(colors, binSize)`
-
-###### Parameters
-
-* `colors` (`Array<Color>`)
-* `binSize` (`number | undefined`)
-
-###### Returns
-
-`{[bin: string]: ColorCount}`.
-
-### `getColorsArray(imageData, resolution)`
-
-###### Parameters
-
-* `imageData` (`ImageData`)
-* `resolution` (`number | undefined`)
-
-###### Returns
-
-`Array<Color>`.
-
 ### `getFullResourceMask(imageWidth, imageHeight)`
 
 ###### Parameters
@@ -833,26 +877,19 @@ Fetch credentials mode (`'include' | 'omit' | 'same-origin'`).
 
 `Array<Point>`.
 
-### `getImageData(imageBitmap, mask)`
+### `getMapQueryCredentials(limit)`
+
+Choose credentials for a public map search. Larger requests still need the
+signed-in user's tier; ordinary searches can use the shared response cache.
 
 ###### Parameters
 
-* `imageBitmap` (`ImageBitmap`)
-* `mask?` (`Array<Point> | undefined`)
+* `limit` (`number`)
+  * Requested number of maps
 
 ###### Returns
 
-`ImageData`.
-
-### `getMaxOccurringColor(histogram)`
-
-###### Parameters
-
-* `histogram` (`{[bin: string]: ColorCount}`)
-
-###### Returns
-
-`{count: number; color: Color}`.
+Fetch credentials mode (`'include' | 'omit' | 'same-origin'`).
 
 ### `getPropertyFromCacheOrComputation(cache, key, computation, checkUse, checkStore)`
 
@@ -1375,7 +1412,7 @@ RGB, e (`[number, number, number, number]`).g. \[0, 51, 255, 255]
 
 ###### Parameters
 
-* `map` (`{ type: "GeoreferencedMap"; resource: { id: string; type: "ImageService1" | "ImageService2" | "ImageService3" | "Canvas"; height?: number | undefined; width?: number | undefined; partOf?: Array<PartOfItemType> | undefined; provider?: Array<{ ...; }> | undefined; }; ... 8 more ...; _allmaps?: unknown; }`)
+* `map` (`{ '@context'?: "https://schemas.allmaps.org/map/2/context.json" | undefined; type: "GeoreferencedMap"; id?: string | undefined; created?: string | undefined; modified?: string | undefined; ... 5 more ...; _allmaps?: unknown; }`)
 
 ###### Returns
 
@@ -1756,29 +1793,29 @@ Create and fill a ArrayMatrix: an Arrays of Arrays, that can later be loaded as 
 ###### Returns
 
 `{   [P in keyof {[K in keyof U[number]]: Exclude<U[number][K], undefined>}]?:
-    | {[K in keyof U[number]]: Exclude<U[number][K], undefined>}[P]
-    | undefined
+    {[K in keyof U[number]]: Exclude<U[number][K], undefined>}[P] | undefined
 }`.
 
-### `rgbToHex(color)`
+### `rgbToHex(rgb)`
 
 Convert RBG to HEX
 
 ###### Parameters
 
-* `color` (`[number, number, number]`)
+* `rgb` (`[number, number, number]`)
+  * RGB color array, e.g. \[0, 51, 255]
 
 ###### Returns
 
 HEX string, e (`string`).g. '#0033ff'
 
-### `rgbaToHex(color)`
+### `rgbaToHex(rgba)`
 
 Convert RBGA to HEX
 
 ###### Parameters
 
-* `color` (`[number, number, number, number]`)
+* `rgba` (`[number, number, number, number]`)
 
 ###### Returns
 

@@ -120,7 +120,7 @@ Bbox (`[number, number, number, number]`). Defined as \[xMin, yMin, xMax, yMax]
 
 ### `Fit`
 
-Ways two rectangles (or shapes in general) can overlap: (`'cover' | 'contain' | 'equal'`).
+Ways two rectangles (or shapes in general) can overlap: (`'contain' | 'cover' | 'equal'`).
 
 * 'contain': The first contains the second
 * 'cover': The first is covered by the second
@@ -137,12 +137,12 @@ Ways two rectangles (or shapes in general) can overlap: (`'cover' | 'contain' | 
 
 ###### Fields
 
-* `geometry` (`  | GeojsonPoint
-    | GeojsonLineString
-    | GeojsonPolygon
-    | GeojsonMultiPoint
+* `geometry` (`  | GeojsonLineString
     | GeojsonMultiLineString
-    | GeojsonMultiPolygon`)
+    | GeojsonMultiPoint
+    | GeojsonMultiPolygon
+    | GeojsonPoint
+    | GeojsonPolygon`)
 * `properties` (`unknown`)
 * `type` (`'Feature'`)
 
@@ -158,12 +158,12 @@ Ways two rectangles (or shapes in general) can overlap: (`'cover' | 'contain' | 
 ###### Type
 
 ```ts
-  | GeojsonPoint
   | GeojsonLineString
-  | GeojsonPolygon
-  | GeojsonMultiPoint
   | GeojsonMultiLineString
+  | GeojsonMultiPoint
   | GeojsonMultiPolygon
+  | GeojsonPoint
+  | GeojsonPolygon
 ```
 
 ### `GeojsonGeometryType`
@@ -171,12 +171,12 @@ Ways two rectangles (or shapes in general) can overlap: (`'cover' | 'contain' | 
 ###### Type
 
 ```ts
-  | 'Point'
   | 'LineString'
-  | 'Polygon'
-  | 'MultiPoint'
   | 'MultiLineString'
+  | 'MultiPoint'
   | 'MultiPolygon'
+  | 'Point'
+  | 'Polygon'
 ```
 
 ### `GeojsonLineString`
@@ -191,7 +191,7 @@ Ways two rectangles (or shapes in general) can overlap: (`'cover' | 'contain' | 
 ###### Type
 
 ```ts
-GeojsonMultiPoint | GeojsonMultiLineString | GeojsonMultiPolygon
+GeojsonMultiLineString | GeojsonMultiPoint | GeojsonMultiPolygon
 ```
 
 ### `GeojsonMultiLineString`
@@ -234,7 +234,7 @@ GeojsonMultiPoint | GeojsonMultiLineString | GeojsonMultiPolygon
 ###### Type
 
 ```ts
-  Point | LineString | Polygon | MultiPoint | MultiLineString | MultiPolygon
+  LineString | MultiLineString | MultiPoint | MultiPolygon | Point | Polygon
 ```
 
 ### `Histogram`
@@ -498,7 +498,7 @@ Winding order of points is free.
 ###### Type
 
 ```ts
-P | TypedLineString<P> | TypedPolygon<P> | TypedMultiPoint<P> | TypedMultiLineString<P> | TypedMultiPolygon<...>
+P | TypedLineString<P> | TypedMultiLineString<P> | TypedMultiPoint<P> | TypedMultiPolygon<P> | TypedPolygon<...>
 ```
 
 ### `TypedLine`

@@ -589,15 +589,15 @@ MIT
 
 * `sourcePoints` (`Array<Point>`)
 * `destinationPoints` (`Array<Point>`)
-* `type` (`  | 'straight'
-    | 'helmert'
+* `type` (`  | 'helmert'
+    | 'linear'
     | 'polynomial'
     | 'polynomial1'
     | 'polynomial2'
     | 'polynomial3'
-    | 'thinPlateSpline'
     | 'projective'
-    | 'linear'`)
+    | 'straight'
+    | 'thinPlateSpline'`)
 * `pointCountMinimum` (`number`)
 
 ###### Returns
@@ -686,15 +686,15 @@ There are no parameters.
 
 * `sourcePoints` (`Array<Point>`)
 * `destinationPoints` (`Array<Point>`)
-* `type` (`  | 'straight'
-    | 'helmert'
+* `type` (`  | 'helmert'
+    | 'linear'
     | 'polynomial'
     | 'polynomial1'
     | 'polynomial2'
     | 'polynomial3'
-    | 'thinPlateSpline'
     | 'projective'
-    | 'linear'`)
+    | 'straight'
+    | 'thinPlateSpline'`)
 * `pointCountMinimum` (`number`)
 
 ###### Returns
@@ -875,15 +875,15 @@ Create a transformation
   * The source points
 * `destinationPoints` (`Array<Point>`)
   * The destination points
-* `type` (`  | 'straight'
-    | 'helmert'
+* `type` (`  | 'helmert'
+    | 'linear'
     | 'polynomial'
     | 'polynomial1'
     | 'polynomial2'
     | 'polynomial3'
-    | 'thinPlateSpline'
     | 'projective'
-    | 'linear'`)
+    | 'straight'
+    | 'thinPlateSpline'`)
   * The transformation type
 * `pointCountMinimum` (`number`)
   * The minimum number of points for the transformation type
@@ -1003,9 +1003,9 @@ There are no parameters.
 
 ###### Returns
 
-`  | Partial<StraightMeasures>
-  | Partial<HelmertMeasures>
-  | Partial<Polynomial1Measures>`.
+`  | Partial<HelmertMeasures>
+  | Partial<Polynomial1Measures>
+  | Partial<StraightMeasures>`.
 
 ### `BaseTransformation#getTransformationDataAsFloat64Array()`
 
@@ -1093,15 +1093,15 @@ Array<Point>
 ###### Type
 
 ```ts
-  | 'straight'
   | 'helmert'
+  | 'linear'
   | 'polynomial'
   | 'polynomial1'
   | 'polynomial2'
   | 'polynomial3'
-  | 'thinPlateSpline'
   | 'projective'
-  | 'linear'
+  | 'straight'
+  | 'thinPlateSpline'
 ```
 
 ### `BaseTransformation#weightsArrays?`
@@ -1117,7 +1117,7 @@ object
 ###### Type
 
 ```ts
-'log2sigma' | 'twoOmega' | 'airyKavr' | 'signDetJ' | 'thetaa'
+'airyKavr' | 'log2sigma' | 'signDetJ' | 'thetaa' | 'twoOmega'
 ```
 
 ### `Distortions`
@@ -1278,7 +1278,7 @@ Use with caution, especially for options that have effects in the constructor.
 
 ###### Parameters
 
-* `partialGcpTransformerOptions` (`{ differentHandedness?: boolean | undefined; maxDepth?: number | undefined; minSourceDistance?: number | undefined; minDestinationDistance?: number | undefined; minOffsetRatio?: number | undefined; ... 5 more ...; isMultiGeometry?: boolean | undefined; }`)
+* `partialGcpTransformerOptions` (`{ isMultiGeometry?: boolean | undefined; maxDepth?: number | undefined; minSourceDistance?: number | undefined; minDestinationDistance?: number | undefined; minOffsetRatio?: number | undefined; ... 5 more ...; differentHandedness?: boolean | undefined; }`)
 
 ###### Returns
 
@@ -1314,7 +1314,7 @@ Create a Projected GCP Transformer from a Georeferenced Map
 
 ###### Parameters
 
-* `georeferencedMap` (`{ type: "GeoreferencedMap"; resource: { id: string; type: "ImageService1" | "ImageService2" | "ImageService3" | "Canvas"; height?: number | undefined; width?: number | undefined; partOf?: Array<PartOfItemType> | undefined; provider?: Array<{ ...; }> | undefined; }; ... 8 more ...; _allmaps?: unknown; }`)
+* `georeferencedMap` (`{ '@context'?: "https://schemas.allmaps.org/map/2/context.json" | undefined; type: "GeoreferencedMap"; id?: string | undefined; created?: string | undefined; modified?: string | undefined; ... 5 more ...; _allmaps?: unknown; }`)
   * A Georeferenced Map
 * `options?` (`Partial<{ differentHandedness: boolean; } & { maxDepth: number; minSourceDistance: number; minDestinationDistance: number; minOffsetRatio: number; minOffsetDistance: number; distortionMeasures: DistortionMeasure[]; referenceScale: number; postToGeo: ProjectionFunction; preToResource: ProjectionFunction; } & MultiGeo...`)
   * Options, including GCP Transformer Options, and a transformation type to overrule the type defined in the Georeferenced Map
@@ -1354,19 +1354,19 @@ Note: Multi-geometries are not supported
 
 * `transformer` (`GcpTransformer`)
   * A GCP Transformer defining the transformation
-* `geojsonGeometry` (`  | GeojsonPoint
-    | GeojsonLineString
-    | GeojsonPolygon
-    | GeojsonMultiPoint
+* `geojsonGeometry` (`  | GeojsonLineString
     | GeojsonMultiLineString
-    | GeojsonMultiPolygon`)
+    | GeojsonMultiPoint
+    | GeojsonMultiPolygon
+    | GeojsonPoint
+    | GeojsonPolygon`)
   * GeoJSON Geometry to transform
 * `partialGcpTransformOptions?` (`Partial<GcpTransformOptions> | undefined`)
   * GCP Transform options
 
 ###### Returns
 
-Input GeoJSON Geometry transform to resource space, as SVG geometry (`SvgCircle | SvgLine | SvgPolyLine | SvgRect | SvgPolygon`).
+Input GeoJSON Geometry transform to resource space, as SVG geometry (`SvgCircle | SvgLine | SvgPolyLine | SvgPolygon | SvgRect`).
 
 ### `GcpTransformer.transformSvgStringToGeojsonFeatureCollection(transformer, svg, partialGcpTransformOptions)`
 
@@ -1777,12 +1777,13 @@ Array<number>
 (point0: Point, point1: Point) => number
 ```
 
-### `new Polynomial1(sourcePoints, destinationPoints)`
+### `new Polynomial1(sourcePoints, destinationPoints, weightsArrays)`
 
 ###### Parameters
 
 * `sourcePoints` (`Array<Point>`)
 * `destinationPoints` (`Array<Point>`)
+* `weightsArrays?` (`[Array<number>, Array<number>] | undefined`)
 
 ###### Returns
 
@@ -2131,15 +2132,15 @@ Array<Array<number>>
 * `destinationPoints` (`Array<Point>`)
 * `kernelFunction` (`(r: number, options: KernelFunctionOptions) => number`)
 * `normFunction` (`(point0: Point, point1: Point) => number`)
-* `type` (`  | 'straight'
-    | 'helmert'
+* `type` (`  | 'helmert'
+    | 'linear'
     | 'polynomial'
     | 'polynomial1'
     | 'polynomial2'
     | 'polynomial3'
-    | 'thinPlateSpline'
     | 'projective'
-    | 'linear'`)
+    | 'straight'
+    | 'thinPlateSpline'`)
 * `epsilon?` (`number | undefined`)
 
 ###### Returns
@@ -2509,30 +2510,30 @@ Transformation type.
 ###### Type
 
 ```ts
-  | 'straight'
   | 'helmert'
+  | 'linear'
   | 'polynomial'
   | 'polynomial1'
   | 'polynomial2'
   | 'polynomial3'
-  | 'thinPlateSpline'
   | 'projective'
-  | 'linear'
+  | 'straight'
+  | 'thinPlateSpline'
 ```
 
 ### `TransformationTypeInputs`
 
 ###### Fields
 
-* `transformationType` (`  | 'straight'
-    | 'helmert'
+* `transformationType` (`  | 'helmert'
+    | 'linear'
     | 'polynomial'
     | 'polynomial1'
     | 'polynomial2'
     | 'polynomial3'
-    | 'thinPlateSpline'
     | 'projective'
-    | 'linear'`)
+    | 'straight'
+    | 'thinPlateSpline'`)
 
 ### `computeDistortionsFromPartialDerivatives(distortionMeasures, partialDerivativeX, partialDerivativeY, referenceScale)`
 
@@ -2692,12 +2693,12 @@ Array<string>
 
 ###### Returns
 
-`  | 'straight'
-  | 'helmert'
+`  | 'helmert'
+  | 'linear'
   | 'polynomial'
   | 'polynomial1'
   | 'polynomial2'
   | 'polynomial3'
-  | 'thinPlateSpline'
   | 'projective'
-  | 'linear'`.
+  | 'straight'
+  | 'thinPlateSpline'`.

@@ -250,8 +250,8 @@ MIT
 
 * `animate` (`boolean`)
 * `animatedOptions?` (`Array<
-    | keyof SpecificWebGL2WarpedMapOptions
     | keyof SpecificTriangulatedWarpedMapOptions
+    | keyof SpecificWebGL2WarpedMapOptions
     | keyof WarpedMapOptions >`)
 * `duration` (`number`)
 
@@ -262,6 +262,45 @@ MIT
 ```ts
 SpecificBaseRenderOptions<W> & Partial<WarpedMapListOptions<W>>
 ```
+
+### `BatchFailureMode`
+
+###### Type
+
+```ts
+'best-effort' | 'fail-fast'
+```
+
+### `BatchMapError`
+
+###### Fields
+
+* `error` (`Error`)
+* `index` (`number`)
+* `mapId?` (`string`)
+* `ok` (`false`)
+
+### `BatchMapResult`
+
+###### Type
+
+```ts
+BatchMapError | BatchMapSuccess
+```
+
+### `BatchMapSuccess`
+
+###### Fields
+
+* `index` (`number`)
+* `mapId` (`string`)
+* `ok` (`true`)
+
+### `BatchOptions`
+
+###### Fields
+
+* `failureMode` (`'best-effort' | 'fail-fast'`)
 
 ### `CanvasRenderOptions`
 
@@ -319,6 +358,7 @@ MaskOptions & {
   geoBbox?: Bbox
   projectedGeoPoint?: Point
   projectedGeoBbox?: Bbox
+  sorted: boolean
 }
 ```
 
@@ -350,14 +390,15 @@ MaskOptions & {
 ###### Fields
 
 * `animatedOptions` (`Array<
-    | keyof SpecificWebGL2WarpedMapOptions
     | keyof SpecificTriangulatedWarpedMapOptions
+    | keyof SpecificWebGL2WarpedMapOptions
     | keyof WarpedMapOptions >`)
+* `batchFailureMode` (`'best-effort' | 'fail-fast'`)
 * `createRTree` (`boolean`)
 * `projection` (`{id?: string; name?: string; definition: ProjectionDefinition}`)
 * `rtreeUpdatedOptions` (`Array<
-    | keyof SpecificWebGL2WarpedMapOptions
     | keyof SpecificTriangulatedWarpedMapOptions
+    | keyof SpecificWebGL2WarpedMapOptions
     | keyof WarpedMapOptions >`)
 * `warpedMapFactory` (`(
     mapId: string,
@@ -391,15 +432,15 @@ MaskOptions & {
 ###### Fields
 
 * `options?` (`unknown`)
-* `type` (`  | 'straight'
-    | 'helmert'
+* `type` (`  | 'helmert'
+    | 'linear'
     | 'polynomial'
     | 'polynomial1'
     | 'polynomial2'
     | 'polynomial3'
-    | 'thinPlateSpline'
     | 'projective'
-    | 'linear'`)
+    | 'straight'
+    | 'thinPlateSpline'`)
 
 ### `new TriangulatedWarpedMap(mapId, georeferencedMap, listOptions, mapOptions)`
 
@@ -409,7 +450,7 @@ Creates an instance of a TriangulatedWarpedMap.
 
 * `mapId` (`string`)
   * ID of the map
-* `georeferencedMap` (`{ type: "GeoreferencedMap"; resource: { id: string; type: "ImageService1" | "ImageService2" | "ImageService3" | "Canvas"; height?: number | undefined; width?: number | undefined; partOf?: Array<PartOfItemType> | undefined; provider?: Array<{ ...; }> | undefined; }; ... 8 more ...; _allmaps?: unknown; }`)
+* `georeferencedMap` (`{ '@context'?: "https://schemas.allmaps.org/map/2/context.json" | undefined; type: "GeoreferencedMap"; id?: string | undefined; created?: string | undefined; modified?: string | undefined; ... 5 more ...; _allmaps?: unknown; }`)
   * Georeferenced map used to construct the WarpedMap
 * `listOptions?` (`Partial<WarpedMapListOptions<TriangulatedWarpedMap>> | undefined`)
 * `mapOptions?` (`Partial<WarpedMapOptions> | undefined`)
@@ -465,7 +506,7 @@ SpecificTriangulatedWarpedMapOptions & WarpedMapOptions
 ###### Type
 
 ```ts
-{ resourceResolution?: number | undefined; distortionMeasures?: Array<DistortionMeasure> | undefined; fetchFn?: FetchFn | undefined; gcps?: Array<Gcp> | undefined; resourceMask?: Ring | undefined; ... 8 more ...; distortionMeasure?: DistortionMeasure | undefined; }
+{ fetchFn?: FetchFn | undefined; gcps?: Array<Gcp> | undefined; resourceMask?: Ring | undefined; transformationType?: TransformationType | undefined; ... 9 more ...; distortionMeasures?: Array<DistortionMeasure> | undefined; }
 ```
 
 ### `TriangulatedWarpedMap#listOptions`
@@ -473,7 +514,7 @@ SpecificTriangulatedWarpedMapOptions & WarpedMapOptions
 ###### Type
 
 ```ts
-{ resourceResolution?: number | undefined; distortionMeasures?: Array<DistortionMeasure> | undefined; fetchFn?: FetchFn | undefined; gcps?: Array<Gcp> | undefined; resourceMask?: Ring | undefined; ... 8 more ...; distortionMeasure?: DistortionMeasure | undefined; }
+{ fetchFn?: FetchFn | undefined; gcps?: Array<Gcp> | undefined; resourceMask?: Ring | undefined; transformationType?: TransformationType | undefined; ... 9 more ...; distortionMeasures?: Array<DistortionMeasure> | undefined; }
 ```
 
 ### `TriangulatedWarpedMap#mapOptions`
@@ -481,7 +522,7 @@ SpecificTriangulatedWarpedMapOptions & WarpedMapOptions
 ###### Type
 
 ```ts
-{ resourceResolution?: number | undefined; distortionMeasures?: Array<DistortionMeasure> | undefined; fetchFn?: FetchFn | undefined; gcps?: Array<Gcp> | undefined; resourceMask?: Ring | undefined; ... 8 more ...; distortionMeasure?: DistortionMeasure | undefined; }
+{ fetchFn?: FetchFn | undefined; gcps?: Array<Gcp> | undefined; resourceMask?: Ring | undefined; transformationType?: TransformationType | undefined; ... 9 more ...; distortionMeasures?: Array<DistortionMeasure> | undefined; }
 ```
 
 ### `TriangulatedWarpedMap#mixPreviousAndNew(t)`
@@ -877,7 +918,7 @@ There are no parameters.
 
 ###### Returns
 
-`{ projection: Projection; applyMask: boolean; resourceResolution?: number | undefined; distortionMeasures: DistortionMeasure[]; fetchFn?: FetchFn | undefined; visible: boolean; anticipateVisibility: boolean; overviewTilesSelection: "highest" | "lowest"; overviewTilesMaxResolution: number | undefined; distortionMeasu...`.
+`{ fetchFn?: FetchFn | undefined; projection: Projection; visible: boolean; anticipateVisibility: boolean; overviewTilesSelection: "highest" | "lowest"; overviewTilesMaxResolution: number | undefined; applyMask: boolean; distortionMeasure: DistortionMeasure | undefined; resourceResolution?: number | undefined; distor...`.
 
 ### `TriangulatedWarpedMapOptions`
 
@@ -892,7 +933,7 @@ SpecificTriangulatedWarpedMapOptions & WarpedMapOptions
 ###### Type
 
 ```ts
-{ projection: Projection; applyMask: boolean; resourceResolution?: number | undefined; distortionMeasures: DistortionMeasure[]; fetchFn?: FetchFn | undefined; visible: boolean; anticipateVisibility: boolean; overviewTilesSelection: "highest" | "lowest"; overviewTilesMaxResolution: number | undefined; distortionMeasu...
+{ fetchFn?: FetchFn | undefined; projection: Projection; visible: boolean; anticipateVisibility: boolean; overviewTilesSelection: "highest" | "lowest"; overviewTilesMaxResolution: number | undefined; applyMask: boolean; distortionMeasure: DistortionMeasure | undefined; resourceResolution?: number | undefined; distor...
 ```
 
 ### `new Viewport(viewportSize, projectedGeoCenter, projectedGeoPerViewportScale, partialViewportOptions)`
@@ -1198,18 +1239,7 @@ Optionally specify a projection, to be used both when obtaining the extent of se
   * Scale of the viewport, in projected geospatial coordinates per viewport pixel.
 * `warpedMapList` (`WarpedMapList<W>`)
   * A WarpedMapList.
-* `partialExtendedViewportOptions?` (`  | Partial<
-        {rotation: number; devicePixelRatio: number} & ProjectionOptions &
-          ZoomOptions &
-          MaskOptions & {
-            onlyVisible?: boolean
-            mapIds?: Iterable<string>
-            geoPoint?: Point
-            geoBbox?: Bbox
-            projectedGeoPoint?: Point
-            projectedGeoBbox?: Bbox
-          }     >
-    | undefined`)
+* `partialExtendedViewportOptions?` (`Partial<{ rotation: number; devicePixelRatio: number; } & ProjectionOptions & ZoomOptions & MaskOptions & { onlyVisible?: boolean; mapIds?: Iterable<string>; ... 4 more ...; sorted: boolean; }> | undefined`)
   * Optional viewport options.
 
 ###### Returns
@@ -1304,7 +1334,7 @@ Creates an instance of WarpedMap.
 
 * `mapId` (`string`)
   * ID of the map
-* `georeferencedMap` (`{ type: "GeoreferencedMap"; resource: { id: string; type: "ImageService1" | "ImageService2" | "ImageService3" | "Canvas"; height?: number | undefined; width?: number | undefined; partOf?: Array<PartOfItemType> | undefined; provider?: Array<{ ...; }> | undefined; }; ... 8 more ...; _allmaps?: unknown; }`)
+* `georeferencedMap` (`{ '@context'?: "https://schemas.allmaps.org/map/2/context.json" | undefined; type: "GeoreferencedMap"; id?: string | undefined; created?: string | undefined; modified?: string | undefined; ... 5 more ...; _allmaps?: unknown; }`)
   * Georeferenced map used to construct the WarpedMap
 * `listOptions` (`Partial<WarpedMapListOptions<WarpedMap>> | undefined`)
 * `mapOptions` (`Partial<WarpedMapOptions> | undefined`)
@@ -1384,7 +1414,7 @@ There are no parameters.
 ###### Type
 
 ```ts
-'log2sigma' | 'twoOmega' | 'airyKavr' | 'signDetJ' | 'thetaa'
+'airyKavr' | 'log2sigma' | 'signDetJ' | 'thetaa' | 'twoOmega'
 ```
 
 ### `WarpedMap#fetchableTilesForViewport`
@@ -1496,7 +1526,7 @@ Array<Point>
 ###### Type
 
 ```ts
-{ type: "GeoreferencedMap"; resource: { id: string; type: "ImageService1" | "ImageService2" | "ImageService3" | "Canvas"; height?: number | undefined; width?: number | undefined; partOf?: Array<PartOfItemType> | undefined; provider?: Array<{ ...; }> | undefined; }; ... 8 more ...; _allmaps?: unknown; }
+{ '@context'?: "https://schemas.allmaps.org/map/2/context.json" | undefined; type: "GeoreferencedMap"; id?: string | undefined; created?: string | undefined; modified?: string | undefined; ... 5 more ...; _allmaps?: unknown; }
 ```
 
 ### `WarpedMap#georeferencedMapOptions`
@@ -1644,6 +1674,14 @@ There are no parameters.
 Image
 ```
 
+### `WarpedMap#imageInfoError?`
+
+###### Type
+
+```ts
+Error
+```
+
 ### `WarpedMap#internalProjection`
 
 ###### Type
@@ -1657,7 +1695,7 @@ Image
 ###### Type
 
 ```ts
-{ createRTree?: boolean | undefined; rtreeUpdatedOptions?: Array<keyof SpecificWebGL2WarpedMapOptions | keyof SpecificTriangulatedWarpedMapOptions | keyof WarpedMapOptions> | undefined; ... 65 more ...; distortionMeasure?: DistortionMeasure | undefined; }
+{ fetchFn?: FetchFn | undefined; gcps?: Array<Gcp> | undefined; resourceMask?: Ring | undefined; transformationType?: TransformationType | undefined; ... 64 more ...; batchFailureMode?: BatchFailureMode | undefined; }
 ```
 
 ### `WarpedMap#loadImage(imagesById)`
@@ -1762,7 +1800,7 @@ number
 ###### Type
 
 ```ts
-'log2sigma' | 'twoOmega' | 'airyKavr' | 'signDetJ' | 'thetaa'
+'airyKavr' | 'log2sigma' | 'signDetJ' | 'thetaa' | 'twoOmega'
 ```
 
 ### `WarpedMap#previousInternalProjection`
@@ -1778,15 +1816,15 @@ number
 ###### Type
 
 ```ts
-  | 'straight'
   | 'helmert'
+  | 'linear'
   | 'polynomial'
   | 'polynomial1'
   | 'polynomial2'
   | 'polynomial3'
-  | 'thinPlateSpline'
   | 'projective'
-  | 'linear'
+  | 'straight'
+  | 'thinPlateSpline'
 ```
 
 ### `WarpedMap#previousVisibilityOpacity`
@@ -2315,15 +2353,15 @@ Set the transformationType
 
 ###### Parameters
 
-* `transformationType` (`  | 'straight'
-    | 'helmert'
+* `transformationType` (`  | 'helmert'
+    | 'linear'
     | 'polynomial'
     | 'polynomial1'
     | 'polynomial2'
     | 'polynomial3'
-    | 'thinPlateSpline'
     | 'projective'
-    | 'linear'`)
+    | 'straight'
+    | 'thinPlateSpline'`)
 
 ###### Returns
 
@@ -2388,15 +2426,15 @@ There are no parameters.
 ###### Type
 
 ```ts
-  | 'straight'
   | 'helmert'
+  | 'linear'
   | 'polynomial'
   | 'polynomial1'
   | 'polynomial2'
   | 'polynomial3'
-  | 'thinPlateSpline'
   | 'projective'
-  | 'linear'
+  | 'straight'
+  | 'thinPlateSpline'
 ```
 
 ### `WarpedMap#updateAppliedGeoMask()`
@@ -2568,21 +2606,45 @@ There are no parameters.
 ###### Returns
 
 `{
-  projection: Projection
-  applyMask: boolean
   fetchFn?: FetchFn | undefined
+  projection: Projection
   visible: boolean
   anticipateVisibility: boolean
   overviewTilesSelection: 'highest' | 'lowest'
   overviewTilesMaxResolution: number | undefined
+  applyMask: boolean
   distortionMeasure: DistortionMeasure | undefined
 }`.
+
+### `new WarpedMapErrorEvent(error, data, type)`
+
+###### Parameters
+
+* `error` (`Error`)
+* `data?` (`Partial<WarpedMapEventData> | undefined`)
+* `type` (`WarpedMapEventType | undefined`)
+
+###### Returns
+
+`WarpedMapErrorEvent`.
+
+###### Extends
+
+* `WarpedMapEvent`
+
+### `WarpedMapErrorEvent#error`
+
+###### Type
+
+```ts
+Error
+```
 
 ### `new WarpedMapEvent(type, data)`
 
 ###### Parameters
 
-* `type` (`"imageinfosadded" | "warpedmapadded" | "warpedmapremoved" | "warpedmapentered" | "warpedmapleft" | "imageloaded" | "tilefetched" | "tilefetcherror" | "tilesfromspritetile" | ... 11 more ... | "error"`)
+* `type` (`"allrequestedtilesloaded" | "animatedchange" | "changed" | "cleared" | "error" | "firstmaptileloaded" | "imageinfofetcherror" | "imageinfosadded" | "imageloaded" | "immediatechange" | ... 11 more ... | "warpedmapremoved"`)
 * `data?` (`Partial<WarpedMapEventData> | undefined`)
 
 ###### Returns
@@ -2598,13 +2660,7 @@ There are no parameters.
 ###### Type
 
 ```ts
-{
-  mapIds?: Array<string> | undefined
-  tileUrl?: string | undefined
-  optionKeys?: Array<string> | undefined
-  animationOptions?: Partial<AnimationOptions> | undefined
-  spritesInfo?: SpritesInfo | undefined
-}
+{ mapIds?: Array<string> | undefined; imageId?: string | undefined; imageInfoUrl?: string | undefined; errorKind?: string | undefined; corsLikely?: boolean | undefined; status?: number | undefined; tileUrl?: string | undefined; optionKeys?: Array<string> | undefined; animationOptions?: Partial<...> | undefined; spri...
 ```
 
 ### `WarpedMapEvent#error?`
@@ -2642,7 +2698,7 @@ Maps in this list, indexed by their ID
 SpecificWarpedMapListOptions<W> & Partial<WebGL2WarpedMapOptions>
 ```
 
-### `WarpedMapList#addGeoreferenceAnnotation(annotation, mapOptions)`
+### `WarpedMapList#addGeoreferenceAnnotation(annotation, mapOptions, batchOptions)`
 
 Parses an annotation and adds its georeferenced map to this list
 
@@ -2652,10 +2708,11 @@ Parses an annotation and adds its georeferenced map to this list
   * Annotation
 * `mapOptions?` (`Partial<GetWarpedMapOptions<W>> | undefined`)
   * Map options
+* `batchOptions?` (`Partial<BatchOptions> | undefined`)
 
 ###### Returns
 
-Map IDs of the maps that were added, or an error per map (`Array<string | Error>`).
+Map IDs of the maps that were added, or an error per map (`Array<BatchMapResult>`).
 
 ### `WarpedMapList#addGeoreferencedMap(georeferencedMap, mapOptions)`
 
@@ -2672,16 +2729,17 @@ Adds a georeferenced map to this list
 
 Map ID of the map that was added (`string`).
 
-### `WarpedMapList#addGeoreferencedMaps(georeferencedMaps, mapOptions)`
+### `WarpedMapList#addGeoreferencedMaps(georeferencedMaps, mapOptions, batchOptions)`
 
 ###### Parameters
 
 * `georeferencedMaps` (`unknown`)
 * `mapOptions?` (`Partial<GetWarpedMapOptions<W>> | undefined`)
+* `batchOptions?` (`Partial<BatchOptions> | undefined`)
 
 ###### Returns
 
-`Array<string | Error>`.
+`Array<BatchMapResult>`.
 
 ### `WarpedMapList#addImageInfos(imageInfos)`
 
@@ -2782,7 +2840,7 @@ There are no parameters.
 
 ###### Returns
 
-`{ createRTree?: boolean | undefined; rtreeUpdatedOptions?: Array<keyof SpecificWebGL2WarpedMapOptions | keyof SpecificTriangulatedWarpedMapOptions | keyof WarpedMapOptions> | undefined; ... 65 more ...; distortionMeasure?: DistortionMeasure | undefined; }`.
+`{ fetchFn?: FetchFn | undefined; gcps?: Array<Gcp> | undefined; resourceMask?: Ring | undefined; transformationType?: TransformationType | undefined; ... 64 more ...; batchFailureMode?: BatchFailureMode | undefined; }`.
 
 ### `WarpedMapList#getMapDefaultOptions(mapId)`
 
@@ -2877,6 +2935,7 @@ The result is returned in lon-lat `EPSG:4326` by default.
           geoBbox?: Bbox
           projectedGeoPoint?: Point
           projectedGeoBbox?: Bbox
+          sorted: boolean
         } & ProjectionOptions     >
     | undefined`)
   * Selection, mask and projection options, defaults to all visible maps, applied mask and current projection
@@ -2901,6 +2960,7 @@ The result is returned in lon-lat `EPSG:4326` by default.
           geoBbox?: Bbox
           projectedGeoPoint?: Point
           projectedGeoBbox?: Bbox
+          sorted: boolean
         } & ProjectionOptions     >
     | undefined`)
   * Selection, mask and projection options, defaults to all visible maps, applied mask and current projection
@@ -2925,6 +2985,7 @@ The result is returned in lon-lat `EPSG:4326` by default.
           geoBbox?: Bbox
           projectedGeoPoint?: Point
           projectedGeoBbox?: Bbox
+          sorted: boolean
         } & ProjectionOptions     >
     | undefined`)
   * Selection, mask and projection options, defaults to all visible maps, applied mask and current projection
@@ -2943,7 +3004,7 @@ There are no parameters.
 
 ###### Returns
 
-`{ createRTree?: boolean | undefined; rtreeUpdatedOptions?: Array<keyof SpecificWebGL2WarpedMapOptions | keyof SpecificTriangulatedWarpedMapOptions | keyof WarpedMapOptions> | undefined; ... 65 more ...; distortionMeasure?: DistortionMeasure | undefined; }`.
+`{ fetchFn?: FetchFn | undefined; gcps?: Array<Gcp> | undefined; resourceMask?: Ring | undefined; transformationType?: TransformationType | undefined; ... 64 more ...; batchFailureMode?: BatchFailureMode | undefined; }`.
 
 ### `WarpedMapList#getWarpedMap(mapId)`
 
@@ -2979,6 +3040,7 @@ The options allow a.o. to:
           geoBbox?: Bbox
           projectedGeoPoint?: Point
           projectedGeoBbox?: Bbox
+          sorted: boolean
         } & ProjectionOptions     >
     | undefined`)
   * Selection, mask and projection options, defaults to all visible maps, applied mask and current projection
@@ -3034,17 +3096,18 @@ RTree
 RTree
 ```
 
-### `WarpedMapList#removeGeoreferenceAnnotation(annotation)`
+### `WarpedMapList#removeGeoreferenceAnnotation(annotation, batchOptions)`
 
 Parses an annotation and removes its georeferenced map from this list
 
 ###### Parameters
 
 * `annotation` (`unknown`)
+* `batchOptions?` (`Partial<BatchOptions> | undefined`)
 
 ###### Returns
 
-Map IDs of the maps that were removed, or an error per map (`Array<string | Error>`).
+Map IDs of the maps that were removed, or an error per map (`Array<BatchMapResult>`).
 
 ### `WarpedMapList#removeGeoreferencedMap(georeferencedMap)`
 
@@ -3071,15 +3134,16 @@ Removes a georeferenced map from the list by its ID
 
 Map ID of the removed map, or an error (`string`).
 
-### `WarpedMapList#removeGeoreferencedMaps(georeferencedMaps)`
+### `WarpedMapList#removeGeoreferencedMaps(georeferencedMaps, batchOptions)`
 
 ###### Parameters
 
 * `georeferencedMaps` (`unknown`)
+* `batchOptions?` (`Partial<BatchOptions> | undefined`)
 
 ###### Returns
 
-`Array<string | Error>`.
+`Array<BatchMapResult>`.
 
 ### `WarpedMapList#resetListOptions(listOptionKeys, animationOptions)`
 
@@ -3110,14 +3174,14 @@ passing an empty array resets none.
 * `mapIds` (`Array<string>`)
   * IDs of the maps whose options to reset
 * `mapsOptionKeys?` (`  | Array<
-        | keyof SpecificWebGL2WarpedMapOptions
         | keyof SpecificTriangulatedWarpedMapOptions
+        | keyof SpecificWebGL2WarpedMapOptions
         | keyof WarpedMapOptions     >
     | undefined`)
   * Keys of the map-specific options to reset
 * `listOptionKeys?` (`  | Array<
-        | keyof SpecificWebGL2WarpedMapOptions
         | keyof SpecificTriangulatedWarpedMapOptions
+        | keyof SpecificWebGL2WarpedMapOptions
         | keyof WarpedMapOptions     >
     | undefined`)
   * Keys of the list options to reset
@@ -3139,8 +3203,8 @@ Omitting `mapsOptionKeys` resets all options; passing an empty array resets none
 * `mapIds` (`Array<string>`)
   * IDs of the maps whose options to reset
 * `mapsOptionKeys?` (`  | Array<
-        | keyof SpecificWebGL2WarpedMapOptions
         | keyof SpecificTriangulatedWarpedMapOptions
+        | keyof SpecificWebGL2WarpedMapOptions
         | keyof WarpedMapOptions     >
     | undefined`)
   * Keys of the options to reset
@@ -3251,7 +3315,7 @@ Note: Map-specific options set here will be passed to newly added maps.
 
 `void`.
 
-### `WarpedMapList#updateWarpedMapsUsingFactory()`
+### `WarpedMapList#updateWarpedMapsUsingFactory(batchOptions)`
 
 Update the maps in the list using the warpedMapFactory
 
@@ -3266,11 +3330,11 @@ are added to the renderer, so the WARPEDMAPADDED event is passed.
 
 ###### Parameters
 
-There are no parameters.
+* `batchOptions?` (`Partial<BatchOptions> | undefined`)
 
 ###### Returns
 
-`this`.
+`Array<BatchMapResult>`.
 
 ### `WarpedMapList#warpedMapsById`
 
@@ -3349,15 +3413,15 @@ SpecificWarpedMapListOptions<W> & Partial<WebGL2WarpedMapOptions>
 * `overviewTilesSelection` (`'highest' | 'lowest'`)
 * `projection` (`{id?: string; name?: string; definition: ProjectionDefinition}`)
 * `resourceMask` (`Array<Point>`)
-* `transformationType` (`  | 'straight'
-    | 'helmert'
+* `transformationType` (`  | 'helmert'
+    | 'linear'
     | 'polynomial'
     | 'polynomial1'
     | 'polynomial2'
     | 'polynomial3'
-    | 'thinPlateSpline'
     | 'projective'
-    | 'linear'`)
+    | 'straight'
+    | 'thinPlateSpline'`)
 * `visible` (`boolean`)
 
 ### `WarpedMapWithoutGeoreferencedMapOptions`
@@ -3366,13 +3430,13 @@ SpecificWarpedMapListOptions<W> & Partial<WebGL2WarpedMapOptions>
 
 ```ts
 {
-  projection: Projection
-  applyMask: boolean
   fetchFn?: FetchFn | undefined
+  projection: Projection
   visible: boolean
   anticipateVisibility: boolean
   overviewTilesSelection: 'highest' | 'lowest'
   overviewTilesMaxResolution: number | undefined
+  applyMask: boolean
   distortionMeasure: DistortionMeasure | undefined
 }
 ```
@@ -3697,6 +3761,16 @@ There are no parameters.
 WebGL2RenderingContext
 ```
 
+### `WebGL2Renderer#imageInfoFetchError(event)`
+
+###### Parameters
+
+* `event` (`Event`)
+
+###### Returns
+
+`void`.
+
 ### `WebGL2Renderer#imageLoaded(event)`
 
 ###### Parameters
@@ -3870,16 +3944,6 @@ There are no parameters.
 
 `void`.
 
-### `WebGL2Renderer#warpedMapAdded(event)`
-
-###### Parameters
-
-* `event` (`Event`)
-
-###### Returns
-
-`void`.
-
 ### `new WebGL2WarpedMap(mapId, georeferencedMap, gl, mapProgram, linesProgram, pointsProgram, listOptions, mapOptions)`
 
 Creates an instance of WebGL2WarpedMap.
@@ -3888,7 +3952,7 @@ Creates an instance of WebGL2WarpedMap.
 
 * `mapId` (`string`)
   * ID of the map
-* `georeferencedMap` (`{ type: "GeoreferencedMap"; resource: { id: string; type: "ImageService1" | "ImageService2" | "ImageService3" | "Canvas"; height?: number | undefined; width?: number | undefined; partOf?: Array<PartOfItemType> | undefined; provider?: Array<{ ...; }> | undefined; }; ... 8 more ...; _allmaps?: unknown; }`)
+* `georeferencedMap` (`{ '@context'?: "https://schemas.allmaps.org/map/2/context.json" | undefined; type: "GeoreferencedMap"; id?: string | undefined; created?: string | undefined; modified?: string | undefined; ... 5 more ...; _allmaps?: unknown; }`)
   * Georeferenced map used to construct the WarpedMap
 * `gl` (`WebGL2RenderingContext`)
   * WebGL rendering context
@@ -3907,13 +3971,17 @@ Creates an instance of WebGL2WarpedMap.
 
 * `TriangulatedWarpedMap`
 
-### `WebGL2WarpedMap#addCachedTileAndUpdateTextures(cachedTile)`
+### `WebGL2WarpedMap#addCachedTile(cachedTile)`
 
-Add cached tile to the textures of this map and update textures
+Add a cached tile to this map's tile set.
+
+This only records the tile; the actual texture upload happens later, in the
+renderer's per-frame flush (which calls updateTextures), so uploads
+stay bounded and frame-aligned instead of running on a per-map throttle.
 
 ###### Parameters
 
-* `cachedTile` (`CachedTile<ImageData>`)
+* `cachedTile` (`CachedTile<ImageBitmap>`)
 
 ###### Returns
 
@@ -3929,12 +3997,20 @@ Add cached tile to the textures of this map and update textures
 
 `object`.
 
+### `WebGL2WarpedMap#cachedTilesByTextureSlot`
+
+###### Type
+
+```ts
+Map<number, CachedTile<ImageBitmap>>
+```
+
 ### `WebGL2WarpedMap#cachedTilesByTileKey`
 
 ###### Type
 
 ```ts
-Map<string, CachedTile<ImageData>>
+Map<string, CachedTile<ImageBitmap>>
 ```
 
 ### `WebGL2WarpedMap#cachedTilesByTileUrl`
@@ -3942,15 +4018,15 @@ Map<string, CachedTile<ImageData>>
 ###### Type
 
 ```ts
-Map<string, CachedTile<ImageData>>
+Map<string, CachedTile<ImageBitmap>>
 ```
 
-### `WebGL2WarpedMap#cachedTilesForTexture`
+### `WebGL2WarpedMap#cachedTilesForTextureByTileUrl`
 
 ###### Type
 
 ```ts
-Array<never>
+Map<string, CachedTile<ImageBitmap>>
 ```
 
 ### `WebGL2WarpedMap#cachedTilesResourceOriginPointsAndSizesTexture`
@@ -3984,16 +4060,6 @@ null
 ```ts
 0
 ```
-
-### `WebGL2WarpedMap#cancelThrottledFunctions()`
-
-###### Parameters
-
-There are no parameters.
-
-###### Returns
-
-`void`.
 
 ### `WebGL2WarpedMap#clearTextures()`
 
@@ -4032,7 +4098,7 @@ There are no parameters.
 ###### Type
 
 ```ts
-{ renderMaps?: boolean | undefined; renderLines?: boolean | undefined; renderPoints?: boolean | undefined; renderGcps?: boolean | undefined; renderGcpsColor?: string | undefined; renderGcpsSize?: number | undefined; renderGcpsBorderColor?: string | undefined; ... 56 more ...; distortionMeasure?: DistortionMeasure | ...
+{ fetchFn?: FetchFn | undefined; gcps?: Array<Gcp> | undefined; resourceMask?: Ring | undefined; transformationType?: TransformationType | undefined; ... 59 more ...; debugTiles?: boolean | undefined; }
 ```
 
 ### `WebGL2WarpedMap#getCachedTilesAtOtherScaleFactors(tile)`
@@ -4048,7 +4114,7 @@ There are no parameters.
 
 ###### Returns
 
-`Array<CachedTile<ImageData>>`.
+`Array<CachedTile<ImageBitmap>>`.
 
 ### `WebGL2WarpedMap#gl`
 
@@ -4123,7 +4189,7 @@ null
 ###### Type
 
 ```ts
-{ renderMaps?: boolean | undefined; renderLines?: boolean | undefined; renderPoints?: boolean | undefined; renderGcps?: boolean | undefined; renderGcpsColor?: string | undefined; renderGcpsSize?: number | undefined; renderGcpsBorderColor?: string | undefined; ... 56 more ...; distortionMeasure?: DistortionMeasure | ...
+{ fetchFn?: FetchFn | undefined; gcps?: Array<Gcp> | undefined; resourceMask?: Ring | undefined; transformationType?: TransformationType | undefined; ... 59 more ...; debugTiles?: boolean | undefined; }
 ```
 
 ### `WebGL2WarpedMap#mapOptions`
@@ -4131,7 +4197,7 @@ null
 ###### Type
 
 ```ts
-{ renderMaps?: boolean | undefined; renderLines?: boolean | undefined; renderPoints?: boolean | undefined; renderGcps?: boolean | undefined; renderGcpsColor?: string | undefined; renderGcpsSize?: number | undefined; renderGcpsBorderColor?: string | undefined; ... 56 more ...; distortionMeasure?: DistortionMeasure | ...
+{ fetchFn?: FetchFn | undefined; gcps?: Array<Gcp> | undefined; resourceMask?: Ring | undefined; transformationType?: TransformationType | undefined; ... 59 more ...; debugTiles?: boolean | undefined; }
 ```
 
 ### `WebGL2WarpedMap#mapProgram`
@@ -4184,17 +4250,37 @@ WebGLProgram
 null
 ```
 
-### `WebGL2WarpedMap#previousCachedTilesForTexture`
+### `WebGL2WarpedMap#previousCachedTilesForTextureByTileUrl`
 
 ###### Type
 
 ```ts
-Array<never>
+Map<string, CachedTile<ImageBitmap>>
 ```
 
-### `WebGL2WarpedMap#removeCachedTileAndUpdateTextures(tileUrl)`
+### `WebGL2WarpedMap#reallocateTextures(depth)`
 
-Remove cached tile from the textures of this map and update textures
+(Re)allocate the tiles texture array and the two lookup textures at the
+given depth, then re-upload all currently resident tiles into their slots.
+
+texStorage3D is immutable, so growing the depth requires a fresh texture
+object. This only runs when the number of resident tiles crosses a
+TEXTURE\_ARRAY\_DEPTH\_GROWTH boundary, not on every tile arrival.
+
+###### Parameters
+
+* `depth` (`number`)
+
+###### Returns
+
+`void`.
+
+### `WebGL2WarpedMap#removeCachedTile(tileUrl)`
+
+Remove a cached tile from this map's tile set.
+
+As with addCachedTile, the texture is reconciled later in the
+renderer's per-frame flush.
 
 ###### Parameters
 
@@ -4202,7 +4288,7 @@ Remove cached tile from the textures of this map and update textures
 
 ###### Returns
 
-`void`.
+whether the tile was present (and hence textures need updating) (`boolean`).
 
 ### `WebGL2WarpedMap#setDefaultOptions()`
 
@@ -4313,12 +4399,20 @@ There are no parameters.
 
 `boolean`.
 
-### `WebGL2WarpedMap#throttledUpdateTextures`
+### `WebGL2WarpedMap#textureSlotCount`
 
 ###### Type
 
 ```ts
-DebouncedFunc<() => Promise<void>>
+0
+```
+
+### `WebGL2WarpedMap#textureSlotsByTileUrl`
+
+###### Type
+
+```ts
+Map<string, number>
 ```
 
 ### `WebGL2WarpedMap#tileInCachedTiles(tile)`
@@ -4357,7 +4451,7 @@ DebouncedFunc<() => Promise<void>>
 
 ###### Returns
 
-`CachedTile<ImageData> | undefined`.
+`CachedTile<ImageBitmap> | undefined`.
 
 ### `WebGL2WarpedMap#updateCachedTilesForTextures()`
 
@@ -4369,15 +4463,32 @@ There are no parameters.
 
 `void`.
 
-### `WebGL2WarpedMap#updateTextures()`
+### `WebGL2WarpedMap#updateTextures(maxUploads, deadline)`
+
+Reconcile this map's resident texture slots with the tiles it currently
+wants to show, uploading only what changed.
+
+Uploads are bounded by two limits, whichever is hit first: a hard count cap
+(`maxUploads`, a safety net) and a wall-clock `deadline` (a
+`performance.now()` timestamp shared across all maps in the frame). Since
+texSubImage3D blocks the main thread, the deadline is what actually keeps a
+burst of arriving tiles from spiking the frame — it uploads as many as fit
+in the frame's spare time and defers the rest. Any leftover is reported as
+`backlog` so the renderer drains it over subsequent frames. Called from the
+renderer's per-frame flush, not on a per-map throttle.
 
 ###### Parameters
 
-There are no parameters.
+* `maxUploads` (`number`)
+  * Hard ceiling on uploads this call (safety net)
+* `deadline` (`number`)
+  * performance.now() timestamp to stop uploading at
 
 ###### Returns
 
-`Promise<void>`.
+the number of uploads performed and the number of tiles still
+waiting (removes + adds not yet processed) (`{uploadsPerformed: number; backlog: number}`); a non-zero backlog means this
+map should be flushed again on a later frame
 
 ### `WebGL2WarpedMap#updateVertexBuffers(projectedGeoToClipHomogeneousTransform)`
 
@@ -4422,6 +4533,21 @@ Update the vertex buffers of this warped map
 
 `void`.
 
+### `WebGL2WarpedMap#uploadTileToSlot(cachedTile, slot)`
+
+Upload a single tile into its slot: its ImageBitmap into the texture array
+layer, and its resource origin/size and scale factor into the lookup
+textures.
+
+###### Parameters
+
+* `cachedTile` (`CachedTile<ImageBitmap>`)
+* `slot` (`number`)
+
+###### Returns
+
+`void`.
+
 ### `WebGL2WarpedMap.getDefaultOptions()`
 
 Get default options
@@ -4446,7 +4572,7 @@ There are no parameters.
 
 ###### Returns
 
-`{ projection: Projection; applyMask: boolean; renderMaps?: boolean | undefined; renderLines?: boolean | undefined; renderPoints?: boolean | undefined; renderGcps: boolean; renderGcpsColor?: string | undefined; ... 52 more ...; distortionMeasure: DistortionMeasure | undefined; }`.
+`{ fetchFn?: FetchFn | undefined; projection: Projection; visible: boolean; anticipateVisibility: boolean; overviewTilesSelection: "highest" | "lowest"; ... 54 more ...; debugTiles: boolean; }`.
 
 ### `WebGL2WarpedMapOptions`
 
@@ -4463,7 +4589,23 @@ SpecificWebGL2WarpedMapOptions &
 ###### Type
 
 ```ts
-{ projection: Projection; applyMask: boolean; renderMaps?: boolean | undefined; renderLines?: boolean | undefined; renderPoints?: boolean | undefined; renderGcps: boolean; renderGcpsColor?: string | undefined; renderGcpsSize?: number | undefined; ... 51 more ...; distortionMeasure: DistortionMeasure | undefined; }
+{ fetchFn?: FetchFn | undefined; projection: Projection; visible: boolean; anticipateVisibility: boolean; overviewTilesSelection: "highest" | "lowest"; overviewTilesMaxResolution: number | undefined; ... 53 more ...; debugTiles: boolean; }
+```
+
+### `EncodedOutputFormat`
+
+###### Type
+
+```ts
+'jpeg' | 'png' | 'webp'
+```
+
+### `Interpolation`
+
+###### Type
+
+```ts
+'bilinear' | 'cubic'
 ```
 
 ### `OutputFormat`
@@ -4471,16 +4613,17 @@ SpecificWebGL2WarpedMapOptions &
 ###### Type
 
 ```ts
-'png' | 'webp' | 'jpeg'
+'rgba' | EncodedOutputFormat
 ```
 
 ### `new WasmRenderer(wasmModule, options)`
 
 ###### Parameters
 
-* `wasmModule` (`{ decode_jpeg_test(jpegBytes: Uint8Array): { width: number; height: number; }; encode_rgba_to_png(pixels: Uint8Array, width: number, height: number): Uint8Array; ... 6 more ...; render_warped_tile_jpeg(jpeg_tiles: Uint8Array, tile_offsets: Uint32Array, tile_widths: Uint32Array, tile_heights: Uint32Array, tile_column...`)
-* `options?` (`  | (Partial<IntArrayRenderOptions> & {
+* `wasmModule` (`{ RenderContext: { new (outputWidth: number, outputHeight: number, backgroundRed: number, backgroundGreen: number, backgroundBlue: number, hasBackground: boolean): WasmRenderContext; }; ... 9 more ...; render_warped_tile_jpeg(jpeg_tiles: Uint8Array, tile_offsets: Uint32Array, tile_widths: Uint32Array, tile_heights: ...`)
+* `options?` (`  | (Partial<BaseRenderOptions<TriangulatedWarpedMap>> & {
         outputFormat?: OutputFormat
+        interpolation?: Interpolation
         backgroundColor?: [number, number, number]
       })
     | undefined`)
@@ -4502,12 +4645,20 @@ SpecificWebGL2WarpedMapOptions &
 [number, number, number]
 ```
 
+### `WasmRenderer#interpolation`
+
+###### Type
+
+```ts
+'bilinear' | 'cubic'
+```
+
 ### `WasmRenderer#outputFormat`
 
 ###### Type
 
 ```ts
-'png' | 'webp' | 'jpeg'
+'rgba' | EncodedOutputFormat
 ```
 
 ### `WasmRenderer#render(viewport)`
@@ -4528,5 +4679,5 @@ Render the map for a given viewport using WASM.
 ###### Type
 
 ```ts
-{ decode_jpeg_test(jpegBytes: Uint8Array): { width: number; height: number; }; encode_rgba_to_png(pixels: Uint8Array, width: number, height: number): Uint8Array; ... 6 more ...; render_warped_tile_jpeg(jpeg_tiles: Uint8Array, tile_offsets: Uint32Array, tile_widths: Uint32Array, tile_heights: Uint32Array, tile_column...
+{ RenderContext: { new (outputWidth: number, outputHeight: number, backgroundRed: number, backgroundGreen: number, backgroundBlue: number, hasBackground: boolean): WasmRenderContext; }; ... 9 more ...; render_warped_tile_jpeg(jpeg_tiles: Uint8Array, tile_offsets: Uint32Array, tile_widths: Uint32Array, tile_heights: ...
 ```

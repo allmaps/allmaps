@@ -215,6 +215,7 @@ export function createManifestsRoutes(
         return createManifest(db, params.manifestId, body.url)
       },
       {
+        editor: true,
         params: t.Object({ manifestId: t.String() }),
         body: t.Object({ url: t.String(), checksum: t.String() }),
         detail: {

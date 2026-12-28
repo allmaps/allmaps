@@ -30,6 +30,8 @@ export async function createSource(apiBaseUrl: string, source: Source) {
 
   const response = await fetch(apiUrl, {
     method: 'PUT',
+    // Lineage: the REST API only accepts this from signed-in editors
+    credentials: 'include',
     headers: {
       'Content-type': 'application/json'
     },

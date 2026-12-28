@@ -235,5 +235,10 @@
   "reload_editor": "Please reload Allmaps Editor",
   "reload_and_try_different_resource": "and try loading a different IIIF resource.",
   "manifest_contains_no_images": "This manifest contains no images.",
-  "unknown_error": "An unknown error occurred."
+  "unknown_error": "An unknown error occurred.",
+  "sign_in_with_github": "Sign in with GitHub",
+  "sign_out": "Sign out",
+  "read_only_sign_in_to_edit": "You can look, but not edit. Sign in with GitHub to edit.",
+  "read_only_no_login": "You can look, but not edit. GitHub sign-in isn't set up on this instance.",
+  "edit_not_saved_sign_in_again": "Your last change wasn't saved. Sign in again to keep editing."
 }

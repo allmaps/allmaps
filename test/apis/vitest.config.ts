@@ -9,6 +9,9 @@ export default defineConfig({
       ),
       '@allmaps/api-annotations': fileURLToPath(
         new URL('../../apis/annotations/src/app.ts', import.meta.url)
+      ),
+      '@allmaps/api-live': fileURLToPath(
+        new URL('../../apis/live/src/app.ts', import.meta.url)
       )
     }
   },

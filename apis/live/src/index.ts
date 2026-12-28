@@ -2,6 +2,7 @@ import AllmapsShareDB from './sharedb/sharedb.ts'
 import { createLiveServer } from './app.ts'
 
 import { getPgContext } from '@allmaps/db'
+import { createAuth } from '@allmaps/db/auth'
 import { parseLiveEnv } from '@allmaps/env/live'
 
 const env = parseLiveEnv(process.env)
@@ -11,9 +12,27 @@ if (!env.DATABASE_URL) {
 }
 
 const database = getPgContext(env.DATABASE_URL)
-const shareDb = new AllmapsShareDB(database)
+const betterAuth = createAuth(env, database.db)
+const authContext = await betterAuth.auth.$context
 
-const { server, wss } = createLiveServer(shareDb)
+// Lineage: only people signed in with GitHub may edit
+const shareDb = new AllmapsShareDB(database, {
+  auth: {
+    getEditor: betterAuth.getEditor,
+    isTrustedOrigin: async (origin) => authContext.isTrustedOrigin(origin)
+  }
+})
+
+if (!env.LIVE_INTERNAL_TOKEN) {
+  console.warn(
+    'LIVE_INTERNAL_TOKEN is not set: POST and PATCH /maps will refuse every request'
+  )
+}
+
+const { server, wss } = createLiveServer(shareDb, {
+  protectWrites: true,
+  internalToken: env.LIVE_INTERNAL_TOKEN
+})
 
 console.log(`⚡ Allmaps Live API starting...`)
 

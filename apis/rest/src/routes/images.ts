@@ -292,6 +292,7 @@ export function createImagesRoutes(
         return createImage(db, params.imageId, body.url)
       },
       {
+        editor: true,
         params: t.Object({ imageId: t.String() }),
         body: t.Object({ url: t.String() }),
         detail: {

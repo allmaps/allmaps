@@ -73,6 +73,12 @@ export class MapsState extends MapsEventTarget {
   #connecting = false
   #connected = $state(false)
 
+  // Lineage: only people signed in with GitHub may edit. Live refuses ops
+  // from anyone else; this keeps the editor from sending them.
+  #canEdit = $state(false)
+  // Live refused an op, for example because the session expired
+  #editRefused = $state(false)
+
   #connectedImageId = $state<string>()
 
   #errorState: ErrorState
@@ -197,12 +203,15 @@ export class MapsState extends MapsEventTarget {
       return
     }
 
-    if (!this.#doc.type) {
-      this.#doc.create({}, json1Type.name)
+    if (!this.#doc.type && this.#canEdit) {
+      this.#doc.create({}, json1Type.name, (err) => {
+        if (err) this.#handleSubmitError(err)
+      })
     }
 
     // TODO: use Zod to validate the data
-    const maps = this.#doc.data as unknown as DbMaps
+    // A document nobody has edited yet has no data
+    const maps = (this.#doc.data ?? {}) as unknown as DbMaps
 
     try {
       const maps3 = toDbMap3s(maps)
@@ -213,11 +222,11 @@ export class MapsState extends MapsEventTarget {
 
       if (mapsNeedUpdate) {
         for (const mapId of Object.keys(maps3)) {
-          this.#doc.submitOp(removeOp([mapId]))
+          this.#submitOp(removeOp([mapId]))
         }
 
         for (const [mapId, dbMap3] of Object.entries(maps3)) {
-          this.#doc.submitOp(insertOp([mapId], dbMap3))
+          this.#submitOp(insertOp([mapId], dbMap3))
         }
       }
 
@@ -460,6 +469,42 @@ export class MapsState extends MapsEventTarget {
     }
   }
 
+  #submitOp(op: unknown) {
+    if (!this.#doc) {
+      return
+    }
+
+    if (!this.#canEdit) {
+      this.#editRefused = true
+      return
+    }
+
+    this.#doc.submitOp(op, undefined, (err) => {
+      if (err) this.#handleSubmitError(err)
+    })
+  }
+
+  #handleSubmitError(err: unknown) {
+    // Live rejects the op and the ShareDB client rolls the document back
+    console.error('ShareDB refused an edit:', err)
+    this.#editRefused = true
+  }
+
+  get canEdit() {
+    return this.#canEdit
+  }
+
+  set canEdit(canEdit: boolean) {
+    this.#canEdit = canEdit
+    if (canEdit) {
+      this.#editRefused = false
+    }
+  }
+
+  get editRefused() {
+    return this.#editRefused
+  }
+
   #isMapIdValid(mapId?: string) {
     if (this.#maps && mapId && this.#connected) {
       return mapId in this.#maps
@@ -581,7 +626,7 @@ export class MapsState extends MapsEventTarget {
       return
     }
 
-    this.#doc.submitOp(insertOp([mapId], structuredClone(map)))
+    this.#submitOp(insertOp([mapId], structuredClone(map)))
     this.activeMapId = mapId
   }
 
@@ -590,7 +635,7 @@ export class MapsState extends MapsEventTarget {
       return
     }
 
-    this.#doc.submitOp(removeOp([mapId]))
+    this.#submitOp(removeOp([mapId]))
   }
 
   replaceResourceMask({ mapId, resourceMask }: ReplaceResourceMask) {
@@ -598,7 +643,7 @@ export class MapsState extends MapsEventTarget {
       return
     }
 
-    this.#doc.submitOp(replaceOp([mapId, 'resourceMask'], true, resourceMask))
+    this.#submitOp(replaceOp([mapId, 'resourceMask'], true, resourceMask))
     this.activeMapId = mapId
   }
 
@@ -608,7 +653,7 @@ export class MapsState extends MapsEventTarget {
     }
 
     const dbGcps = Object.fromEntries(gcps.map((gcp) => [gcp.id, gcp]))
-    this.#doc.submitOp(replaceOp([mapId, 'gcps'], true, dbGcps))
+    this.#submitOp(replaceOp([mapId, 'gcps'], true, dbGcps))
     this.activeMapId = mapId
   }
 
@@ -617,7 +662,7 @@ export class MapsState extends MapsEventTarget {
       return
     }
 
-    this.#doc.submitOp(insertOp([mapId, 'resourceMask', index], point))
+    this.#submitOp(insertOp([mapId, 'resourceMask', index], point))
     this.activeMapId = mapId
   }
 
@@ -626,7 +671,7 @@ export class MapsState extends MapsEventTarget {
       return
     }
 
-    this.#doc.submitOp(replaceOp([mapId, 'resourceMask', index], true, point))
+    this.#submitOp(replaceOp([mapId, 'resourceMask', index], true, point))
     this.activeMapId = mapId
   }
 
@@ -635,7 +680,7 @@ export class MapsState extends MapsEventTarget {
       return
     }
 
-    this.#doc.submitOp(removeOp([mapId, 'resourceMask', index], false))
+    this.#submitOp(removeOp([mapId, 'resourceMask', index], false))
     this.activeMapId = mapId
   }
 
@@ -644,7 +689,7 @@ export class MapsState extends MapsEventTarget {
       return
     }
 
-    this.#doc.submitOp(insertOp([mapId, 'gcps', gcp.id], gcp))
+    this.#submitOp(insertOp([mapId, 'gcps', gcp.id], gcp))
     this.activeMapId = mapId
 
     // Only set new GCP active when last GCP is complete
@@ -658,7 +703,7 @@ export class MapsState extends MapsEventTarget {
       return
     }
 
-    this.#doc.submitOp(replaceOp([mapId, 'gcps', gcp.id], true, gcp))
+    this.#submitOp(replaceOp([mapId, 'gcps', gcp.id], true, gcp))
     this.activeMapId = mapId
     this.activeGcpId = gcp.id
   }
@@ -668,7 +713,7 @@ export class MapsState extends MapsEventTarget {
       return
     }
 
-    this.#doc.submitOp(removeOp([mapId, 'gcps', gcpId], false))
+    this.#submitOp(removeOp([mapId, 'gcps', gcpId], false))
     this.activeMapId = mapId
   }
 
@@ -682,15 +727,15 @@ export class MapsState extends MapsEventTarget {
     if (transformation) {
       if (map.transformation) {
         if (map.transformation !== transformation) {
-          this.#doc.submitOp(
+          this.#submitOp(
             replaceOp([mapId, 'transformation'], true, transformation)
           )
         }
       } else {
-        this.#doc.submitOp(insertOp([mapId, 'transformation'], transformation))
+        this.#submitOp(insertOp([mapId, 'transformation'], transformation))
       }
     } else if (map.transformation) {
-      this.#doc.submitOp(removeOp([mapId, 'transformation'], false))
+      this.#submitOp(removeOp([mapId, 'transformation'], false))
     }
   }
 
@@ -704,15 +749,13 @@ export class MapsState extends MapsEventTarget {
     if (resourceCrs) {
       if (map.resourceCrs) {
         if (map.resourceCrs.id !== resourceCrs.id) {
-          this.#doc.submitOp(
-            replaceOp([mapId, 'resourceCrs'], true, resourceCrs)
-          )
+          this.#submitOp(replaceOp([mapId, 'resourceCrs'], true, resourceCrs))
         }
       } else {
-        this.#doc.submitOp(insertOp([mapId, 'resourceCrs'], resourceCrs))
+        this.#submitOp(insertOp([mapId, 'resourceCrs'], resourceCrs))
       }
     } else if (map.resourceCrs) {
-      this.#doc.submitOp(removeOp([mapId, 'resourceCrs'], false))
+      this.#submitOp(removeOp([mapId, 'resourceCrs'], false))
     }
   }
 

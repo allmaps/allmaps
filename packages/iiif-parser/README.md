@@ -341,7 +341,7 @@ MIT
 
 ###### Parameters
 
-* `parsedCanvas` (`{ '@id': string; '@type': "sc:Canvas"; width: number; height: number; images: Array<{ resource: { service: { '@id': string; profile: string | ValidImage2ProfileArray; '@type'?: "ImageService2" | ... 2 more ... | undefined; width?: number | undefined; height?: number | undefined; '@context'?: string | undefined; } | ...`)
+* `parsedCanvas` (`{ '@id': string; '@type'?: "sc:Canvas" | undefined; width: number; height: number; images: Array<{ resource: { width?: number | undefined; height?: number | undefined; service: { '@id': string; '@type'?: "ImageService1" | "ImageService2" | "ImageService3" | undefined; profile: string | ValidImage2ProfileArray; width...`)
 
 ###### Returns
 
@@ -352,7 +352,7 @@ MIT
 ###### Type
 
 ```ts
-Array<{id: string; type: 'AnnotationPage'}>
+Array<{id: string; type: 'AnnotationPage'; items?: unknown[]}>
 ```
 
 ### `Canvas#description?`
@@ -390,7 +390,7 @@ Array<{
 ###### Type
 
 ```ts
-Image | EmbeddedImage
+EmbeddedImage | Image
 ```
 
 ### `Canvas#label?`
@@ -425,6 +425,14 @@ Date
 object
 ```
 
+### `Canvas#provider?`
+
+###### Type
+
+```ts
+Array<Agent>
+```
+
 ### `Canvas#rendering?`
 
 ###### Type
@@ -444,6 +452,14 @@ Array<{
 
 ```ts
 {label: LanguageString; value: LanguageString}
+```
+
+### `Canvas#rights?`
+
+###### Type
+
+```ts
+string
 ```
 
 ### `Canvas#seeAlso?`
@@ -504,7 +520,7 @@ number
 
 ###### Parameters
 
-* `parsedCollection` (`{ '@id': string; '@type': "sc:Collection"; manifests?: Array<{ '@id': string; '@type': "sc:Collection"; manifests?: Array<... | { '@id': string; '@type': "sc:Manifest"; label?: string | Array<string> | { '@value': string | Array<string>; '@language'?: string | undefined; } | Array<{ '@value': string | Array<string>;...`)
+* `parsedCollection` (`{ '@id': string; '@type': "sc:Collection"; manifests?: Array<{ '@id': string; '@type': "sc:Collection"; manifests?: Array<... | { '@id': string; '@type': "sc:Manifest"; label?: string | Array<string> | Array<{ '@value': string | Array<string>; '@language'?: string | undefined; }> | { '@value': string | Array<string>...`)
 * `options?` (`Partial<ConstructorOptions> | undefined`)
 
 ###### Returns
@@ -520,7 +536,7 @@ number
 ###### Type
 
 ```ts
-Array<{id: string; type: 'AnnotationPage'}>
+Array<{id: string; type: 'AnnotationPage'; items?: unknown[]}>
 ```
 
 ### `Collection#canvases`
@@ -547,37 +563,31 @@ false
 
 ###### Returns
 
-`Promise<Array<FetchNextItemResults<Image | Manifest | Collection>>>`.
+`Promise<Array<FetchNextItemResults<Collection | Image | Manifest>>>`.
 
 ### `Collection#fetchItemWithId(id, fetchFn)`
 
 ###### Parameters
 
 * `id` (`string`)
-* `fetchFn` (`  | {
-        (input: RequestInfo | URL, init?: RequestInit): Promise<Response>
-        (input: string | URL | Request, init?: RequestInit): Promise<Response>
-      }
+* `fetchFn` (`  | ((input: RequestInfo | URL, init?: RequestInit) => Promise<Response>)
     | undefined`)
 
 ###### Returns
 
-`Promise<EmbeddedManifest | EmbeddedCollection | undefined>`.
+`Promise<EmbeddedCollection | EmbeddedManifest | undefined>`.
 
 ### `Collection#fetchItemWithIndex(index, fetchFn)`
 
 ###### Parameters
 
 * `index` (`number`)
-* `fetchFn` (`  | {
-        (input: RequestInfo | URL, init?: RequestInit): Promise<Response>
-        (input: string | URL | Request, init?: RequestInit): Promise<Response>
-      }
+* `fetchFn` (`  | ((input: RequestInfo | URL, init?: RequestInit) => Promise<Response>)
     | undefined`)
 
 ###### Returns
 
-`Promise<Manifest | EmbeddedManifest | Collection | EmbeddedCollection>`.
+`Promise<Collection | EmbeddedCollection | EmbeddedManifest | Manifest>`.
 
 ### `Collection#fetchNextItem(options, depth)`
 
@@ -589,7 +599,7 @@ false
 ###### Returns
 
 `AsyncGenerator<
-  FetchNextItemResults<Image | Manifest | Collection>,
+  FetchNextItemResults<Collection | Image | Manifest>,
   void,
   void >`.
 
@@ -611,7 +621,7 @@ false
 
 ###### Returns
 
-`EmbeddedManifest | EmbeddedCollection | Canvas | undefined`.
+`Canvas | EmbeddedCollection | EmbeddedManifest | undefined`.
 
 ### `Collection#homepage?`
 
@@ -632,7 +642,7 @@ Array<{
 ###### Type
 
 ```ts
-Array<Image | EmbeddedImage>
+Array<EmbeddedImage | Image>
 ```
 
 ### `Collection#items`
@@ -641,6 +651,14 @@ Array<Image | EmbeddedImage>
 
 ```ts
 Array<never>
+```
+
+### `Collection#provider?`
+
+###### Type
+
+```ts
+Array<Agent>
 ```
 
 ### `Collection#rendering?`
@@ -662,6 +680,14 @@ Array<{
 
 ```ts
 {label: LanguageString; value: LanguageString}
+```
+
+### `Collection#rights?`
+
+###### Type
+
+```ts
+string
 ```
 
 ### `Collection#seeAlso?`
@@ -706,7 +732,7 @@ Parsed IIIF Collection (`Collection`).
 
 ###### Parameters
 
-* `parsedCollection` (`{ '@id': string; '@type': "sc:Collection"; manifests?: Array<{ '@id': string; '@type': "sc:Collection"; manifests?: Array<... | { '@id': string; '@type': "sc:Manifest"; label?: string | Array<string> | { '@value': string | Array<string>; '@language'?: string | undefined; } | Array<{ '@value': string | Array<string>;...`)
+* `parsedCollection` (`{ '@id': string; '@type': "sc:Collection"; manifests?: Array<{ '@id': string; '@type': "sc:Collection"; manifests?: Array<... | { '@id': string; '@type': "sc:Manifest"; label?: string | Array<string> | Array<{ '@value': string | Array<string>; '@language'?: string | undefined; }> | { '@value': string | Array<string>...`)
 
 ###### Returns
 
@@ -816,7 +842,7 @@ Parsed IIIF Collection (`Collection`).
 
 ###### Parameters
 
-* `parsedImage` (`{ '@context': "http://library.stanford.edu/iiif/image-api/1.1/context.json"; '@id': string; width: number; height: number; profile?: string | undefined; scale_factors?: Array<number> | undefined; tile_width?: number | undefined; tile_height?: number | undefined; } | { ...; } | { ...; } | EmbeddedImageType`)
+* `parsedImage` (`{ '@context': "http://library.stanford.edu/iiif/image-api/1.1/context.json"; '@id': string; profile?: string | undefined; width: number; height: number; scale_factors?: Array<number> | undefined; tile_width?: number | undefined; tile_height?: number | undefined; } | { ...; } | { ...; } | EmbeddedImageType`)
 * `options?` (`Partial<ImageConstructorOptions> | undefined`)
 
 ###### Returns
@@ -840,7 +866,7 @@ true
 
 ###### Returns
 
-`ImageRequest | Array<Array<ImageRequest>>`.
+`Array<Array<ImageRequest>> | ImageRequest`.
 
 ### `EmbeddedImage#getImageUrl(imageRequest, options)`
 
@@ -949,7 +975,7 @@ number
 
 ###### Parameters
 
-* `parsedManifest` (`{ '@id': string; '@type': "sc:Manifest"; sequences: Array<{ canvases: Array<{ '@id': string; '@type': "sc:Canvas"; width: number; height: number; images: Array<{ resource: { service: { '@id': string; profile: string | ValidImage2ProfileArray; '@type'?: "ImageService2" | ... 2 more ... | undefined; width?: number | u...`)
+* `parsedManifest` (`{ '@id': string; '@type': "sc:Manifest"; sequences: Array<{ canvases: Array<{ '@id': string; '@type'?: "sc:Canvas" | undefined; width: number; height: number; images: Array<{ resource: { width?: number | undefined; height?: number | undefined; service: { ...; } | ... 2 more ... | { ...; }; }; }>; ... 9 more ...; nav...`)
 
 ###### Returns
 
@@ -1065,13 +1091,13 @@ Parses as IIIF resource and returns a class containing the parsed version
 
 ###### Returns
 
-Parsed IIIF resource (`Image | Manifest | Collection`).
+Parsed IIIF resource (`Collection | Image | Manifest`).
 
 ### `new Image(parsedImage, options)`
 
 ###### Parameters
 
-* `parsedImage` (`{ '@context': "http://library.stanford.edu/iiif/image-api/1.1/context.json"; '@id': string; width: number; height: number; profile?: string | undefined; scale_factors?: Array<number> | undefined; tile_width?: number | undefined; tile_height?: number | undefined; } | { ...; } | { ...; }`)
+* `parsedImage` (`{ '@context': "http://library.stanford.edu/iiif/image-api/1.1/context.json"; '@id': string; profile?: string | undefined; width: number; height: number; scale_factors?: Array<number> | undefined; tile_width?: number | undefined; tile_height?: number | undefined; } | { ...; } | { ...; }`)
 * `options?` (`Partial<ConstructorOptions> | undefined`)
 
 ###### Returns
@@ -1103,7 +1129,7 @@ Returns a Image request object for the requested region and size
 
 ###### Returns
 
-Image request object that can be used to fetch the requested thumbnail (`ImageRequest | Array<Array<ImageRequest>>`).
+Image request object that can be used to fetch the requested thumbnail (`Array<Array<ImageRequest>> | ImageRequest`).
 
 ### `Image#getTileImageRequest(zoomLevel, column, row)`
 
@@ -1199,7 +1225,7 @@ Parsed IIIF Image (`Image`).
 
 ###### Parameters
 
-* `parsedManifest` (`{ '@id': string; '@type': "sc:Manifest"; sequences: Array<{ canvases: Array<{ '@id': string; '@type': "sc:Canvas"; width: number; height: number; images: Array<{ resource: { service: { '@id': string; profile: string | ValidImage2ProfileArray; '@type'?: "ImageService2" | ... 2 more ... | undefined; width?: number | u...`)
+* `parsedManifest` (`{ '@id': string; '@type': "sc:Manifest"; sequences: Array<{ canvases: Array<{ '@id': string; '@type'?: "sc:Canvas" | undefined; width: number; height: number; images: Array<{ resource: { width?: number | undefined; height?: number | undefined; service: { ...; } | ... 2 more ... | { ...; }; }; }>; ... 9 more ...; nav...`)
 * `options?` (`Partial<ConstructorOptions> | undefined`)
 
 ###### Returns
@@ -1215,7 +1241,7 @@ Parsed IIIF Image (`Image`).
 ###### Type
 
 ```ts
-Array<{id: string; type: 'AnnotationPage'}>
+Array<{id: string; type: 'AnnotationPage'; items?: unknown[]}>
 ```
 
 ### `Manifest#canvases`
@@ -1238,10 +1264,7 @@ false
 
 ###### Parameters
 
-* `fetchFn` (`  | {
-        (input: RequestInfo | URL, init?: RequestInit): Promise<Response>
-        (input: string | URL | Request, init?: RequestInit): Promise<Response>
-      }
+* `fetchFn` (`  | ((input: RequestInfo | URL, init?: RequestInit) => Promise<Response>)
     | undefined`)
 
 ###### Returns
@@ -1253,10 +1276,7 @@ false
 ###### Parameters
 
 * `imageUri` (`string`)
-* `fetchFn` (`  | {
-        (input: RequestInfo | URL, init?: RequestInit): Promise<Response>
-        (input: string | URL | Request, init?: RequestInit): Promise<Response>
-      }
+* `fetchFn` (`  | ((input: RequestInfo | URL, init?: RequestInit) => Promise<Response>)
     | undefined`)
 
 ###### Returns
@@ -1267,10 +1287,7 @@ false
 
 ###### Parameters
 
-* `fetchFn` (`  | {
-        (input: RequestInfo | URL, init?: RequestInit): Promise<Response>
-        (input: string | URL | Request, init?: RequestInit): Promise<Response>
-      }
+* `fetchFn` (`  | ((input: RequestInfo | URL, init?: RequestInit) => Promise<Response>)
     | undefined`)
 * `depth` (`number | undefined`)
 
@@ -1297,7 +1314,15 @@ Array<{
 ###### Type
 
 ```ts
-Array<Image | EmbeddedImage>
+Array<EmbeddedImage | Image>
+```
+
+### `Manifest#provider?`
+
+###### Type
+
+```ts
+Array<Agent>
 ```
 
 ### `Manifest#rendering?`
@@ -1319,6 +1344,14 @@ Array<{
 
 ```ts
 {label: LanguageString; value: LanguageString}
+```
+
+### `Manifest#rights?`
+
+###### Type
+
+```ts
+string
 ```
 
 ### `Manifest#seeAlso?`
@@ -1410,7 +1443,7 @@ Alternatively, two numbers indicating the dimensions of a matrix: rows, cols (wh
 ```ts
 {
   width: number
-  scaleFactors: Array<number>
   height?: number | undefined
+  scaleFactors: Array<number>
 }
 ```

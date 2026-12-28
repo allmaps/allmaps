@@ -12,6 +12,7 @@
   import { setMapsHistoryState } from '$lib/state/maps-history.svelte.js'
   import { setMapsMergedState } from '$lib/state/maps-merged.svelte.js'
   import { setMapsState } from '$lib/state/maps.svelte.js'
+  import { setSessionState } from '$lib/state/session.svelte.js'
   import { setScopeState } from '$lib/state/scope.svelte.js'
   import { setSourceState } from '$lib/state/source.svelte.js'
   import { setUiState } from '$lib/state/ui.svelte.js'
@@ -34,6 +35,7 @@
   import Command from '$lib/components/modals/Command.svelte'
 
   import Error from '$lib/components/Error.svelte'
+  import ReadOnlyNotice from '$lib/components/ReadOnlyNotice.svelte'
 
   const { children, data } = $props()
 
@@ -68,6 +70,14 @@
     errorState,
     mapsHistoryState
   )
+
+  // svelte-ignore state_referenced_locally
+  const sessionState = setSessionState(apiBaseUrl)
+
+  // Lineage: Live refuses edits from anyone not signed in with GitHub
+  $effect(() => {
+    mapsState.canEdit = sessionState.canEdit
+  })
 
   // svelte-ignore state_referenced_locally
   const mapsMergedState = setMapsMergedState(
@@ -200,6 +210,7 @@
 <div class="fixed grid h-dvh w-dvw grid-rows-[min-content_min-content_1fr]">
   <div>
     <Banner bannerTextEnabled={bannerEnabled} {bannerText} />
+    <ReadOnlyNotice />
   </div>
   <div class="z-20">
     <Header />

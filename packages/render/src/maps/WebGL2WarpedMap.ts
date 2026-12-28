@@ -166,10 +166,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
   // Consider to store cachedTilesByTileKey as a quadtree for faster lookups
   cachedTilesByTileKey: Map<string, CachedTile<ImageBitmap>>
   cachedTilesByTileUrl: Map<string, CachedTile<ImageBitmap>>
-  cachedTilesForTextureByTileUrl: Map<string, CachedTile<ImageBitmap>> =
-    new Map()
-  previousCachedTilesForTextureByTileUrl: Map<string, CachedTile<ImageBitmap>> =
-    new Map()
+  cachedTilesForTextureByTileUrl: Map<string, CachedTile<ImageBitmap>>
+  previousCachedTilesForTextureByTileUrl: Map<string, CachedTile<ImageBitmap>>
 
   cachedTilesTextureArray: WebGLTexture | null = null
   cachedTilesResourceOriginPointsAndSizesTexture: WebGLTexture | null = null
@@ -183,9 +181,8 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
   // 0..size-1); its size is textureSlotCount, used by the fragment shader to
   // bound its per-fragment loop (the allocated depth can be larger, see growth
   // above).
-  private textureSlotsByTileUrl: Map<string, number> = new Map()
-  private cachedTilesByTextureSlot: Map<number, CachedTile<ImageBitmap>> =
-    new Map()
+  private textureSlotsByTileUrl: Map<string, number>
+  private cachedTilesByTextureSlot: Map<number, CachedTile<ImageBitmap>>
   textureSlotCount = 0
 
   // About renderHomogeneousTransform and InvertedRenderHomogeneousTransform:
@@ -226,6 +223,10 @@ export class WebGL2WarpedMap extends TriangulatedWarpedMap {
 
     this.cachedTilesByTileKey = new Map()
     this.cachedTilesByTileUrl = new Map()
+    this.cachedTilesForTextureByTileUrl = new Map()
+    this.previousCachedTilesForTextureByTileUrl = new Map()
+    this.textureSlotsByTileUrl = new Map()
+    this.cachedTilesByTextureSlot = new Map()
 
     this.gl = gl
     this.initializeWebGL(mapProgram, linesProgram, pointsProgram)

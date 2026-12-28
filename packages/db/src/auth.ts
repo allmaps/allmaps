@@ -1,5 +1,6 @@
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import { and, eq } from 'drizzle-orm'
 
 import type { BetterAuthEnv } from '@allmaps/env'
 import { generateRandomId } from '@allmaps/id/sync'
@@ -182,7 +183,49 @@ function buildAuth(env: AuthSettings, db: Db) {
     }
   })
 
-  return { auth, baseURL }
+  // Lineage: anyone signed in with GitHub may edit. Anonymous users, and users
+  // without a linked GitHub account, may only read.
+  async function getEditor(headers: Headers): Promise<Editor | null> {
+    const session = await auth.api.getSession({ headers })
+
+    if (!session || session.user.isAnonymous) {
+      return null
+    }
+
+    const [account] = await db
+      .select({ accountId: authSchema.accounts.accountId })
+      .from(authSchema.accounts)
+      .where(
+        and(
+          eq(authSchema.accounts.userId, session.user.id),
+          eq(authSchema.accounts.providerId, 'github')
+        )
+      )
+      .limit(1)
+
+    if (!account) {
+      return null
+    }
+
+    return {
+      userId: session.user.id,
+      githubId: account.accountId,
+      login: session.user.slug ?? null,
+      name: session.user.name
+    }
+  }
+
+  return { auth, baseURL, getEditor }
+}
+
+export type Editor = {
+  // Allmaps user id
+  userId: string
+  // GitHub's numeric user id, which never changes
+  githubId: string
+  // GitHub login (lowercased) at sign-up
+  login: string | null
+  name: string
 }
 
 export type BetterAuthContext = ReturnType<typeof createAuth>

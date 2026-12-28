@@ -10,6 +10,7 @@ stamp=/state/installed
 
 # compose.yaml leaves it empty unless set, so deployments can't run without one
 export BETTER_AUTH_SECRET="${BETTER_AUTH_SECRET:-insecure-local-secret}"
+export LIVE_INTERNAL_TOKEN="${LIVE_INTERNAL_TOKEN:-insecure-local-live-token}"
 
 until [ -f "$stamp" ]; do sleep 1; done
 installed=$(cat "$stamp")
