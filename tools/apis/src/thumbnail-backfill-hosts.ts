@@ -5,12 +5,12 @@ import {
 } from '@allmaps/api-shared/thumbnails'
 
 class PublisherFailure extends Error {
-  readonly immediate: boolean
+  readonly retryAt?: number
   readonly reason: string
-  constructor(hostname: string, reason: string, immediate = false) {
+  constructor(hostname: string, reason: string, retryAt?: number) {
     super(`${hostname}: ${reason}`)
     this.reason = reason
-    this.immediate = immediate
+    this.retryAt = retryAt
   }
 }
 
@@ -40,15 +40,61 @@ async function errorPagePrefix(response: Response) {
   }
 }
 
+function retryAfter(value: string | null) {
+  if (!value) return Infinity
+  if (/^\d+$/.test(value)) return Date.now() + Number(value) * 1000
+  const time = Date.parse(value)
+  return Number.isFinite(time) ? time : Infinity
+}
+
 export class ThumbnailBackfillHosts {
-  private streaks = new Map<string, number>()
-  readonly skipped = new Map<string, { reason: string; deferred: number }>()
+  private failures = new Map<
+    string,
+    { forbidden: number; transient: number; pauses: number; until: number }
+  >()
+  readonly summary = new Map<
+    string,
+    { completed: number; failed: number; deferred: number; reason?: string }
+  >()
+
+  private counts(host: string) {
+    let counts = this.summary.get(host)
+    if (!counts) {
+      counts = { completed: 0, failed: 0, deferred: 0 }
+      this.summary.set(host, counts)
+    }
+    return counts
+  }
 
   defer(hostname: string) {
-    const skipped = this.skipped.get(hostname)
-    if (!skipped) return false
-    skipped.deferred++
+    const state = this.failures.get(hostname)
+    if (!state || Date.now() >= state.until) return false
+    this.counts(hostname).deferred++
     return true
+  }
+
+  private recordFailure(host: string, failure: PublisherFailure) {
+    const state = this.failures.get(host) ?? {
+      forbidden: 0,
+      transient: 0,
+      pauses: 0,
+      until: 0
+    }
+    this.failures.set(host, state)
+    // An individual image can be forbidden even while the service is healthy.
+    if (failure.reason === 'HTTP 403') state.forbidden++
+    else state.transient++
+    if (
+      failure.retryAt === undefined &&
+      !state.pauses &&
+      state.forbidden < 8 &&
+      state.transient < 3
+    )
+      return
+
+    const minutes = [5, 15, 60][state.pauses++] ?? Infinity
+    state.until = Math.max(failure.retryAt ?? 0, Date.now() + minutes * 60_000)
+    this.counts(host).reason = failure.reason
   }
 
   async publish(operation: (publisherFetch: PublisherFetch) => Promise<void>) {
@@ -86,7 +132,7 @@ export class ThumbnailBackfillHosts {
         throw new PublisherFailure(
           hostname,
           challenge ? 'publisher challenge' : 'HTTP 429',
-          true
+          challenge ? Infinity : retryAfter(response.headers.get('Retry-After'))
         )
       }
       const repeatedFailure =
@@ -99,7 +145,7 @@ export class ThumbnailBackfillHosts {
           response.headers.get('content-type')?.includes('text/html'))
       ) {
         if (isPublisherChallenge(await errorPagePrefix(response)))
-          throw new PublisherFailure(hostname, 'publisher challenge', true)
+          throw new PublisherFailure(hostname, 'publisher challenge', Infinity)
         if (repeatedFailure)
           throw new PublisherFailure(hostname, 'HTTP ' + response.status)
       }
@@ -107,6 +153,7 @@ export class ThumbnailBackfillHosts {
     }
     try {
       await operation(publisherFetch)
+      if (hostname) this.counts(hostname).completed++
       return true
     } catch (error) {
       if (error instanceof DeferredPublisher) return false
@@ -116,7 +163,7 @@ export class ThumbnailBackfillHosts {
         failure = new PublisherFailure(
           hostname,
           error.challenge ? 'publisher challenge' : 'unexpected HTML',
-          error.challenge
+          error.challenge ? Infinity : undefined
         )
       else if (
         signal?.aborted &&
@@ -127,18 +174,16 @@ export class ThumbnailBackfillHosts {
       )
         failure = new PublisherFailure(hostname, 'publisher timeout')
 
+      if (hostname) this.counts(hostname).failed++
       if (failure && hostname) {
         contacted.delete(hostname)
-        const streak = (this.streaks.get(hostname) ?? 0) + 1
-        this.streaks.set(hostname, streak)
-        if (failure.immediate || streak >= 3)
-          this.skipped.set(hostname, { reason: failure.reason, deferred: 0 })
+        this.recordFailure(hostname, failure)
       }
       throw error
     } finally {
       // Reset only after the image attempt, so successful info or tile requests
       // cannot hide a later failure from the same host on this image.
-      for (const host of contacted) this.streaks.delete(host)
+      for (const host of contacted) this.failures.delete(host)
     }
   }
 }

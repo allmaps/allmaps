@@ -80,7 +80,11 @@ the service’s `info.json`, validate its identity, and save the document and
 checksum before rendering. A later retry reuses that document. The metadata
 request follows redirects on the service hostname. An invalid response or a
 conflicting service ID fails the job and leaves the saved data unchanged.
-The IIIF import handles alias reconciliation.
+
+When an information document names a different service, both paths check
+the stored dimensions and origin. They accept known aliases or a single layer
+of slash encoding confirmed by matching parsed metadata from both endpoints.
+They keep the edited image ID and reject conflicts with independent images.
 
 The workflow requests a JPEG close to 1024 pixels on the longest edge.
 For fixed-size services it chooses the closest supported rendition within
@@ -171,24 +175,28 @@ runner cannot enqueue colors for a published image.
 **Backfill IIIF thumbnails** runs on `main` every six hours at 00:17, 06:17,
 12:17 and 18:17 UTC. Scheduled and manual runs share a concurrency group.
 Only scheduled runs read and write `_backfill/after.txt` in the public
-`allmaps-thumbnails` bucket. It contains only the last image ID of a completed
-page. Each run aims to stop at a page boundary after 5½ hours. If GitHub
+`allmaps-thumbnails` bucket. Each new scan starts after a random 16-digit hexadecimal
+ID and wraps once to cover the full range. The checkpoint stores the last ID of
+a completed page and the starting ID, separated by a colon. Older checkpoints
+with only a cursor still resume to the end of the range. Each run aims to stop at a page boundary after 5½ hours. If GitHub
 stops it at six hours, the next run rechecks the interrupted page and
 skips images that already have current thumbnails.
 
 At the end of the scan, the runner clears the checkpoint. The next scheduled
-run starts from the beginning, including failed and deferred images. To start
+run picks a new starting point, including failed and deferred images. To start
 over sooner, remove the checkpoint between runs. To switch to daily recovery
 once the backlog clears, change the cron expression in
 `.github/workflows/backfill-iiif-thumbnails.yml` to `17 0 * * *`.
 
-A thumbnail backfill skips a publisher hostname for the rest of the run after
-HTTP 429 or an identifiable challenge page. Three consecutive image attempts
-with HTTP 403, a server error, unexpected HTML, or a publisher timeout have the
-same effect. A missing image or malformed IIIF record is an individual failure.
-These checks apply to metadata, image, tile, and redirect requests. The summary
-reports why each hostname was skipped and how many subsequent images were
-deferred. Each new run starts with an empty skip list.
+The runner counts HTTP 403 responses separately from server errors, HTTP 408,
+unexpected HTML and timeouts. Eight forbidden images or three transient
+failures without a successful image pause the hostname for five minutes.
+The next eligible image after the pause acts as a probe. Further failed probes
+extend the pause to 15 minutes, then an hour, then the rest of the run.
+A successful image resets the counters. HTTP 429 pauses requests immediately
+for at least the Retry-After interval. Without a valid interval, or on a
+publisher challenge, the runner skips the host for the rest of the run.
+Each run logs attempts, completions, failures and deferrals per hostname.
 
 ### Run a production backfill from GitHub
 

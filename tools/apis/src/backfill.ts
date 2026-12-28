@@ -1,6 +1,6 @@
 import { needsMapColorSchedule } from '@allmaps/api-shared/map-processes'
 import timers from 'node:timers/promises'
-import { and, asc, count, gt } from 'drizzle-orm'
+import { and, asc, count, gt, lte } from 'drizzle-orm'
 import { schema, type Db } from '@allmaps/db'
 import { manifestNeedsYears, thumbnailEligible } from '@allmaps/api-shared/db'
 import type { ProcessingQueue } from '@allmaps/api-shared/processing'
@@ -58,6 +58,7 @@ type ThumbnailOptions = {
     save(after?: string): Promise<void>
   }
   deadline?: number
+  startAfter?: string
 }
 
 export async function runBackfill(
@@ -73,8 +74,15 @@ export async function runBackfill(
     job === 'thumbnails' && limit === Infinity
       ? thumbnails.checkpoint
       : undefined
-  let after = await checkpoint?.load()
-  if (after) console.log('Resuming thumbnail backfill after', after)
+  // A scan visits (start, end] and then [beginning, start]. Save the
+  // boundary with the cursor so a resumed scan never picks a new starting ID.
+  // Legacy checkpoints contain just the cursor and run to the end as before.
+  const saved = await checkpoint?.load()
+  const [cursor, boundary] = saved?.split(':') ?? []
+  const start = saved ? boundary : checkpoint && thumbnails.startAfter
+  let after: string | undefined = cursor ?? start
+  let wrapped = Boolean(start && cursor && cursor <= start)
+  if (cursor) console.log('Resuming thumbnail backfill after', cursor)
   let processed = 0
 
   while (processed < limit) {
@@ -82,11 +90,22 @@ export async function runBackfill(
     const page = await db
       .select({ id: table.id, uri: table.uri })
       .from(table)
-      .where(and(where, after ? gt(table.id, after) : undefined))
+      .where(
+        and(
+          where,
+          after ? gt(table.id, after) : undefined,
+          wrapped && start ? lte(table.id, start) : undefined
+        )
+      )
       .orderBy(asc(table.id))
       .limit(pageSize)
     if (!page.length) {
-      if (after) await checkpoint?.save()
+      if (start && !wrapped) {
+        wrapped = true
+        after = undefined
+        continue
+      }
+      await checkpoint?.save()
       break
     }
 
@@ -103,8 +122,10 @@ export async function runBackfill(
     }
     // Publisher rounds reorder IDs. Only advance after the entire page.
     after = page[page.length - 1].id
-    const finished = page.length < pageSize
-    await checkpoint?.save(finished ? undefined : after)
+    const finished = page.length < pageSize && (!start || wrapped)
+    await checkpoint?.save(
+      finished ? undefined : start ? after + ':' + start : after
+    )
     if (finished) break
     if (deadline && Date.now() >= deadline) {
       console.log('Pausing thumbnail backfill after', after)

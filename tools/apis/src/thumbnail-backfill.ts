@@ -113,7 +113,7 @@ export function productionThumbnailBucket(
       async load() {
         const response = await request(checkpointKey, { method: 'GET' })
         const after = await response?.text()
-        if (after && !/^[0-9a-f]{16}$/.test(after))
+        if (after && !/^[0-9a-f]{16}(:[0-9a-f]{16})?$/.test(after))
           throw new Error('Invalid thumbnail backfill checkpoint')
         return after || undefined
       },

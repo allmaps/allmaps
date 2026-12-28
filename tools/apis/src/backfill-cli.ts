@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -182,6 +183,9 @@ export function backfillCommand() {
               {
                 defer: (hostname) => hosts.defer(hostname),
                 checkpoint: scheduled ? bucket.checkpoint : undefined,
+                startAfter: scheduled
+                  ? randomBytes(8).toString('hex')
+                  : undefined,
                 // Leave time for setup and the last page before the six-hour cutoff.
                 deadline: scheduled ? Date.now() + 330 * 60_000 : undefined
               }
@@ -190,9 +194,11 @@ export function backfillCommand() {
             console.log(
               `${completed + failures} images attempted, ${failures} failed`
             )
-            for (const [hostname, { reason, deferred }] of hosts.skipped) {
+            for (const [hostname, counts] of hosts.summary) {
+              const { completed, failed, deferred, reason } = counts
               console.log(
-                `Skipped ${hostname} (${reason}): ${deferred} subsequent images deferred`
+                `${hostname}: ${completed + failed} attempted, ${completed} completed, ${failed} failed, ${deferred} deferred` +
+                  (reason ? ' (last pause: ' + reason + ')' : '')
               )
             }
           }
