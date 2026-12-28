@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Image } from '@allmaps/iiif-parser'
   import { fade } from 'svelte/transition'
 
   import { parseLocalizedLanguageString } from '$lib/shared/iiif.js'
@@ -120,7 +121,8 @@
     <div>
       <a
         class="break-all underline"
-        href={`${sourceState.activeImage?.uri}/info.json`}
+        href={sourceState.activeImage &&
+          Image.getInfoUrl(sourceState.activeImage.uri)}
         >{sourceState.activeImage?.uri}</a
       >
     </div>

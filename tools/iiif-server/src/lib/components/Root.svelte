@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Image } from '@allmaps/iiif-parser'
   import CopyLink from './CopyLink.svelte'
 
   type Link = {
@@ -161,7 +162,7 @@
     return [
       ...links.imageServices.map((link) => ({
         ...link,
-        href: `${link.href}/info.json`
+        href: Image.getInfoUrl(link.href)
       })),
       ...links.examples
     ]

@@ -1,3 +1,4 @@
+import { Image } from '@allmaps/iiif-parser'
 import { generateAnnotation } from '@allmaps/annotation'
 import { fetchJson } from '@allmaps/stdlib'
 
@@ -15,7 +16,7 @@ const allmapsMapPathPattern =
   /(?:^|\/)maps\/([a-zA-Z0-9]{16})(?:@[^/]+)?(?:\.json)?$/
 
 function getImageServiceId(map: GeoreferencedMap) {
-  return map.resource.id.replace(/\/info\.json$/, '').replace(/\/$/, '')
+  return Image.getServiceUrl(map.resource.id).replace(/\/$/, '')
 }
 
 function isHttpUrl(value?: string) {
@@ -38,7 +39,7 @@ export function getMapEditorUrl(map: GeoreferencedMap) {
     '/mask',
     manifest
       ? { url: manifest.id, image: imageServiceId }
-      : { url: `${imageServiceId}/info.json` }
+      : { url: Image.getInfoUrl(imageServiceId) }
   )
 }
 

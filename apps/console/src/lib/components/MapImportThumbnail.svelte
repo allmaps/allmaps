@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Image } from '@allmaps/iiif-parser'
   import { Thumbnail } from '@allmaps/ui'
 
   import type { MapImportImage } from '$lib/map-import.js'
@@ -12,32 +13,14 @@
   let directLoaded = $state(false)
   let directFailed = $state(false)
 
-  function imageRequestUrl(id: string, request: string) {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- The URL is local to this request.
-    const url = new URL(id)
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return
-    url.hash = ''
-    if (url.searchParams.has('IIIF')) {
-      // IIPImage puts the image identifier and request inside the query value.
-      return url.href.replace(
-        /([?&]IIIF=)([^&]*)/,
-        (_, parameter, identifier) =>
-          parameter +
-          identifier.replace(/\/+$/, '').replace(/\/info\.json$/, '') +
-          '/' +
-          request
-      )
-    }
-    url.pathname =
-      url.pathname.replace(/\/+$/, '').replace(/\/info\.json$/, '') +
-      '/' +
-      request
-    return url.href
-  }
+  const serviceUri = $derived.by(() => {
+    const url = URL.parse(resource.id)
+    if (url?.protocol === 'https:' || url?.protocol === 'http:') return url.href
+  })
 
   const directUrl = $derived.by(() => {
-    const { id, type, width, height } = resource
-    if (!width || !height || type === 'Canvas') return
+    const { type, width, height } = resource
+    if (!serviceUri || !width || !height || type === 'Canvas') return
     const thumbnailWidth = Math.min(width, 144)
     const thumbnailHeight = Math.max(
       1,
@@ -48,12 +31,12 @@
         ? `${thumbnailWidth},${thumbnailHeight}`
         : `${thumbnailWidth},`
     const quality = type === 'ImageService1' ? 'native' : 'default'
-    return imageRequestUrl(id, `full/${size}/0/${quality}.jpg`)
+    return Image.getRequestUrl(serviceUri, `full/${size}/0/${quality}.jpg`)
   })
 
   $effect(() => {
     if (directUrl && !directFailed) return
-    const infoUrl = imageRequestUrl(resource.id, 'info.json')
+    const infoUrl = serviceUri && Image.getInfoUrl(serviceUri)
     if (!infoUrl || resource.type === 'Canvas') {
       failed = true
       return

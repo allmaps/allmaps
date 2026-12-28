@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Image } from '@allmaps/iiif-parser'
   import { page } from '$app/state'
   import { untrack } from 'svelte'
 
@@ -194,11 +195,11 @@
   }
 
   function getImageServiceId(resource: GeoreferencedMap['resource']) {
-    return resource.id.replace(/\/info\.json$/, '').replace(/\/$/, '')
+    return Image.getServiceUrl(resource.id).replace(/\/$/, '')
   }
 
   function getImageInfoUrl(resource: GeoreferencedMap['resource']) {
-    return `${getImageServiceId(resource)}/info.json`
+    return Image.getInfoUrl(getImageServiceId(resource))
   }
 
   function getGcpCountLabel(map: GeoreferencedMap) {

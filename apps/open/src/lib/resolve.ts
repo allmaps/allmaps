@@ -1,9 +1,9 @@
 import { parseAnnotation } from '@allmaps/annotation'
 import { generateId } from '@allmaps/id'
-import { IIIF } from '@allmaps/iiif-parser'
+import { Image, IIIF } from '@allmaps/iiif-parser'
 import { getGeoreferenceAnnotationItems } from '@allmaps/stdlib'
 
-import type { Image, Manifest } from '@allmaps/iiif-parser'
+import type { Manifest } from '@allmaps/iiif-parser'
 import type { Handoff } from './urls.ts'
 
 type PublishedGeoreferencing = {
@@ -26,13 +26,6 @@ type Options = {
   signal: AbortSignal
   fetchResource?: typeof fetch
   onResource?: (resource: Image | Manifest) => void
-}
-
-function imageInfoUrl(url: URL) {
-  const infoUrl = new URL(url)
-  infoUrl.pathname = infoUrl.pathname.replace(/\/+$/, '') + '/info.json'
-  infoUrl.hash = ''
-  return infoUrl
 }
 
 async function fetchJson(url: string | URL, fetchResource: typeof fetch) {
@@ -204,9 +197,7 @@ export async function resolveResource(
       referrerPolicy: 'strict-origin',
       signal
     })
-  const infoUrl = resourceUrl.pathname.endsWith('/info.json')
-    ? resourceUrl
-    : imageInfoUrl(resourceUrl)
+  const infoUrl = new URL(Image.getInfoUrl(resourceUrl.href))
 
   let source = resourceUrl.href
   try {

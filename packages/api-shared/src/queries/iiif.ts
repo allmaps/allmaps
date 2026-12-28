@@ -1103,10 +1103,6 @@ export async function storeImage(
   }
 }
 
-function serviceUri(url: string) {
-  return url.replace(/\/info\.json$/, '')
-}
-
 export async function querySavedImageInfo(db: Db, imageId: string) {
   const record = await db.query.images.findFirst({
     where: { RAW: (images) => eq(images.id, canonicalImageIdSql(imageId)) },
@@ -1211,10 +1207,8 @@ export async function resolveImageServices(
     getHttpUrlDomain(uri)
     try {
       const sourceUrl = options.sourceUrl
-      const isSource = sourceUrl && serviceUri(sourceUrl) === uri
-      const requestedUrl = isSource
-        ? sourceUrl
-        : `${uri.replace(/\/$/, '')}/info.json`
+      const isSource = sourceUrl && Image.getServiceUrl(sourceUrl) === uri
+      const requestedUrl = isSource ? sourceUrl : Image.getInfoUrl(uri)
       const domains = isSource
         ? options.allowedUrlDomains
         : (options.allowedParsedUriDomains ?? options.allowedUrlDomains)
@@ -1285,7 +1279,7 @@ export async function resolveImageServices(
         options.allowedParsedUriDomains
       )
       const response = await fetchIiifDocument(
-        `${canonicalUri.replace(/\/$/, '')}/info.json`,
+        Image.getInfoUrl(canonicalUri),
         'image',
         options.allowedParsedUriDomains ?? options.allowedUrlDomains,
         options.signal
@@ -1477,7 +1471,7 @@ export async function createParsedManifest(
           422
         )
       const response = await fetchIiifDocument(
-        service.replace(/\/$/, '') + '/info.json',
+        Image.getInfoUrl(service),
         'image',
         undefined,
         options.signal
@@ -1643,7 +1637,7 @@ export async function createImageFromUrl(
   options: CreateIiifOptions = {}
 ) {
   assertAllowedDomain(getHttpUrlDomain(newImageUrl), options.allowedUrlDomains)
-  return resolveImageServices(db, [serviceUri(newImageUrl)], {
+  return resolveImageServices(db, [Image.getServiceUrl(newImageUrl)], {
     ...options,
     sourceUrl: newImageUrl
   })
@@ -1654,7 +1648,7 @@ export async function resolveImageWithMetadata(
   imageId: string,
   infoUrl: string
 ) {
-  const uri = serviceUri(infoUrl)
+  const uri = Image.getServiceUrl(infoUrl)
   let image
   try {
     image = await resolveImageServices(db, [uri])

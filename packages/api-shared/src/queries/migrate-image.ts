@@ -23,9 +23,9 @@ export async function migrateImage(db: Db, requestedId: string, url: string) {
   const data = await fetchJson(url)
   const parsed = Image.parse(data)
   const nextId = await generateId(parsed.uri)
-  const suppliedId = url.endsWith('/info.json')
-    ? await generateId(url.slice(0, -'/info.json'.length))
-    : nextId
+  const suppliedUri = Image.getServiceUrl(url)
+  const suppliedId =
+    suppliedUri !== url ? await generateId(suppliedUri) : nextId
   const currentId = await canonicalImageId(db, requestedId)
   const [unfetched] = await db
     .select({ uri: images.uri })
@@ -35,7 +35,7 @@ export async function migrateImage(db: Db, requestedId: string, url: string) {
     ? await resolveImageWithMetadata(
         db,
         currentId,
-        `${unfetched.uri}/info.json`
+        Image.getInfoUrl(unfetched.uri)
       )
     : undefined
   const oldId = resolvedSource?.id ?? currentId

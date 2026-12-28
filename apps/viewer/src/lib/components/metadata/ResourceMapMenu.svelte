@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Image } from '@allmaps/iiif-parser'
   import { onMount } from 'svelte'
   import { resolve } from '$app/paths'
   import * as DropdownMenu from '@allmaps/ui/dropdown-menu'
@@ -24,7 +25,7 @@
   let editorHref = $derived(
     kind === 'manifest'
       ? getEditorUrl('/images', { url: uri })
-      : getEditorUrl('/mask', { url: `${uri}/info.json` })
+      : getEditorUrl('/mask', { url: Image.getInfoUrl(uri) })
   )
 
   onMount(() => {

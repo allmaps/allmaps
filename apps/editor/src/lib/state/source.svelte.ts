@@ -390,8 +390,8 @@ export class SourceState {
     this.#errorState.error = null
 
     try {
-      const isInfoUrl = url.endsWith('/info.json')
-      const uri = isInfoUrl ? url.slice(0, -'/info.json'.length) : url
+      const uri = Image.getServiceUrl(url)
+      const isInfoUrl = uri !== url
       let imageUri: string | undefined
       let sourceData: unknown
       const image = await lookupImage(this.#apiBaseUrl, uri, controller.signal)

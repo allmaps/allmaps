@@ -1,3 +1,4 @@
+import { Image } from '@allmaps/iiif-parser'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -27,7 +28,7 @@ for (const source of partnershipMapSources) {
   )
   if (maps.length !== 1) throw new Error(`Expected one map for ${slug}`)
   const serviceUrl = maps[0].resource.id.replace(/\/$/, '')
-  const info = await (await request(`${serviceUrl}/info.json`)).json()
+  const info = await (await request(Image.getInfoUrl(serviceUrl))).json()
   if (!(info.width >= 1920 && info.height > 0))
     throw new Error(`Insufficient native source pixels for ${slug}`)
   const original = await downloadImageRegion(

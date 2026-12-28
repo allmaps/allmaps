@@ -1454,6 +1454,9 @@ importers:
       '@allmaps/annotation':
         specifier: workspace:^
         version: link:../../packages/annotation
+      '@allmaps/iiif-parser':
+        specifier: workspace:^
+        version: link:../../packages/iiif-parser
       '@allmaps/maplibre':
         specifier: workspace:^
         version: link:../../packages/maplibre

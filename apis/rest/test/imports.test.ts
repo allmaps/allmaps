@@ -252,25 +252,29 @@ test.each([
   }
 )
 
-test('image service and info.json URLs queue the same document', async () => {
-  const { app } = setup('admin')
-  const base = 'https://iiif.example/a%2Fb'
-  const query = '?collection=a%2Fb'
-  const checksum = '1234567890abcdef'
-  const infoUrl = base + '/info.json' + query
-  const response = await app.handle(
-    request(
-      '/images',
-      [base + '/' + query, infoUrl].map((url) => ({ url, checksum }))
+test.each([
+  ['https://iiif.example/a%2Fb', '?collection=a%2Fb'],
+  ['https://iiif.example/iipsrv?IIIF=/a.jp2', '&token=a%2Bb']
+])(
+  'image service %s and info.json URLs queue the same document',
+  async (base, query) => {
+    const { app } = setup('admin')
+    const checksum = '1234567890abcdef'
+    const infoUrl = base + '/info.json' + query
+    const response = await app.handle(
+      request(
+        '/images',
+        [base + '/' + query, infoUrl].map((url) => ({ url, checksum }))
+      )
     )
-  )
-  expect(response.status).toBe(202)
-  const message = {
-    contentType: 'json',
-    body: { type: 'import', resourceType: 'image', url: infoUrl, checksum }
+    expect(response.status).toBe(202)
+    const message = {
+      contentType: 'json',
+      body: { type: 'import', resourceType: 'image', url: infoUrl, checksum }
+    }
+    expect(sendBatch).toHaveBeenCalledExactlyOnceWith([message, message])
   }
-  expect(sendBatch).toHaveBeenCalledExactlyOnceWith([message, message])
-})
+)
 
 function savedEdit(uri: string, type = 'manifest') {
   const imageUri = 'https://library.example/image'

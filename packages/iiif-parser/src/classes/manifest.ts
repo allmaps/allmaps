@@ -212,7 +212,7 @@ export class Manifest extends EmbeddedManifest {
     if (image instanceof Image) {
       return image
     } else {
-      const url = `${image.uri}/info.json`
+      const url = Image.getInfoUrl(image.uri)
 
       const iiifImage = await fetchFn(url).then((response) => response.json())
       const fetchedImage = Image.parse(iiifImage, {

@@ -1,3 +1,4 @@
+import { Image } from '@allmaps/iiif-parser'
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 
@@ -1784,7 +1785,7 @@ function getRateLimitedImageServiceLinks(baseUrl: string, image: ImageFixture) {
         version,
         complianceLevel,
         '429 after 20s info.json',
-        `${imageServiceUrl}/info.json`
+        Image.getInfoUrl(imageServiceUrl)
       ),
       createImageApiLink(
         version,
@@ -2053,8 +2054,7 @@ async function routeFixtureRequest(
       parseImageServiceBehavior(segments[4])
     }
 
-    const url = new URL(request.url)
-    url.pathname = `${url.pathname.replace(/\/$/, '')}/info.json`
+    const url = new URL(Image.getInfoUrl(request.url))
 
     return redirectResponse(url, corsMode)
   }

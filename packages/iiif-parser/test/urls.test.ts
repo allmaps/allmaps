@@ -212,3 +212,39 @@ describe('preferred formats for embedded image', () => {
     expect(url).to.equal(`${imageUrlBase}/0,0,512,512/256,256/0/default.png`)
   })
 })
+
+describe('Image service requests', () => {
+  const base = 'https://example.org/iiif'
+  test.each([
+    [base, base + '/info.json'],
+    [base + '/info.json/', base + '/info.json'],
+    [
+      base + '/a%252Fb/?token=a%2Bb#part',
+      base + '/a%252Fb/info.json?token=a%2Bb'
+    ],
+    [base + '?IIIF=/a.jp2', base + '?IIIF=/a.jp2/info.json'],
+    [
+      base + '?x=1&iiif=%2Fmap/&token=+%20',
+      base + '?x=1&iiif=%2Fmap/info.json&token=+%20'
+    ]
+  ])('builds an idempotent info URL for %s', (uri, expected) => {
+    expect(Image.getInfoUrl(uri)).toBe(expected)
+    expect(Image.getInfoUrl(expected)).toBe(expected)
+  })
+
+  test.each([
+    base + '/abc%252F123?token=1+2',
+    base + '?IIIF=path/123.jp2&token=a%2Bb',
+    base + '?next=https://example.org/?iiif=abc'
+  ])('round trips the service identifier for %s', (uri) => {
+    expect(Image.getServiceUrl(Image.getInfoUrl(uri))).toBe(uri)
+  })
+
+  test('keeps the query after the JPEG request', () => {
+    const image = Image.parse(readJson('image.3.uvacreate-mmph-wae681.json'))
+    image.uri = base + '?token=a%2Bb'
+    expect(image.getImageUrl({})).toBe(
+      base + '/full/max/0/default.jpg?token=a%2Bb'
+    )
+  })
+})

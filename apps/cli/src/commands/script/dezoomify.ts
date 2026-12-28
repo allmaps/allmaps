@@ -1,3 +1,4 @@
+import { Image } from '@allmaps/iiif-parser'
 import { Command } from '@commander-js/extra-typings'
 import path from 'path'
 
@@ -42,7 +43,7 @@ export function dezoomify() {
         const dezoomifyMessage = `echo "Downloading ${imageId} (${index + 1}/${
           imageIds.length
         })"`
-        const dezoomifyScript = `dezoomify-rs --largest --retries 5 --retry-delay 5s "${imageId}/info.json" ${outputFilename}`
+        const dezoomifyScript = `dezoomify-rs --largest --retries 5 --retry-delay 5s "${Image.getInfoUrl(imageId)}" ${outputFilename}`
         dezoomifyScripts.push(dezoomifyMessage, dezoomifyScript)
 
         index++

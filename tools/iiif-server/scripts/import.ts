@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { Image } from '@allmaps/iiif-parser'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -331,7 +332,7 @@ async function getImageServiceDimensions(sourceImage: SourceImage) {
     }
   }
 
-  const infoJson = await fetchJson(`${sourceImage.serviceId}/info.json`)
+  const infoJson = await fetchJson(Image.getInfoUrl(sourceImage.serviceId))
 
   return {
     width: getNumber(infoJson.width),
