@@ -312,6 +312,12 @@ export class WasmRenderer
 
     // Iterate over all warped maps and render each that intersects the viewport
     for (const warpedMap of this.warpedMapList.getWarpedMaps()) {
+      // Hidden maps can retain tiles while fading out, but affine MLS has
+      // no WASM coefficients to render from those tiles.
+      if (!warpedMap.visible && warpedMap.transformationType === 'affineMls') {
+        continue
+      }
+
       // Check if this map intersects the viewport
       if (
         !doBboxesIntersect(
