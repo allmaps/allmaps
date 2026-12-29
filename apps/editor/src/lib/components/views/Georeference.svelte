@@ -33,6 +33,7 @@
     getFullMapId
   } from '$lib/shared/maps.js'
   import { MapsEvents } from '$lib/shared/maps-events.js'
+  import { syncViews } from '$lib/shared/sync-views.js'
   import { UiEvents } from '$lib/shared/ui-events.js'
   import {
     idStrategy,
@@ -50,6 +51,7 @@
   import type { LngLatBoundsLike } from 'maplibre-gl'
 
   import type { GcpTransformer } from '@allmaps/transform'
+  import type { WarpedMapLayer } from '@allmaps/maplibre'
   import type { Bbox } from '@allmaps/types'
 
   import Resource from '$lib/components/maplibre/Resource.svelte'
@@ -80,6 +82,8 @@
 
   let resourceMap = $state.raw<MapLibreMap>()
   let geoMap = $state.raw<MapLibreMap>()
+  let geoLayer = $state.raw<WarpedMapLayer>()
+  let renderedMapIds = $state<string[]>([])
 
   let resourceTransformer = $state.raw<GcpTransformer>()
   let resourceWarpedMapLayerBounds = $state.raw<LngLatBoundsLike>()
@@ -1025,6 +1029,37 @@
   }
 
   $effect(() => {
+    if (
+      !mapsReady ||
+      !mapsState.connected ||
+      !uiState.georeferenceOptions.syncViews
+    )
+      return
+    if (!mapsState.canSyncViews) {
+      uiState.georeferenceOptions.syncViews = false
+      return
+    }
+
+    const mapId = mapIds[0]
+    if (
+      !resourceMap ||
+      !geoMap ||
+      !resourceTransformer ||
+      !geoLayer ||
+      !renderedMapIds.includes(mapId)
+    )
+      return
+
+    const list = geoLayer.getWarpedMapList()
+    return syncViews(
+      resourceMap,
+      geoMap,
+      resourceTransformer,
+      () => list.getWarpedMap(mapId)?.projectedTransformer
+    )
+  })
+
+  $effect(() => {
     if (mapsState.activeGcpId) {
       makeGcpFeatureActive(mapsState.activeGcpId, true)
     }
@@ -1182,6 +1217,8 @@
 
   <Geo
     bind:geoMap
+    bind:warpedMapLayer={geoLayer}
+    onMapIdsChanged={(ids) => (renderedMapIds = ids)}
     {mapIds}
     initialViewport={geoViewport}
     onmoveend={handleMoveend}

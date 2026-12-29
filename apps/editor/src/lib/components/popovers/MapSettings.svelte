@@ -3,12 +3,14 @@
   import { Slider, Select, Checkbox } from '@allmaps/ui'
 
   import { getUiState } from '$lib/state/ui.svelte.js'
+  import { getMapsState } from '$lib/state/maps.svelte.js'
   import { getUrlState } from '$lib/shared/params.js'
   import { m } from '$lib/paraglide/messages.js'
 
   import type { BasemapPresetId, BasemapPresetItem } from '$lib/types/shared.js'
 
   const uiState = getUiState()
+  const mapsState = getMapsState()
   const urlState = getUrlState()
 
   let basemapPresetId = $state<BasemapPresetId>(
@@ -56,6 +58,12 @@
 
   <Checkbox bind:checked={uiState.georeferenceOptions.renderMasks}
     >{m.show_mask()}</Checkbox
+  >
+
+  <Checkbox
+    disabled={!mapsState.canSyncViews}
+    bind:checked={uiState.georeferenceOptions.syncViews}
+    >{m.sync_views()}</Checkbox
   >
 
   <h3 class="text-lg font-bold">{m.results()}</h3>
