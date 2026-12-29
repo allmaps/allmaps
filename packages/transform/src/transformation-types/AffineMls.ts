@@ -2,6 +2,8 @@ import { BaseTransformation } from './BaseTransformation.js'
 
 import type { Point } from '@allmaps/types'
 
+const nonCollinearMessage = 'Affine MLS requires non-collinear control points'
+
 /**
  * Affine moving least squares with inverse squared distance weights.
  * See Schaefer, McPhail and Warren, Image Deformation Using Moving Least Squares.
@@ -113,57 +115,69 @@ export class AffineMls extends BaseTransformation {
       qy /= total
     }
 
-    // Form the two-by-two covariance and cross-covariance matrices.
+    // Weighted Gram-Schmidt: remove the x component from y and both
+    // targets. This avoids subtracting nearly equal products in the
+    // covariance determinant when most controls form a tight cluster.
     let xx = 0,
       xy = 0,
-      yy = 0
-    let ux = 0,
-      uy = 0,
-      vx = 0,
-      vy = 0
+      ux = 0,
+      vx = 0
     for (let i = 0; i < this.pointCount; i++) {
       const x = source[i][0] - sx - px
-      const y = source[i][1] - sy - py
-      const u = target[i][0] - tx - qx
-      const v = target[i][1] - ty - qy
       const wx = weights[i] * x
-      const wy = weights[i] * y
       xx += wx * x
-      xy += wx * y
-      yy += wy * y
-      ux += wx * u
-      uy += wy * u
-      vx += wx * v
-      vy += wy * v
+      xy += wx * (source[i][1] - sy - py)
+      ux += wx * (target[i][0] - tx - qx)
+      vx += wx * (target[i][1] - ty - qy)
     }
-    const det = xx * yy - xy * xy
-    if (!(det > 64 * Number.EPSILON * (xx + yy) ** 2)) {
-      throw new Error('Affine MLS requires non-collinear control points')
-    }
-    const a = (ux * yy - uy * xy) / det
-    const b = (uy * xx - ux * xy) / det
-    const c = (vx * yy - vy * xy) / det
-    const d = (vy * xx - vx * xy) / det
-    const x = point[0] - sx - px
-    const y = point[1] - sy - py
-    if (axis === 'value' || axis === 'validate') {
-      return [tx + qx + a * x + b * y, ty + qy + c * x + d * y]
+    if (!(xx > 0)) throw new Error(nonCollinearMessage)
+    const slope = xy / xx
+    const a = ux / xx
+    const c = vx / xx
+    let zz = 0,
+      uz = 0,
+      vz = 0
+    for (let i = 0; i < this.pointCount; i++) {
+      const x = source[i][0] - sx - px
+      const z = source[i][1] - sy - py - slope * x
+      const wz = weights[i] * z
+      zz += wz * z
+      uz += wz * (target[i][0] - tx - qx - a * x)
+      vz += wz * (target[i][1] - ty - qy - c * x)
     }
 
-    // Differentiate the weighted normal equations. Away from a control,
-    // the derivative includes the effect of the changing weights on the fit.
-    const derivative: Point = axis === 0 ? [a, c] : [b, d]
+    // Check near-collinearity once. Query weights can change the condition
+    // of an accepted layout without changing its rank.
+    const trace = xx + slope * xy + zz
+    if (
+      !(zz > 0) ||
+      (axis === 'validate' && !(xx * zz > 64 * Number.EPSILON * trace ** 2))
+    ) {
+      throw new Error(nonCollinearMessage)
+    }
+    const b = uz / zz
+    const d = vz / zz
+    const x = point[0] - sx - px
+    const z = point[1] - sy - py - slope * x
+    if (axis === 'value' || axis === 'validate') {
+      return [tx + qx + a * x + b * z, ty + qy + c * x + d * z]
+    }
+
+    // Differentiate the weighted normal equations in the orthogonal basis.
+    // Since z = y - slope * x, an x step changes both coordinates.
+    const derivative: Point =
+      axis === 0 ? [a - slope * b, c - slope * d] : [b, d]
     if (minDistanceSquared === 0) return derivative
-    const hx = (yy * x - xy * y) / det
-    const hy = (xx * y - xy * x) / det
+    const hx = x / xx
+    const hz = z / zz
     for (let i = 0; i < this.pointCount; i++) {
       const dx = source[i][0] - sx - px
-      const dy = source[i][1] - sy - py
+      const dz = source[i][1] - sy - py - slope * dx
       const relativeChange = 2 * (source[i][axis] - point[axis]) * weights[i]
       const change =
-        relativeChange * (weights[i] * (1 / total + hx * dx + hy * dy))
-      derivative[0] += change * (target[i][0] - tx - qx - a * dx - b * dy)
-      derivative[1] += change * (target[i][1] - ty - qy - c * dx - d * dy)
+        relativeChange * (weights[i] * (1 / total + hx * dx + hz * dz))
+      derivative[0] += change * (target[i][0] - tx - qx - a * dx - b * dz)
+      derivative[1] += change * (target[i][1] - ty - qy - c * dx - d * dz)
     }
     return derivative
   }

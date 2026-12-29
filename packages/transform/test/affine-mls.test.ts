@@ -50,17 +50,55 @@ describe('Affine moving least squares', () => {
     closeTo(fit.evaluateTransformation([5 + 1e-8, 5]), [6, 7], 6)
   })
 
+  const isolated: Point[] = [
+    [0, 0],
+    [1e-6, 0],
+    [0, 1e-6],
+    [10, 10]
+  ]
+
   test('interpolates isolated controls even when the local fit is ill-conditioned', () => {
+    const fit = new AffineMls(isolated, isolated)
+    expect(fit.evaluateTransformation([10, 10])).toEqual([10, 10])
+    expect(fit.getDestinationTransformedSourcePoints()).toEqual(isolated)
+    expect(fit.getDestinationRmse()).toBe(0)
+  })
+
+  test('evaluates the fit and its derivatives up to an isolated control', () => {
+    const fit = new AffineMls(isolated, isolated)
     const points: Point[] = [
-      [0, 0],
-      [1e-6, 0],
-      [0, 1e-6],
+      [5, 5],
+      [5, 4],
       [10, 10]
     ]
-    const fit = new AffineMls(points, points)
-    expect(fit.evaluateTransformation([10, 10])).toEqual([10, 10])
-    expect(fit.getDestinationTransformedSourcePoints()).toEqual(points)
-    expect(fit.getDestinationRmse()).toBe(0)
+    for (const point of points) {
+      closeTo(fit.evaluateTransformation(point), point)
+      closeTo(fit.evaluatePartialDerivativeX(point), [1, 0])
+      closeTo(fit.evaluatePartialDerivativeY(point), [0, 1])
+    }
+  })
+
+  test('reproduces shear between a cluster and an isolated control', () => {
+    const fit = new AffineMls(
+      isolated,
+      isolated.map(([x, y]) => [2 * x - y, x + y])
+    )
+    closeTo(fit.evaluateTransformation([5, 4]), [6, 9])
+    closeTo(fit.evaluatePartialDerivativeX([10, 10]), [2, 1])
+    closeTo(fit.evaluatePartialDerivativeY([5, 4]), [-1, 1])
+  })
+
+  test('computes distortion at an isolated control', () => {
+    const transformer = new GeneralGcpTransformer(
+      isolated.map((point) => ({ source: point, destination: point })),
+      'affineMls'
+    )
+    const distortion = transformer.transformForward(
+      [10, 10],
+      { distortionMeasures: ['log2sigma'], referenceScale: 1 },
+      (gcp) => gcp.distortions?.get('log2sigma')
+    )
+    expect(distortion).toBeCloseTo(0, 8)
   })
 
   test('rejects collinear controls even when their midpoint is a control', () => {
@@ -70,6 +108,8 @@ describe('Affine moving least squares', () => {
       [2, 2]
     ]
     expect(() => new AffineMls(points, points)).toThrow(/non-collinear/)
+    const vertical: Point[] = points.map(([, y]) => [1, y])
+    expect(() => new AffineMls(vertical, points)).toThrow(/non-collinear/)
   })
 
   test('keeps derivatives continuous close to a control', () => {
