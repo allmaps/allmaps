@@ -287,6 +287,9 @@ The following transformation types are supported.
 | <img width="100" src="https://raw.githubusercontent.com/allmaps/allmaps/refs/heads/main/packages//ui/src/lib/shared/images/transformations/polynomial-3.svg" alt="polynomial3">          | `polynomial3`                              | Third order polynomial transformation                                    | Applies third order effects. Adds more bending flexibility.                                                                          | 10                     |
 | <img width="100" src="https://raw.githubusercontent.com/allmaps/allmaps/refs/heads/main/packages//ui/src/lib/shared/images/transformations/thin-plate-spline.svg" alt="thinPlateSpline"> | `thinPlateSpline`                          | Thin Plate Spline transformation or 'rubber sheeting' (with affine part) | Applies smooth transformation. Transformation is 'exact' at GPCs. (see [this notebook](https://observablehq.com/d/0b57d3b587542794)) | 3                      |
 | <img width="100" src="https://raw.githubusercontent.com/allmaps/allmaps/refs/heads/main/packages//ui/src/lib/shared/images/transformations/projective.svg" alt="projective">             | `projective`                               | Projective or 'perspective' transformation, used for aerial images       | Follow perspective rules. Preserves lines and cross-ratios.                                                                          | 4                      |
+| | `affineMls` | Affine moving least squares | Fits a local affine map at each query with inverse squared distance weights. Interpolates the control points. | 3 |
+
+Use `new GcpTransformer(gcps, 'affineMls')` to adjust a map locally. Source controls must be distinct and span a plane. Reverse mapping fits the swapped controls independently, so the same requirements apply in the destination space. This option is available in the JavaScript transformer. The WASM renderer and annotation format do not support it.
 
 ### Transformer options
 
@@ -583,13 +586,100 @@ MIT
 
 ## API
 
+### `new AffineMls(sourcePoints, destinationPoints)`
+
+Fit an affine map locally using inverse squared distance weights.
+
+###### Parameters
+
+* `sourcePoints` (`Array<Point>`)
+  * Distinct, non-collinear control locations.
+* `destinationPoints` (`Array<Point>`)
+  * Corresponding target locations, in the same order.
+
+###### Returns
+
+An affine moving least squares transformation (`AffineMls`).
+
+###### Extends
+
+* `BaseTransformation`
+
+### `AffineMls#evaluatePartialDerivativeX(point)`
+
+Differentiate the fitted map along the source x axis.
+
+###### Parameters
+
+* `point` (`[number, number]`)
+  * Query location in source coordinates.
+
+###### Returns
+
+The derivatives of the two destination coordinates with respect to x (`[number, number]`).
+
+### `AffineMls#evaluatePartialDerivativeY(point)`
+
+Differentiate the fitted map along the source y axis.
+
+###### Parameters
+
+* `point` (`[number, number]`)
+  * Query location in source coordinates.
+
+###### Returns
+
+The derivatives of the two destination coordinates with respect to y (`[number, number]`).
+
+### `AffineMls#evaluateTransformation(point)`
+
+Apply the local fit at a source point.
+
+###### Parameters
+
+* `point` (`[number, number]`)
+  * Query location in source coordinates.
+
+###### Returns
+
+The transformed point in destination coordinates (`[number, number]`).
+
+### `AffineMls#getTransformationDataAsFloat64Array()`
+
+The current WASM renderer has no affine MLS evaluator.
+
+###### Parameters
+
+There are no parameters.
+
+###### Returns
+
+Never returns (`never`). Throws when asked for WASM coefficients.
+
+### `AffineMls#solve()`
+
+Validate the control pairs before evaluating any local fits.
+
+###### Parameters
+
+There are no parameters.
+
+###### Returns
+
+Nothing (`void`). Throws if the fit is underdetermined.
+
+### `AffineMls#weightsArrays?`
+
+No global coefficients are stored because each query has its own fit (`object`).
+
 ### `new BaseIndependentLinearWeightsTransformation(sourcePoints, destinationPoints, type, pointCountMinimum)`
 
 ###### Parameters
 
 * `sourcePoints` (`Array<Point>`)
 * `destinationPoints` (`Array<Point>`)
-* `type` (`  | 'helmert'
+* `type` (`  | 'affineMls'
+    | 'helmert'
     | 'linear'
     | 'polynomial'
     | 'polynomial1'
@@ -686,7 +776,8 @@ There are no parameters.
 
 * `sourcePoints` (`Array<Point>`)
 * `destinationPoints` (`Array<Point>`)
-* `type` (`  | 'helmert'
+* `type` (`  | 'affineMls'
+    | 'helmert'
     | 'linear'
     | 'polynomial'
     | 'polynomial1'
@@ -880,7 +971,8 @@ Create a transformation
   * The source points
 * `destinationPoints` (`Array<Point>`)
   * The destination points
-* `type` (`  | 'helmert'
+* `type` (`  | 'affineMls'
+    | 'helmert'
     | 'linear'
     | 'polynomial'
     | 'polynomial1'
@@ -1161,6 +1253,7 @@ Array<Point>
 ###### Type
 
 ```ts
+  | 'affineMls'
   | 'helmert'
   | 'linear'
   | 'polynomial'
@@ -2264,7 +2357,8 @@ Array<Array<number>>
 * `destinationPoints` (`Array<Point>`)
 * `kernelFunction` (`(r: number, options: KernelFunctionOptions) => number`)
 * `normFunction` (`(point0: Point, point1: Point) => number`)
-* `type` (`  | 'helmert'
+* `type` (`  | 'affineMls'
+    | 'helmert'
     | 'linear'
     | 'polynomial'
     | 'polynomial1'
@@ -2662,6 +2756,7 @@ Transformation type.
 ###### Type
 
 ```ts
+  | 'affineMls'
   | 'helmert'
   | 'linear'
   | 'polynomial'
@@ -2677,7 +2772,8 @@ Transformation type.
 
 ###### Fields
 
-* `transformationType` (`  | 'helmert'
+* `transformationType` (`  | 'affineMls'
+    | 'helmert'
     | 'linear'
     | 'polynomial'
     | 'polynomial1'
@@ -2845,7 +2941,8 @@ Array<string>
 
 ###### Returns
 
-`  | 'helmert'
+`  | 'affineMls'
+  | 'helmert'
   | 'linear'
   | 'polynomial'
   | 'polynomial1'

@@ -157,6 +157,19 @@ export function mergeAnnotationInputsInMap(
   return map
 }
 
+function usesAffineMls(map: unknown) {
+  if (!map || typeof map !== 'object' || !('transformation' in map)) {
+    return false
+  }
+  const { transformation } = map
+  return (
+    transformation !== null &&
+    typeof transformation === 'object' &&
+    'type' in transformation &&
+    transformation.type === 'affineMls'
+  )
+}
+
 export function parseAnnotationInputOptions(
   options: Partial<{
     resourceId: string
@@ -176,7 +189,8 @@ export function parseAnnotationInputOptions(
     polynomialOrder: number
     internalProjectionDefinition: string
     projectionDefinition: string
-  }>
+  }>,
+  mapsToAnnotate?: unknown[]
 ): Partial<AnnotationInputOptions> {
   const {
     resourceId,
@@ -206,6 +220,16 @@ export function parseAnnotationInputOptions(
     internalProjection,
     projection
   } = parseProjectedGcpTransformerInputOptions(options)
+
+  // Map validation drops unknown transformations. Check the raw maps only
+  // when generating annotations and respect an explicit override.
+  if (
+    transformationType === 'affineMls' ||
+    (transformationType === undefined &&
+      mapsToAnnotate?.flat().some(usesAffineMls))
+  ) {
+    throw new Error('Georeference Annotations do not support affineMls')
+  }
 
   return {
     resourceId,

@@ -21,7 +21,7 @@ export function generate() {
 
   return command.action(async (files, options) => {
     const jsonValues = await parseJsonInput(files)
-    const annotationInputs = parseAnnotationInputOptions(options)
+    const annotationInputs = parseAnnotationInputOptions(options, jsonValues)
     const maps = parseAnnotationsValidateMaps(jsonValues, annotationInputs)
 
     let annotation: unknown
