@@ -37,6 +37,14 @@ describe('allmaps annotation generate', () => {
     expect(expected).to.deep.equal(output)
   })
 
+  test('rejects affine MLS instead of silently omitting the transformation', () => {
+    expect(() =>
+      execFilename(
+        'annotation generate input/maps/5610333850638ae2.json -t affineMls'
+      )
+    ).to.throw(/affineMls/)
+  })
+
   test("should read georeference data in Allmaps' internal format from the standard input and convert it to a Georeference Annotation", () => {
     const expected = readFileJson('output/annotations/5610333850638ae2.json')
     const output = execJson(

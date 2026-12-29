@@ -207,6 +207,10 @@ export function parseAnnotationInputOptions(
     projection
   } = parseProjectedGcpTransformerInputOptions(options)
 
+  if (transformationType === 'affineMls') {
+    throw new Error('Georeference Annotations do not support affineMls')
+  }
+
   return {
     resourceId,
     resourceType,
