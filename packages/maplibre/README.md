@@ -39,7 +39,7 @@ The easiest way to test this package during local development is via [@allmaps/t
 
 ## Usage
 
-Built for MapLibre 5.0, but should work with earlier versions as well.
+Pitched views require MapLibre GL JS 5 or later and a flat Mercator map. With earlier versions, replace `pitch: 30` in the examples with `maxPitch: 0` to keep the overlay aligned.
 
 ### Adding a WarpedMapLayer to a MapLibre Map
 
@@ -71,7 +71,7 @@ map.on('load', () => {
 WarpedMapLayer is implemented using MapLibre's [CustomLayerInterface](https://maplibre.org/maplibre-gl-js/docs/API/interfaces/CustomLayerInterface/). It can be added to a map like any other MapLibre layer, but there are some things to take into account:
 
 * `WarpedMapLayer` does not make use of a [Source](https://maplibre.org/maplibre-style-spec/sources/) (although that could be implemented in the future, similar to [@allmaps/openlayers](../openlayers)).
-* Pitch is supported on a flat Mercator map when MapLibre supplies its camera matrix. Terrain and globe rendering are not supported.
+* Terrain and globe rendering are not supported.
 * Just like other MapLibre layers, a WarpedMapLayer must have a unique `id`. By default, the `id` has the value `warped-map-layer`. When adding multiple WarpedMapLayers to your map, pass a unique `id` to their constructor:
 
 ```js
