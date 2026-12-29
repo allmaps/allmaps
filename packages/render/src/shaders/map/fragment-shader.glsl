@@ -47,7 +47,7 @@ in vec2 v_resourceTrianglePoint;
 in float v_trianglePointDistortion;
 in float v_trianglePointIndex;
 in vec4 v_trianglePointBarycentric;
-in float v_trianglePointInside;
+flat in float v_trianglePointInside;
 
 out vec4 color;
 

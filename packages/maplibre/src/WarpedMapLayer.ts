@@ -27,12 +27,13 @@ import { computeWarpedMapBearing } from '@allmaps/bearing'
 import type {
   CameraForBoundsOptions,
   CenterZoomBearing,
+  CustomRenderMethodInput,
   Evented,
   LngLatBoundsLike,
   MapContextEvent
 } from 'maplibre-gl'
 
-import type { Rectangle, Point, Fit, Size } from '@allmaps/types'
+import type { Rectangle, Point, Fit, Size, Matrix4 } from '@allmaps/types'
 
 import type { WebGL2RenderOptions } from '@allmaps/render/webgl2'
 
@@ -322,8 +323,11 @@ export class WarpedMapLayer
 
   /**
    * Render the layer.
+   *
+   * @param _gl - Shared WebGL context already held by the renderer.
+   * @param input - MapLibre projection data for the current frame.
    */
-  render(): void {
+  render(_gl?: WebGL2RenderingContext, input?: CustomRenderMethodInput): void {
     if (!this.map) {
       return
     }
@@ -397,11 +401,37 @@ export class WarpedMapLayer
 
     const devicePixelRatio = window.devicePixelRatio
 
+    // MapLibre's ground plane uses a unit square with Y pointing south.
+    // Keep the existing affine path for top-down views and older render calls.
+    const camera = input?.defaultProjectionData?.mainMatrix
+    const pitched =
+      camera &&
+      this.map.getPitch() > 0 &&
+      (this.map.getProjection()?.type ?? 'mercator') === 'mercator' &&
+      !this.map.getTerrain()
+    const worldWidth = 2 * Math.PI * 6378137
     const viewport = new Viewport(
       viewportSize,
       projectedGeoCenter,
       projectedGeoPerViewportScale,
-      { rotation, devicePixelRatio }
+      {
+        rotation,
+        devicePixelRatio,
+        perspective: pitched
+          ? {
+              projectedGeoRectangle,
+              projectedGeoToWorld: [
+                1 / worldWidth,
+                0,
+                0,
+                -1 / worldWidth,
+                0.5,
+                0.5
+              ],
+              worldToClip: Array.from(camera) as Matrix4
+            }
+          : undefined
+      }
     )
 
     this.renderer.render(viewport)

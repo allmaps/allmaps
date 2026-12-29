@@ -55,8 +55,7 @@ const map = new MapLibreMap({
   style: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
   center: [-73.9337, 40.8011],
   zoom: 11.5,
-  // Pitch is currently not supported by the Allmaps plugin for MapLibre
-  maxPitch: 0
+  pitch: 30
 })
 
 const annotationUrl = 'https://annotations.allmaps.org/images/d180902cb93d5bf2'
@@ -72,7 +71,7 @@ map.on('load', () => {
 WarpedMapLayer is implemented using MapLibre's [CustomLayerInterface](https://maplibre.org/maplibre-gl-js/docs/API/interfaces/CustomLayerInterface/). It can be added to a map like any other MapLibre layer, but there are some things to take into account:
 
 * `WarpedMapLayer` does not make use of a [Source](https://maplibre.org/maplibre-style-spec/sources/) (although that could be implemented in the future, similar to [@allmaps/openlayers](../openlayers)).
-* `WarpedMapLayer` currently does not support pitch, so disable it on your map.
+* Pitch is supported on a flat Mercator map when MapLibre supplies its camera matrix. Terrain and globe rendering are not supported.
 * Just like other MapLibre layers, a WarpedMapLayer must have a unique `id`. By default, the `id` has the value `warped-map-layer`. When adding multiple WarpedMapLayers to your map, pass a unique `id` to their constructor:
 
 ```js
@@ -117,8 +116,7 @@ map = new MapLibreMap({
   container: 'map',
   // @ts-expect-error MapLibre types are incompatible
   style: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
-  // Pitch is currently not supported by the Allmaps plugin for MapLibre
-  maxPitch: 0
+  pitch: 30
 })
 
 map.on('load', () => {
@@ -360,13 +358,16 @@ There are no parameters.
 
 `void`.
 
-### `WarpedMapLayer#render()`
+### `WarpedMapLayer#render(_gl, input)`
 
 Render the layer.
 
 ###### Parameters
 
-There are no parameters.
+* `_gl?` (`WebGL2RenderingContext | undefined`)
+  * Shared WebGL context already held by the renderer.
+* `input?` (`CustomRenderMethodInput | undefined`)
+  * MapLibre projection data for the current frame.
 
 ###### Returns
 

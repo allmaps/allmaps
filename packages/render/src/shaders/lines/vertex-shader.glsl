@@ -31,8 +31,11 @@ void main() {
   vec2 clipPoint = mix(a_clipPreviousPoint, a_clipPoint, u_animationProgress);
   vec2 clipOtherPoint = mix(a_clipPreviousOtherPoint, a_clipOtherPoint, u_animationProgress);
 
-  vec2 viewportPoint = (u_clipToViewportAffineTransform * u_renderAffineTransform * vec4(clipPoint, 0.0f, 1.0f)).xy;
-  vec2 viewportOtherPoint = (u_clipToViewportAffineTransform * u_renderAffineTransform * vec4(clipOtherPoint, 0.0f, 1.0f)).xy;
+  // Measure the line in screen pixels after the perspective divide.
+  vec4 start = u_clipToViewportAffineTransform * u_renderAffineTransform * vec4(clipPoint, 0.0f, 1.0f);
+  vec4 end = u_clipToViewportAffineTransform * u_renderAffineTransform * vec4(clipOtherPoint, 0.0f, 1.0f);
+  vec2 viewportPoint = start.xy / start.w;
+  vec2 viewportOtherPoint = end.xy / end.w;
 
   vec2 viewportLine = vec2(viewportOtherPoint.x-viewportPoint.x, viewportOtherPoint.y-viewportPoint.y);
   vec2 viewportNormalizedLine = normalize(viewportLine);
