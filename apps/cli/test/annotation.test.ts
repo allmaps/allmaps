@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'vitest'
 
-import { execFilename, execJson } from './lib/exec.js'
+import { execFilename, execJson, execString } from './lib/exec.js'
 import { readFile, readFileJson } from './lib/fs.js'
 import { helpMessage } from './lib/help.js'
+
+const map = readFileJson('input/maps/5610333850638ae2.json')
+const mlsMap = { ...map, transformation: { type: 'affineMls' } }
 
 describe('allmaps annotation', () => {
   test('should display help when no arguments are provided', () => {
@@ -43,6 +46,25 @@ describe('allmaps annotation generate', () => {
         'annotation generate input/maps/5610333850638ae2.json -t affineMls'
       )
     ).to.throw(/affineMls/)
+  })
+
+  test('rejects affine MLS in a JSON map or a list of maps', () => {
+    for (const input of [mlsMap, [map, mlsMap]]) {
+      expect(() =>
+        execString('annotation generate', JSON.stringify(input))
+      ).to.throw(/Georeference Annotations do not support affineMls/)
+    }
+  })
+
+  test('allows an explicit transformation to override affine MLS in a map', () => {
+    const output = execString(
+      'annotation generate -t polynomial',
+      JSON.stringify(mlsMap)
+    )
+    expect(JSON.parse(output).body.transformation).toEqual({
+      type: 'polynomial',
+      options: { order: 1 }
+    })
   })
 
   test("should read georeference data in Allmaps' internal format from the standard input and convert it to a Georeference Annotation", () => {
@@ -159,6 +181,12 @@ describe('allmaps annotation svg', () => {
 })
 
 describe('allmaps annotation gcps', () => {
+  test('can still extract GCPs from a map with affine MLS', () => {
+    expect(execString('annotation gcps', JSON.stringify(mlsMap))).toEqual(
+      execString('annotation gcps', JSON.stringify(map))
+    )
+  })
+
   test('should read a Georeference Annotation from the standard input and convert its gcps to a GDAL GCP file', () => {
     const expected = readFile('output/gcps/gcps-gdal.txt')
     const output = execFilename(
