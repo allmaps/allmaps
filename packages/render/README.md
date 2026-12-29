@@ -433,7 +433,8 @@ MaskOptions & {
 ###### Fields
 
 * `options?` (`unknown`)
-* `type` (`  | 'helmert'
+* `type` (`  | 'affineMls'
+    | 'helmert'
     | 'linear'
     | 'polynomial'
     | 'polynomial1'
@@ -1827,6 +1828,7 @@ number
 ###### Type
 
 ```ts
+  | 'affineMls'
   | 'helmert'
   | 'linear'
   | 'polynomial'
@@ -2380,7 +2382,8 @@ Set the transformationType
 
 ###### Parameters
 
-* `transformationType` (`  | 'helmert'
+* `transformationType` (`  | 'affineMls'
+    | 'helmert'
     | 'linear'
     | 'polynomial'
     | 'polynomial1'
@@ -2453,6 +2456,7 @@ There are no parameters.
 ###### Type
 
 ```ts
+  | 'affineMls'
   | 'helmert'
   | 'linear'
   | 'polynomial'
@@ -3425,7 +3429,8 @@ SpecificWarpedMapListOptions<W> & Partial<WebGL2WarpedMapOptions>
 * `projectedGeoAffineTransform` (`[number, number, number, number, number, number]`)
 * `projection` (`{id?: string; name?: string; definition: ProjectionDefinition}`)
 * `resourceMask` (`Array<Point>`)
-* `transformationType` (`  | 'helmert'
+* `transformationType` (`  | 'affineMls'
+    | 'helmert'
     | 'linear'
     | 'polynomial'
     | 'polynomial1'

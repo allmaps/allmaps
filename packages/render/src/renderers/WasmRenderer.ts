@@ -267,10 +267,24 @@ export class WasmRenderer
    */
   async render(viewport: Viewport): Promise<Uint8Array> {
     this.viewport = viewport
+    this.assureProjection()
+
+    // Reprojected maps use triangles and do not need WASM coefficients.
+    for (const map of this.warpedMapList.getWarpedMaps({
+      projectedGeoBbox: viewport.projectedGeoRectangleBbox,
+      onlyVisible: true,
+      sorted: false
+    })) {
+      if (
+        map.transformationType === 'affineMls' &&
+        isEqualProjection(map.internalProjection, viewport.projection) &&
+        this.#getCanvasRenderBounds(map, ...viewport.canvasSize)
+      ) {
+        throw new Error('The WASM renderer does not support affine MLS')
+      }
+    }
 
     await Promise.allSettled(this.loadMissingImagesInViewport())
-
-    this.assureProjection()
 
     this.requestFetchableTiles()
     await this.tileCache.allRequestedTilesLoaded()
