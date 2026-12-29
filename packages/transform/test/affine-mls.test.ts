@@ -50,6 +50,50 @@ describe('Affine moving least squares', () => {
     closeTo(fit.evaluateTransformation([5 + 1e-8, 5]), [6, 7], 6)
   })
 
+  test('interpolates isolated controls even when the local fit is ill-conditioned', () => {
+    const points: Point[] = [
+      [0, 0],
+      [1e-6, 0],
+      [0, 1e-6],
+      [10, 10]
+    ]
+    const fit = new AffineMls(points, points)
+    expect(fit.evaluateTransformation([10, 10])).toEqual([10, 10])
+    expect(fit.getDestinationTransformedSourcePoints()).toEqual(points)
+    expect(fit.getDestinationRmse()).toBe(0)
+  })
+
+  test('rejects collinear controls even when their midpoint is a control', () => {
+    const points: Point[] = [
+      [0, 0],
+      [1, 1],
+      [2, 2]
+    ]
+    expect(() => new AffineMls(points, points)).toThrow(/non-collinear/)
+  })
+
+  test('keeps derivatives continuous close to a control', () => {
+    const fit = new AffineMls(controls, [
+      [0.1, 0.2],
+      [11.3, 0.4],
+      [0.5, 12.6],
+      [13.7, 14.8],
+      [6.9, 7.1]
+    ])
+    const h = 1.03e-14
+    for (const [x, y] of controls) {
+      const nearby: Point = [x + h, y - h]
+      closeTo(
+        fit.evaluatePartialDerivativeX(nearby),
+        fit.evaluatePartialDerivativeX([x, y])
+      )
+      closeTo(
+        fit.evaluatePartialDerivativeY(nearby),
+        fit.evaluatePartialDerivativeY([x, y])
+      )
+    }
+  })
+
   test('agrees with central differences both on and between controls', () => {
     const fit = new AffineMls(controls, targets)
     const points: Point[] = [

@@ -35,7 +35,8 @@ export class AffineMls extends BaseTransformation {
     if (unique.size !== this.pointCount) {
       throw new Error('Affine MLS requires distinct source control points')
     }
-    this.#evaluate(this.sourceMidPoint)
+    // Validate the fit even when the midpoint itself is a control.
+    this.#evaluate(this.sourceMidPoint, 'validate')
   }
 
   /**
@@ -45,7 +46,7 @@ export class AffineMls extends BaseTransformation {
    * @returns The transformed point in destination coordinates.
    */
   evaluateTransformation(point: Point): Point {
-    return this.#evaluate(point)
+    return this.#evaluate(point, 'value')
   }
 
   /**
@@ -68,42 +69,44 @@ export class AffineMls extends BaseTransformation {
     return this.#evaluate(point, 1)
   }
 
-  #evaluate(point: Point, axis?: 0 | 1): Point {
-    const source = this.translatedSourcePoints
-    const target = this.translatedDestinationPoints
+  #evaluate(point: Point, axis: 0 | 1 | 'value' | 'validate'): Point {
+    const source = this.sourcePoints
+    const target = this.destinationPoints
     const weights: number[] = []
+    let nearest = 0
+    let minDistanceSquared = Infinity
+    for (let i = 0; i < this.pointCount; i++) {
+      const dx = point[0] - source[i][0]
+      const dy = point[1] - source[i][1]
+      const squaredDistance = dx * dx + dy * dy
+      if (squaredDistance === 0 && axis === 'value') {
+        return [...target[i]]
+      }
+      if (squaredDistance < minDistanceSquared) {
+        nearest = i
+        minDistanceSquared = squaredDistance
+      }
+      weights.push(squaredDistance === 0 ? 0 : 1 / squaredDistance)
+    }
+
+    // Use the nearest pair as the origin. Its small residual must survive
+    // multiplication by the derivative of its large inverse-distance weight.
+    const [sx, sy] = source[nearest]
+    const [tx, ty] = target[nearest]
     let total = 0
     let px = 0,
       py = 0,
       qx = 0,
       qy = 0
-    let anchor = -1
-
-    for (let i = 0; i < this.pointCount; i++) {
-      const dx = point[0] - this.sourcePoints[i][0]
-      const dy = point[1] - this.sourcePoints[i][1]
-      const squaredDistance = dx * dx + dy * dy
-      if (squaredDistance === 0) {
-        anchor = i
-        weights.push(0)
-        continue
+    if (minDistanceSquared !== 0) {
+      for (let i = 0; i < this.pointCount; i++) {
+        const weight = weights[i]
+        total += weight
+        px += weight * (source[i][0] - sx)
+        py += weight * (source[i][1] - sy)
+        qx += weight * (target[i][0] - tx)
+        qy += weight * (target[i][1] - ty)
       }
-      const weight = 1 / squaredDistance
-      weights.push(weight)
-      total += weight
-      px += weight * source[i][0]
-      py += weight * source[i][1]
-      qx += weight * target[i][0]
-      qy += weight * target[i][1]
-    }
-
-    // At an exact control the two weighted centroids converge to that pair.
-    if (anchor !== -1) {
-      px = source[anchor][0]
-      py = source[anchor][1]
-      qx = target[anchor][0]
-      qy = target[anchor][1]
-    } else {
       px /= total
       py /= total
       qx /= total
@@ -119,10 +122,10 @@ export class AffineMls extends BaseTransformation {
       vx = 0,
       vy = 0
     for (let i = 0; i < this.pointCount; i++) {
-      const x = source[i][0] - px
-      const y = source[i][1] - py
-      const u = target[i][0] - qx
-      const v = target[i][1] - qy
+      const x = source[i][0] - sx - px
+      const y = source[i][1] - sy - py
+      const u = target[i][0] - tx - qx
+      const v = target[i][1] - ty - qy
       const wx = weights[i] * x
       const wy = weights[i] * y
       xx += wx * x
@@ -141,30 +144,26 @@ export class AffineMls extends BaseTransformation {
     const b = (uy * xx - ux * xy) / det
     const c = (vx * yy - vy * xy) / det
     const d = (vy * xx - vx * xy) / det
-    const x = point[0] - this.sourceMidPoint[0] - px
-    const y = point[1] - this.sourceMidPoint[1] - py
-    if (axis === undefined) {
-      if (anchor !== -1) return [...this.destinationPoints[anchor]]
-      return [
-        this.destinationMidPoint[0] + qx + a * x + b * y,
-        this.destinationMidPoint[1] + qy + c * x + d * y
-      ]
+    const x = point[0] - sx - px
+    const y = point[1] - sy - py
+    if (axis === 'value' || axis === 'validate') {
+      return [tx + qx + a * x + b * y, ty + qy + c * x + d * y]
     }
 
     // Differentiate the weighted normal equations. Away from a control,
     // the derivative includes the effect of the changing weights on the fit.
     const derivative: Point = axis === 0 ? [a, c] : [b, d]
-    if (anchor !== -1) return derivative
+    if (minDistanceSquared === 0) return derivative
     const hx = (yy * x - xy * y) / det
     const hy = (xx * y - xy * x) / det
     for (let i = 0; i < this.pointCount; i++) {
-      const dx = source[i][0] - px
-      const dy = source[i][1] - py
-      const dw =
-        2 * (this.sourcePoints[i][axis] - point[axis]) * weights[i] ** 2
-      const change = dw * (1 / total + hx * dx + hy * dy)
-      derivative[0] += change * (target[i][0] - qx - a * dx - b * dy)
-      derivative[1] += change * (target[i][1] - qy - c * dx - d * dy)
+      const dx = source[i][0] - sx - px
+      const dy = source[i][1] - sy - py
+      const relativeChange = 2 * (source[i][axis] - point[axis]) * weights[i]
+      const change =
+        relativeChange * (weights[i] * (1 / total + hx * dx + hy * dy))
+      derivative[0] += change * (target[i][0] - tx - qx - a * dx - b * dy)
+      derivative[1] += change * (target[i][1] - ty - qy - c * dx - d * dy)
     }
     return derivative
   }
