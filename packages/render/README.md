@@ -1073,6 +1073,37 @@ number
 
 `[Point, Point, Point, Point]`.
 
+### `Viewport#getRenderMatrix(clipToProjectedGeo)`
+
+Transform uploaded vertices back to projected coordinates and then to
+the current clip space. Compose in double precision before the GPU upload.
+
+###### Parameters
+
+* `clipToProjectedGeo` (`[number, number, number, number, number, number]`)
+  * Inverse affine transform used for the uploaded vertices.
+
+###### Returns
+
+The column-major matrix for the current camera (`[
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number
+]`).
+
 ### `Viewport#projectedGeoCenter`
 
 ###### Type
@@ -1230,7 +1261,15 @@ Note: the scale is still in *projected* geospatial per viewport pixel!
 * `geoPolygon` (`Array<Array<Point>>`)
   * A polygon in geospatial coordinates.
 * `partialExtendedViewportOptions?` (`  | Partial<
-        {rotation: number; devicePixelRatio: number} & ProjectionOptions &
+        {
+          rotation: number
+          devicePixelRatio: number
+          perspective?: {
+            projectedGeoRectangle: Rectangle
+            projectedGeoToWorld: AffineTransform
+            worldToClip: Matrix4
+          }
+        } & ProjectionOptions &
           ZoomOptions     >
     | undefined`)
 
@@ -1250,7 +1289,7 @@ Optionally specify a projection, to be used both when obtaining the extent of se
   * Scale of the viewport, in projected geospatial coordinates per viewport pixel.
 * `warpedMapList` (`WarpedMapList<W>`)
   * A WarpedMapList.
-* `partialExtendedViewportOptions?` (`Partial<{ rotation: number; devicePixelRatio: number; } & ProjectionOptions & ZoomOptions & MaskOptions & { onlyVisible?: boolean; mapIds?: Iterable<string>; ... 4 more ...; sorted: boolean; }> | undefined`)
+* `partialExtendedViewportOptions?` (`Partial<{ rotation: number; devicePixelRatio: number; perspective?: { projectedGeoRectangle: Rectangle; projectedGeoToWorld: AffineTransform; worldToClip: Matrix4; }; } & ProjectionOptions & ZoomOptions & MaskOptions & { ...; }> | undefined`)
   * Optional viewport options.
 
 ###### Returns
@@ -1268,7 +1307,15 @@ Static method that creates a Viewport from a scale and a polygon in projected ge
 * `projectedGeoPolygon` (`Array<Array<Point>>`)
   * A polygon in projected geospatial coordinates.
 * `partialExtendedViewportOptions?` (`  | Partial<
-        {rotation: number; devicePixelRatio: number} & ProjectionOptions &
+        {
+          rotation: number
+          devicePixelRatio: number
+          perspective?: {
+            projectedGeoRectangle: Rectangle
+            projectedGeoToWorld: AffineTransform
+            worldToClip: Matrix4
+          }
+        } & ProjectionOptions &
           ZoomOptions     >
     | undefined`)
 
@@ -1287,7 +1334,15 @@ Static method that creates a Viewport from a size and a polygon in geospatial co
 * `geoPolygon` (`Array<Array<Point>>`)
   * A polygon in geospatial coordinates.
 * `partialExtendedViewportOptions?` (`  | Partial<
-        {rotation: number; devicePixelRatio: number} & ProjectionOptions &
+        {
+          rotation: number
+          devicePixelRatio: number
+          perspective?: {
+            projectedGeoRectangle: Rectangle
+            projectedGeoToWorld: AffineTransform
+            worldToClip: Matrix4
+          }
+        } & ProjectionOptions &
           ZoomOptions &
           FitOptions     >
     | undefined`)
@@ -1309,7 +1364,7 @@ Optionally specify a projection, to be used both when obtaining the extent of se
   * Size of the viewport in viewport pixels, as \[width, height].
 * `warpedMapList` (`WarpedMapList<W>`)
   * A WarpedMapList.
-* `partialExtendedViewportOptions?` (`Partial<{ rotation: number; devicePixelRatio: number; } & ProjectionOptions & ZoomOptions & FitOptions & MaskOptions & { ...; }> | undefined`)
+* `partialExtendedViewportOptions?` (`Partial<{ rotation: number; devicePixelRatio: number; perspective?: { projectedGeoRectangle: Rectangle; projectedGeoToWorld: AffineTransform; worldToClip: Matrix4; }; } & ... 4 more ... & { ...; }> | undefined`)
   * Optional viewport options
 
 ###### Returns
@@ -1327,7 +1382,15 @@ Static method that creates a Viewport from a size and a polygon in projected geo
 * `projectedGeoPolygon` (`Array<Array<Point>>`)
   * A polygon in projected geospatial coordinates.
 * `partialExtendedViewportOptions?` (`  | Partial<
-        {rotation: number; devicePixelRatio: number} & ProjectionOptions &
+        {
+          rotation: number
+          devicePixelRatio: number
+          perspective?: {
+            projectedGeoRectangle: Rectangle
+            projectedGeoToWorld: AffineTransform
+            worldToClip: Matrix4
+          }
+        } & ProjectionOptions &
           ZoomOptions &
           FitOptions     >
     | undefined`)

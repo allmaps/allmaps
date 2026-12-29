@@ -27,12 +27,13 @@ import { computeWarpedMapBearing } from '@allmaps/bearing'
 import type {
   CameraForBoundsOptions,
   CenterZoomBearing,
+  CustomRenderMethodInput,
   Evented,
   LngLatBoundsLike,
   MapContextEvent
 } from 'maplibre-gl'
 
-import type { Rectangle, Point, Fit, Size } from '@allmaps/types'
+import type { Rectangle, Point, Fit, Size, Matrix4 } from '@allmaps/types'
 
 import type { WebGL2RenderOptions } from '@allmaps/render/webgl2'
 
@@ -322,8 +323,11 @@ export class WarpedMapLayer
 
   /**
    * Render the layer.
+   *
+   * @param _gl - Shared WebGL context already held by the renderer.
+   * @param input - MapLibre projection data for the current frame.
    */
-  render(): void {
+  render(_gl?: WebGL2RenderingContext, input?: CustomRenderMethodInput): void {
     if (!this.map) {
       return
     }
@@ -342,11 +346,34 @@ export class WarpedMapLayer
     const canvas = this.map.getCanvas()
     const viewportSize = [canvas.offsetWidth, canvas.offsetHeight] as Size
 
+    // MapLibre's ground plane uses a unit square with Y pointing south.
+    // Keep the existing affine path for top-down views and older render calls.
+    const camera = input?.defaultProjectionData?.mainMatrix
+    const pitch = degreesToRadians(this.map.getPitch())
+    const pitched =
+      camera &&
+      pitch > 0 &&
+      (this.map.getProjection()?.type ?? 'mercator') === 'mercator' &&
+      !this.map.getTerrain()
+
+    // Above the horizon, unproject intersects the ground behind the camera.
+    // Bound the footprint by the row where the ground meets the far plane.
+    let top = 0
+    if (pitched) {
+      const focalLength = viewportSize[1] / (2 * Math.tan(input.fov / 2))
+      const centerY = this.map.project(this.map.getCenter()).y
+      const horizonDistance = focalLength / Math.tan(pitch)
+      top = Math.max(
+        0,
+        centerY - horizonDistance * (1 - focalLength / input.farZ)
+      )
+    }
+
     // Unproject the canvas centre rather than using map.getCenter(),
     // which is offset by camera padding (map.setPadding, fitBounds, easeTo)
     const geoCenterAsLngLat = this.map.unproject([
       viewportSize[0] / 2,
-      viewportSize[1] / 2
+      Math.max(top, viewportSize[1] / 2)
     ])
     const projectedGeoCenter = lonLatToWebMercator([
       geoCenterAsLngLat.lng,
@@ -358,8 +385,8 @@ export class WarpedMapLayer
       viewportSize[0],
       viewportSize[1]
     ])
-    const geoUpperRightAsLngLat = this.map.unproject([viewportSize[0], 0])
-    const geoUpperLeftAsLngLat = this.map.unproject([0, 0])
+    const geoUpperRightAsLngLat = this.map.unproject([viewportSize[0], top])
+    const geoUpperLeftAsLngLat = this.map.unproject([0, top])
     // TODO: project using map projection instead of supposing Mercator
     // Possible first step could be to use MapLibre's Mercator computation. Example:
     // const projectedGeoLowerLeftAsMercatorCoordinate = MercatorCoordinate.fromLngLat(geoLowerLeftAsLngLat)
@@ -397,11 +424,29 @@ export class WarpedMapLayer
 
     const devicePixelRatio = window.devicePixelRatio
 
+    const worldWidth = 2 * Math.PI * 6378137
     const viewport = new Viewport(
       viewportSize,
       projectedGeoCenter,
       projectedGeoPerViewportScale,
-      { rotation, devicePixelRatio }
+      {
+        rotation,
+        devicePixelRatio,
+        perspective: pitched
+          ? {
+              projectedGeoRectangle,
+              projectedGeoToWorld: [
+                1 / worldWidth,
+                0,
+                0,
+                -1 / worldWidth,
+                0.5,
+                0.5
+              ],
+              worldToClip: Array.from(camera) as Matrix4
+            }
+          : undefined
+      }
     )
 
     this.renderer.render(viewport)

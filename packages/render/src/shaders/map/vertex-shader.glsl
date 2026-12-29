@@ -17,7 +17,8 @@ out vec2 v_resourceTrianglePoint;
 out float v_trianglePointDistortion;
 out float v_trianglePointIndex;
 out vec4 v_trianglePointBarycentric;
-out float v_trianglePointInside;
+// The mask flag is constant across each triangle.
+flat out float v_trianglePointInside;
 
 void main() {
   // Mixing previous and new triangle points

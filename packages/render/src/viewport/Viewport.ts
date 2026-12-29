@@ -21,6 +21,8 @@ import {
   mergeOptions,
   mergePartialOptions,
   composeAffineTransform,
+  multiplyAffineTransform,
+  affineTransformToMatrix4,
   invertAffineTransform,
   affineTransformPoints,
   identityAffineTransform
@@ -35,6 +37,7 @@ import type {
   Size,
   Bbox,
   AffineTransform,
+  Matrix4,
   Fit,
   Polygon
 } from '@allmaps/types'
@@ -47,6 +50,12 @@ import type { ProjectionOptions, SelectionOptions } from '../shared/types.js'
 export type ViewportOptions = {
   rotation: number
   devicePixelRatio: number
+  /** Optional projection of a flat map through the host camera. */
+  perspective?: {
+    projectedGeoRectangle: Rectangle
+    projectedGeoToWorld: AffineTransform
+    worldToClip: Matrix4
+  }
 } & ProjectionOptions
 
 export type ZoomOptions = {
@@ -133,6 +142,7 @@ export class Viewport {
   canvasResolution: number
   canvasBbox: Bbox
 
+  #perspective?: ViewportOptions['perspective']
   projectedGeoPerCanvasScale: number
   projectedGeoToViewportAffineTransform: AffineTransform =
     identityAffineTransform
@@ -173,12 +183,15 @@ export class Viewport {
 
     this.projection = viewportOptions.projection
 
-    this.projectedGeoRectangle = this.#computeProjectedGeoRectangle(
-      this.viewportSize,
-      this.projectedGeoPerViewportScale,
-      this.rotation,
-      this.projectedGeoCenter
-    )
+    this.#perspective = viewportOptions.perspective
+    this.projectedGeoRectangle =
+      this.#perspective?.projectedGeoRectangle ??
+      this.#computeProjectedGeoRectangle(
+        this.viewportSize,
+        this.projectedGeoPerViewportScale,
+        this.rotation,
+        this.projectedGeoCenter
+      )
     this.projectedGeoRectangleBbox = computeBbox(this.projectedGeoRectangle)
     this.projectedGeoSize = scaleSize(
       this.viewportSize,
@@ -466,11 +479,57 @@ export class Viewport {
     )
   }
 
+  /**
+   * Transform uploaded vertices back to projected coordinates and then to
+   * the current clip space. Compose in double precision before the GPU upload.
+   *
+   * @param clipToProjectedGeo - Inverse affine transform used for the uploaded vertices.
+   * @returns The column-major matrix for the current camera.
+   */
+  getRenderMatrix(clipToProjectedGeo: AffineTransform): Matrix4 {
+    if (!this.#perspective) {
+      return affineTransformToMatrix4(
+        multiplyAffineTransform(
+          this.projectedGeoToClipAffineTransform,
+          clipToProjectedGeo
+        )
+      )
+    }
+
+    const { projectedGeoToWorld, worldToClip } = this.#perspective
+    const [a, b, c, d, e, f] = multiplyAffineTransform(
+      projectedGeoToWorld,
+      clipToProjectedGeo
+    )
+    // Right-multiply the column-major camera matrix by the planar transform.
+    const result: Matrix4 = [...worldToClip]
+    for (let row = 0; row < 4; row++) {
+      const x = worldToClip[row]
+      const y = worldToClip[4 + row]
+      result[row] = a * x + b * y
+      result[4 + row] = c * x + d * y
+      result[12 + row] = e * x + f * y + worldToClip[12 + row]
+    }
+    return result
+  }
+
   getProjectedGeoBufferedRectangle(bufferFraction?: number): Rectangle {
     const viewportBufferedBbox = bufferBboxByRatio(
       this.viewportBbox,
       bufferFraction
     )
+    if (this.#perspective) {
+      // Grow the ground footprint, including the wide, far edge. Unprojecting
+      // extra screen pixels could cross the horizon at high pitch.
+      const center = this.projectedGeoCenter
+      return translatePoints(
+        scalePoints(
+          translatePoints(this.projectedGeoRectangle, center, 'subtract'),
+          bufferFraction ?? 1
+        ),
+        center
+      )
+    }
     const viewportBufferedRectangle = bboxToRectangle(viewportBufferedBbox)
     return affineTransformPoints(
       invertAffineTransform(this.projectedGeoToViewportAffineTransform),

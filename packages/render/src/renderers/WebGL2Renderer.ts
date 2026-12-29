@@ -3,7 +3,6 @@ import { throttle } from 'lodash-es'
 import {
   mergeOptions,
   squaredDistance,
-  multiplyAffineTransform,
   invertAffineTransform,
   affineTransformToMatrix4
 } from '@allmaps/stdlib'
@@ -667,10 +666,6 @@ export class WebGL2Renderer
     gl.useProgram(program)
 
     // Render Transform
-    const renderAffineTransform = multiplyAffineTransform(
-      this.viewport.projectedGeoToClipAffineTransform,
-      webgl2WarpedMap.invertedRenderAffineTransform
-    )
     const renderAffineTransformLocation = this.#getUniformLocation(
       gl,
       program,
@@ -679,7 +674,9 @@ export class WebGL2Renderer
     gl.uniformMatrix4fv(
       renderAffineTransformLocation,
       false,
-      affineTransformToMatrix4(renderAffineTransform)
+      this.viewport.getRenderMatrix(
+        webgl2WarpedMap.invertedRenderAffineTransform
+      )
     )
 
     // Visible
@@ -1053,10 +1050,6 @@ export class WebGL2Renderer
     gl.useProgram(program)
 
     // Render Transform
-    const renderAffineTransform = multiplyAffineTransform(
-      this.viewport.projectedGeoToClipAffineTransform,
-      webgl2WarpedMap.invertedRenderAffineTransform
-    )
     const renderAffineTransformLocation = this.#getUniformLocation(
       gl,
       program,
@@ -1065,7 +1058,9 @@ export class WebGL2Renderer
     gl.uniformMatrix4fv(
       renderAffineTransformLocation,
       false,
-      affineTransformToMatrix4(renderAffineTransform)
+      this.viewport.getRenderMatrix(
+        webgl2WarpedMap.invertedRenderAffineTransform
+      )
     )
   }
 
@@ -1105,10 +1100,6 @@ export class WebGL2Renderer
     gl.useProgram(program)
 
     // Render Transform
-    const renderAffineTransform = multiplyAffineTransform(
-      this.viewport.projectedGeoToClipAffineTransform,
-      webgl2WarpedMap.invertedRenderAffineTransform
-    )
     const renderAffineTransformLocation = this.#getUniformLocation(
       gl,
       program,
@@ -1117,7 +1108,9 @@ export class WebGL2Renderer
     gl.uniformMatrix4fv(
       renderAffineTransformLocation,
       false,
-      affineTransformToMatrix4(renderAffineTransform)
+      this.viewport.getRenderMatrix(
+        webgl2WarpedMap.invertedRenderAffineTransform
+      )
     )
   }
 
