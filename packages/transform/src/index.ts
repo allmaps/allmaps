@@ -8,6 +8,7 @@ export {
   BaseTransformation,
   InsufficientControlPointsError
 } from './transformation-types/BaseTransformation.js'
+export { AffineMls } from './transformation-types/AffineMls.js'
 export { Helmert } from './transformation-types/Helmert.js'
 export { Polynomial1 } from './transformation-types/Polynomial1.js'
 export { Polynomial2 } from './transformation-types/Polynomial2.js'

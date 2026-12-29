@@ -115,7 +115,7 @@ export function typeAndOrderToTransformationType(transformation: {
     transformationType = 'polynomial3'
   } else if (type === 'polynomial1' || type === 'polynomial') {
     transformationType = 'polynomial1'
-  } else if (type === 'thinPlateSpline') {
+  } else if (type === 'thinPlateSpline' || type === 'affineMls') {
     transformationType = type
   } else if (type === 'linear') {
     transformationType = type

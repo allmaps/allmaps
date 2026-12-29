@@ -23,6 +23,7 @@ import { Polynomial1 } from '../transformation-types/Polynomial1.js'
 import { Polynomial2 } from '../transformation-types/Polynomial2.js'
 import { Polynomial3 } from '../transformation-types/Polynomial3.js'
 import { Projective } from '../transformation-types/Projective.js'
+import { AffineMls } from '../transformation-types/AffineMls.js'
 import { RBF } from '../transformation-types/RBF.js'
 
 import { linearKernel, thinPlateKernel } from '../shared/kernel-functions.js'
@@ -189,6 +190,8 @@ export abstract class BaseGcpTransformer {
       return new Polynomial3(sourcePoints, destinationPoints)
     } else if (this.type === 'projective') {
       return new Projective(sourcePoints, destinationPoints)
+    } else if (this.type === 'affineMls') {
+      return new AffineMls(sourcePoints, destinationPoints)
     } else if (this.type === 'thinPlateSpline') {
       return new RBF(
         sourcePoints,

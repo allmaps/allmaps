@@ -31,6 +31,7 @@ export type TransformationType =
   | 'polynomial2'
   | 'polynomial3'
   | 'thinPlateSpline'
+  | 'affineMls'
   | 'projective'
   | 'linear'
 
