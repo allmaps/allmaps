@@ -1,0 +1,109 @@
+name: images
+
+# Builds the seven images a Lineage deployment runs, from the build settings in compose.yaml.
+# They share almost all of their build (one install, one turbo run), so one job builds them
+# together instead of repeating it seven times.
+#
+# lineage/docker-compose is what Lineage deploys.
+#
+# Every image is tagged sha-<commit>. Once all seven are published, each also gets
+# deploy-<commit>, the editor last, so a deployment that watches the editor's deploy- tags
+# never sees one that another image lacks.
+on:
+  push:
+    branches: [lineage/docker-compose]
+  pull_request:
+    branches: [lineage/docker-compose]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  images:
+    name: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      # The editor comes last: see above
+      SERVICES: rest annotations live viewer tileserver preview editor
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Compiling wasm-pack takes minutes and rarely changes, so only this stage is cached
+      # between runs. The rest is several gigabytes and changes with every commit.
+      - name: Build the toolchain
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: toolchain
+          platforms: linux/amd64
+          outputs: type=cacheonly
+          cache-from: type=gha,scope=allmaps-toolchain
+          cache-to: type=gha,mode=max,scope=allmaps-toolchain
+
+      - if: github.event_name != 'pull_request'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build the images, and publish them outside pull requests
+        shell: bash
+        env:
+          OWNER: ${{ github.repository_owner }}
+          PUBLISH: ${{ github.event_name != 'pull_request' }}
+        run: |
+          set -euo pipefail
+          read -ra services <<< "$SERVICES"
+          args=(
+            --file compose.yaml
+            --set "*.platform=linux/amd64"
+            --set "*.labels.org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            --set "*.labels.org.opencontainers.image.revision=$GITHUB_SHA"
+          )
+          for s in "${services[@]}"; do
+            args+=(--set "$s.tags=ghcr.io/${OWNER,,}/allmaps-$s:sha-${GITHUB_SHA:0:7}")
+          done
+          if [[ "$PUBLISH" == true ]]; then
+            args+=(--push)
+          else
+            args+=(--set "*.output=type=cacheonly")
+          fi
+          docker buildx bake "${args[@]}" "${services[@]}"
+
+      - name: Publish deploy-<commit> now that every image exists
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          read -ra services <<< "$SERVICES"
+          prefix="ghcr.io/${OWNER,,}/allmaps"
+          short=${GITHUB_SHA:0:7}
+
+          # A re-run builds new images for the same commit. If the first run got as far as
+          # the editor, its set is complete and may be deployed, so leave it alone.
+          if out=$(docker buildx imagetools inspect "$prefix-editor:deploy-$short" 2>&1); then
+            echo "deploy-$short is already published; leaving it as it is."
+            exit 0
+          elif [[ "$out" != *"not found"* ]]; then
+            printf '%s\n' "$out" >&2
+            exit 1
+          fi
+
+          for s in "${services[@]}"; do
+            docker buildx imagetools create \
+              --tag "$prefix-$s:deploy-$short" "$prefix-$s:sha-$short"
+          done
