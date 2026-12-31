@@ -3,7 +3,7 @@ import type { GcpTransformer } from '@allmaps/transform'
 import type { ProjectedGcpTransformer } from '@allmaps/project'
 import type { Point } from '@allmaps/types'
 
-type ViewMoveEvent = MapMovementEvent & { gcpSelection?: boolean }
+type ViewMoveEvent = MapMovementEvent & { pairedMove?: boolean }
 
 // The two maps use different coordinate systems. Measure the local scale
 // of the transformation in screen pixels, independent of either bearing.
@@ -38,7 +38,7 @@ export function syncViews(
 ) {
   let updating = false
   function update(forward: boolean, event?: ViewMoveEvent) {
-    if (updating || event?.gcpSelection) return
+    if (updating || event?.pairedMove) return
     const map = getGeo()
     if (!map) return
 

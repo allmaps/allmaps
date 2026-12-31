@@ -24,7 +24,7 @@ const hooks = registerHooks({
 const { syncViews } = await import('../src/lib/shared/sync-views.js')
 hooks.deregister()
 
-type MoveListener = (event: { gcpSelection?: boolean }) => void
+type MoveListener = (event: { pairedMove?: boolean }) => void
 
 // Linear screen coordinates with synchronous MapLibre-style move events.
 function pane(center: Point, zoom: number) {
@@ -98,7 +98,7 @@ test('GCP selection preserves both recorded positions and subsequent moves sync'
   const a = pane([0, 0], 8),
     b = pane([0, 0], 3)
   const stop = syncViews(a.map, b.map, image, () => geo)
-  const selection = { gcpSelection: true }
+  const selection = { pairedMove: true }
   a.view.jumpTo({ center: [1, 0], zoom: 8 }, selection)
   // The recorded location differs from the fitted position of [-121.99, 37].
   b.view.jumpTo({ center: [-121.98, 37], zoom: 15 }, selection)
@@ -109,6 +109,23 @@ test('GCP selection preserves both recorded positions and subsequent moves sync'
   a.view.jumpTo({ center: [0, 0], zoom: 8 })
   assert.ok(Math.abs(b.view.getCenter()[0] + 122) < 1e-7)
   b.view.jumpTo({ center: [-122, 37.01], zoom: 15 })
+  assert.ok(Math.abs(a.view.getCenter()[1] - 1) < 1e-6)
+  stop()
+})
+
+test('paired extent fits keep their own zoom levels until navigation resumes', () => {
+  const a = pane([0, 0], 8),
+    b = pane([0, 0], 3)
+  const stop = syncViews(a.map, b.map, image, () => geo)
+  const fit = { pairedMove: true }
+  // The two fits can finish at different times and scales.
+  a.view.jumpTo({ center: [0, 0], zoom: 7 }, fit)
+  b.view.jumpTo({ center: [-122, 37], zoom: 12 }, fit)
+  a.view.jumpTo({ center: [0, 0], zoom: 6 }, fit)
+  assert.deepEqual([a.moves(), b.moves()], [2, 2])
+  assert.deepEqual([a.view.getZoom(), b.view.getZoom()], [6, 12])
+
+  b.view.jumpTo({ center: [-122, 37.01], zoom: 13 })
   assert.ok(Math.abs(a.view.getCenter()[1] - 1) < 1e-6)
   stop()
 })

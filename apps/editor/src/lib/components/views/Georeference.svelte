@@ -279,7 +279,7 @@
 
       // A complete GCP has its own target in each pane, even when the fit is inexact.
       const eventData = {
-        gcpSelection: !!(resourceGcpFeature && geoGcpFeature)
+        pairedMove: !!(resourceGcpFeature && geoGcpFeature)
       }
       if (resourceGcpFeature) {
         resourceMap?.flyTo(
@@ -309,42 +309,32 @@
     }
   }
 
+  function getDrawBounds(draw: TerraDraw) {
+    return combineBboxes(
+      ...draw.getSnapshot().map((feature) => computeBbox(feature.geometry))
+    )
+  }
+
   function handleZoomToExtent() {
-    if (resourceMap && resourceDraw) {
-      const resourceFeatures = resourceDraw.getSnapshot()
+    const resourceBbox = resourceDraw && getDrawBounds(resourceDraw)
+    const resourceBounds =
+      resourceDraw && (resourceBbox ?? resourceWarpedMapLayerBounds)
+    const geoBounds = geoDraw && getDrawBounds(geoDraw)
 
-      const bboxes = resourceFeatures.map((feature) =>
-        computeBbox(feature.geometry)
+    // Each pane needs its own scale to fit the points, e.g. on a rotated map.
+    const eventData = { pairedMove: !!(resourceBounds && geoBounds) }
+    const options = { duration: 200, padding: MAPLIBRE_PADDING }
+    if (resourceBounds) {
+      resourceMap?.fitBounds(
+        resourceBounds,
+        resourceBbox
+          ? options
+          : { ...options, duration: MAPLIBRE_FIT_BOUNDS_DURATION },
+        eventData
       )
-      const bbox = combineBboxes(...bboxes)
-
-      if (bbox) {
-        resourceMap.fitBounds(bbox, {
-          duration: 200,
-          padding: MAPLIBRE_PADDING
-        })
-      } else if (resourceWarpedMapLayerBounds) {
-        resourceMap?.fitBounds(resourceWarpedMapLayerBounds, {
-          duration: MAPLIBRE_FIT_BOUNDS_DURATION,
-          padding: MAPLIBRE_PADDING
-        })
-      }
     }
-
-    if (geoMap && geoDraw) {
-      const resourceFeatures = geoDraw.getSnapshot()
-
-      const bboxes = resourceFeatures.map((feature) =>
-        computeBbox(feature.geometry)
-      )
-      const bbox = combineBboxes(...bboxes)
-
-      if (bbox) {
-        geoMap.fitBounds(bbox, {
-          duration: 200,
-          padding: MAPLIBRE_PADDING
-        })
-      }
+    if (geoBounds) {
+      geoMap?.fitBounds(geoBounds, options, eventData)
     }
   }
 
