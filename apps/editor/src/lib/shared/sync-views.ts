@@ -1,7 +1,9 @@
-import type { Map } from 'maplibre-gl'
+import type { Map, MapMovementEvent } from 'maplibre-gl'
 import type { GcpTransformer } from '@allmaps/transform'
 import type { ProjectedGcpTransformer } from '@allmaps/project'
 import type { Point } from '@allmaps/types'
+
+type ViewMoveEvent = MapMovementEvent & { gcpSelection?: boolean }
 
 // The two maps use different coordinate systems. Measure the local scale
 // of the transformation in screen pixels, independent of either bearing.
@@ -35,8 +37,8 @@ export function syncViews(
   getGeo: () => ProjectedGcpTransformer | undefined
 ) {
   let updating = false
-  function update(forward: boolean) {
-    if (updating) return
+  function update(forward: boolean, event?: ViewMoveEvent) {
+    if (updating || event?.gcpSelection) return
     const map = getGeo()
     if (!map) return
 
@@ -65,9 +67,9 @@ export function syncViews(
     }
   }
 
-  const moveGeo = () => update(true)
-  const moveResource = () => update(false)
-  moveGeo()
+  const moveGeo = (event: ViewMoveEvent) => update(true, event)
+  const moveResource = (event: ViewMoveEvent) => update(false, event)
+  update(true)
   resource.on('move', moveGeo)
   geo.on('move', moveResource)
   return () => {

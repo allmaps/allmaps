@@ -24,9 +24,11 @@ const hooks = registerHooks({
 const { syncViews } = await import('../src/lib/shared/sync-views.js')
 hooks.deregister()
 
+type MoveListener = (event: { gcpSelection?: boolean }) => void
+
 // Linear screen coordinates with synchronous MapLibre-style move events.
 function pane(center: Point, zoom: number) {
-  const listeners = new Set<() => void>()
+  const listeners = new Set<MoveListener>()
   let moves = 0
   const map = {
     getCenter: () => center,
@@ -45,14 +47,14 @@ function pane(center: Point, zoom: number) {
     unproject: ([x, y]: Point) => ({
       toArray: () => [x / 2 ** zoom, y / 2 ** zoom]
     }),
-    jumpTo(view: { center: Point; zoom: number }) {
+    jumpTo(view: { center: Point; zoom: number }, eventData = {}) {
       center = view.center
       zoom = view.zoom
       moves++
-      listeners.forEach((fn) => fn())
+      listeners.forEach((fn) => fn(eventData))
     },
-    on: (_: string, fn: () => void) => listeners.add(fn),
-    off: (_: string, fn: () => void) => listeners.delete(fn)
+    on: (_: string, fn: MoveListener) => listeners.add(fn),
+    off: (_: string, fn: MoveListener) => listeners.delete(fn)
   }
   return { map: map as unknown as Map, moves: () => moves, view: map }
 }
@@ -90,6 +92,25 @@ test('sync follows both panes without echoing moves and removes listeners', () =
   stop()
   a.view.jumpTo({ center: [0, 0], zoom: 8 })
   assert.equal(b.moves(), 3)
+})
+
+test('GCP selection preserves both recorded positions and subsequent moves sync', () => {
+  const a = pane([0, 0], 8),
+    b = pane([0, 0], 3)
+  const stop = syncViews(a.map, b.map, image, () => geo)
+  const selection = { gcpSelection: true }
+  a.view.jumpTo({ center: [1, 0], zoom: 8 }, selection)
+  // The recorded location differs from the fitted position of [-121.99, 37].
+  b.view.jumpTo({ center: [-121.98, 37], zoom: 15 }, selection)
+  assert.deepEqual([a.moves(), b.moves()], [1, 2])
+  assert.deepEqual(a.view.getCenter(), [1, 0])
+  assert.deepEqual(b.view.getCenter(), [-121.98, 37])
+
+  a.view.jumpTo({ center: [0, 0], zoom: 8 })
+  assert.ok(Math.abs(b.view.getCenter()[0] + 122) < 1e-7)
+  b.view.jumpTo({ center: [-122, 37.01], zoom: 15 })
+  assert.ok(Math.abs(a.view.getCenter()[1] - 1) < 1e-6)
+  stop()
 })
 
 test('ignore unavailable transforms and clamp the receiving zoom', () => {

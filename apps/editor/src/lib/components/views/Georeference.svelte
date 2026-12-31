@@ -277,18 +277,28 @@
       )
       const geoGcpFeature = geoDraw?.getSnapshotFeature(event.detail.gcpId)
 
+      // A complete GCP has its own target in each pane, even when the fit is inexact.
+      const eventData = {
+        gcpSelection: !!(resourceGcpFeature && geoGcpFeature)
+      }
       if (resourceGcpFeature) {
-        resourceMap?.flyTo({
-          center: resourceGcpFeature.geometry.coordinates as Point,
-          duration: MAPLIBRE_FIT_BOUNDS_DURATION
-        })
+        resourceMap?.flyTo(
+          {
+            center: resourceGcpFeature.geometry.coordinates as Point,
+            duration: MAPLIBRE_FIT_BOUNDS_DURATION
+          },
+          eventData
+        )
       }
 
       if (geoGcpFeature) {
-        geoMap?.flyTo({
-          center: geoGcpFeature.geometry.coordinates as Point,
-          duration: MAPLIBRE_FIT_BOUNDS_DURATION
-        })
+        geoMap?.flyTo(
+          {
+            center: geoGcpFeature.geometry.coordinates as Point,
+            duration: MAPLIBRE_FIT_BOUNDS_DURATION
+          },
+          eventData
+        )
       }
     } else if (event.detail.type === 'map') {
       const map = mapsState.getMapById(event.detail.mapId)
