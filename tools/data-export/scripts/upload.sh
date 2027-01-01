@@ -19,7 +19,8 @@ case "${DATA_EXPORT_MODE:-full}" in
     ;;
   pmtiles)
     test -s "$OUTPUT_DIR/maps.pmtiles"
-    options+=(--include /maps.pmtiles)
+    test -s "$OUTPUT_DIR/organizations.json"
+    options+=(--include /maps.pmtiles --include /organizations.json)
     ;;
   *)
     echo "Unknown export mode: $DATA_EXPORT_MODE" >&2

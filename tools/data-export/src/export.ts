@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { fromDbRow } from '@allmaps/api-shared'
@@ -24,7 +25,7 @@ export async function exportData(env: DataExportEnv) {
       })
 
   try {
-    await streamMaps({
+    const organizations = await streamMaps({
       batchSize: env.DATA_EXPORT_BATCH_SIZE,
       databaseUrl: env.DATABASE_URL,
       async onRow(row) {
@@ -59,6 +60,10 @@ export async function exportData(env: DataExportEnv) {
         }
       }
     })
+    await writeFile(
+      join(env.DATA_EXPORT_OUTPUT_DIR, 'organizations.json'),
+      JSON.stringify(organizations)
+    )
   } finally {
     await Promise.all([writers.close(), organizationWriters?.close()])
   }

@@ -12,8 +12,7 @@ async function* heatFeatures(path: string, dataPath: string) {
   const heat = createHeatIndex(outlineMaxZoom)
   for (const [, feature] of latestFootprints(collection.features)) {
     const rings = feature.geometry!.coordinates
-    const { id, year, organizationId, isPartner, hasAnalysisIssues } =
-      feature.properties
+    const { id, year, organizationId, hasAnalysisIssues } = feature.properties
     const { south, north, width, height } = footprintBounds(rings[0])
     if (!(width > 0 && height > 0)) continue
     const latitude = (south + north) / 2
@@ -28,7 +27,7 @@ async function* heatFeatures(path: string, dataPath: string) {
           year,
           hasAnalysisIssues,
           ...sourceBands(data.get(id)?.counts),
-          organizationId: isPartner ? organizationId : undefined,
+          organizationId,
           width,
           height
         },

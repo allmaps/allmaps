@@ -92,8 +92,9 @@ test('a dense group is fully paged, with distinct directory, totals and detail l
   assert.deepEqual(
     totals.map(({ organizationId, n }) => [organizationId, n]),
     [
-      [undefined, 512],
-      ['partner', 1]
+      ['rumsey', 1],
+      ['partner', 1],
+      [undefined, 511]
     ]
   )
   const index = read(15, catalogCell(ring).cell, 'catalog_v2')
@@ -101,7 +102,7 @@ test('a dense group is fully paged, with distinct directory, totals and detail l
   assert.equal(index[0].parts, 1)
   assert.equal(index[0].page, 0)
   assert.equal(index[0].year, 1860)
-  assert.equal(index[0].organizationId, undefined)
+  assert.equal(index[0].organizationId, 'rumsey')
   assert.equal(index[1].organizationId, 'partner')
   assert.equal(index[0].outline, undefined)
   const continuation = read(15, Number(index[0].start), 'catalog_v2')

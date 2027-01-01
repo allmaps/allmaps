@@ -63,8 +63,9 @@ check without requesting an object version. Normal retries remain enabled for
 transient failures; the workflow also verifies remote file sizes afterward.
 
 Pull requests that change the exporter or workflow run tests without deployment
-secrets. Pushes to `develop` and `main` regenerate only `maps.pmtiles` when they
-change the workflow, exporter source, scripts or package manifest.
+secrets. Pushes to `develop` and `main` regenerate `maps.pmtiles` and
+`organizations.json` when they change the workflow, exporter source, scripts
+or package manifest.
 
 | Branch    | GitHub environment | R2 bucket           | Public archive                                                      |
 | --------- | ------------------ | ------------------- | ------------------------------------------------------------------- |
@@ -85,7 +86,8 @@ destination uses the production database and writes under
 
 Schedules run only on `main` at **03:17 UTC** when the repository Actions
 variable `DATA_EXPORT_SCHEDULE_ENABLED` is `true`. Monday publishes the full
-export including organization downloads. Other days publish only PMTiles.
+export including organization downloads. Other days publish the archive and
+`organizations.json`.
 PMTiles runs regenerate both `maps-flattened.geojson` and `maps.ndjson` locally
 and leave the weekly downloads in place.
 
@@ -119,13 +121,14 @@ A full export writes the following files.
 - `maps-flattened.geojson`
 - `annotations.json`
 - `domains-counted.json`
+- `organizations.json`
 - `files.json`
 
 For organizations with a `supporter` or `innovator` plan, the export also
 writes organization-specific dumps to
 `DATA_EXPORT_OUTPUT_DIR/organizations/<organizationSlug>/` with the same files
-except `domains-counted.json`. Organization-specific directories do not include
-PMTiles.
+except `domains-counted.json` and `organizations.json`. Organization-specific
+directories do not include PMTiles.
 
 The PMTiles command builds one archive offline from `maps.ndjson` and
 `maps-flattened.geojson`. The database export joins organizations by image
@@ -135,6 +138,10 @@ older export to include organization metadata.
 
 ### Explore archive
 
+Both export modes write `organizations.json` alongside `maps.pmtiles`.
+It lists every organization in name order with its ID, name, slug and plan,
+including organizations without maps.
+
 `maps.pmtiles` combines geographic vector tiles with a paged catalog. Set the
 geographic source's **maximum zoom to 14**, even though the archive header
 reports 16. Levels 15–16 use an Allmaps-specific addressing convention. These
@@ -142,7 +149,7 @@ records are for client-side queries, not geographic display.
 
 - Levels 0–14 contain the six grouped `masks_*` layers and `small_map_masks`.
   The `small_maps` point layer stops at level 10. Heat cells preserve counts by
-  year, partner and analysis status. Grouped points store `heatGrid`, the
+  year, organization and analysis status. Grouped points store `heatGrid`, the
   number of cells per tile axis. The initial grid has 64 cells per axis.
   When an oversized tile needs additional grouping, merged points record
   the coarsest grid that contributed to them. On grouped coverage polygons, `weight`
@@ -189,9 +196,8 @@ Catalog detail records carry these properties.
   It is omitted if there is no color.
 - `organizationId` and `organizationName` identify the organization registered
   for the image service domain. Unknown domains omit both fields. A blank name
-  leaves the ID and partner status intact. Only
-  supporters and innovators have an `organizationId` in the filter index,
-  totals, footprints and heat layer.
+  leaves the ID and partner status intact. All registered organizations have an
+  `organizationId` in the filter index, totals, footprints and heat layer.
 - `imageMapCount` counts distinct georeferenced maps on the same IIIF image.
 - `manifestMapCount` counts distinct georeferenced maps in the largest known
   IIIF manifest for the map. Zero means no known manifest. Counts include the
@@ -221,8 +227,7 @@ and source counts through a temporary JSON file. Heat layers omit thumbnail
 availability and prominent color.
 
 At each tile zoom, outlines with matching years, analysis status, source groups
-and partner IDs can share a
-representative when their Web Mercator
+and organization IDs can share a representative when their Web Mercator
 polygons have at least 90% intersection over union and their boundaries are
 within three screen pixels (tested at vertices and edge midpoints in both
 directions). Each outline keeps its representative’s annotation URL in `id`.
