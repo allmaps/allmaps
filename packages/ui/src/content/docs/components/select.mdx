@@ -24,16 +24,18 @@ Use **Multiple** to choose several resources and **Show icons** to display icons
 
 <UsageCode live code={formatUsage()} />
 
+Use `size="sm"` on `Select.Trigger` for a 32px control with 8px side padding on fine pointers. Touch controls keep the default 40px height.
+
 </div>
 
 <div slot="props">
 
-| Component | Props                                                                                                                                                       |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Root`    | Set `type` to `single` or `multiple`. Bind `value` to a string or array respectively. Use `disabled` to disable the control.                                |
-| `Trigger` | Fills its parent’s width. Use Tailwind classes to adjust its dimensions. Give it an accessible label and an optional `icon` snippet for the selected value. |
-| `Content` | Set `align` to `start` (default), `center`, or `end` to position the options relative to the trigger.                                                       |
-| `Item`    | Set `value` and a human-readable `label`. Pass an optional `icon` snippet to display a decorative leading icon.                                             |
+| Component | Props                                                                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Root`    | Set `type` to `single` or `multiple`. Bind `value` to a string or array respectively. Use `disabled` to disable the control.                  |
+| `Trigger` | Fills its parent’s width. Set `size` to `default` or `sm`. Give it an accessible label and an optional `icon` snippet for the selected value. |
+| `Content` | Set `align` to `start` (default), `center`, or `end` to position the options relative to the trigger.                                         |
+| `Item`    | Set `value` and a human-readable `label`. Pass an optional `icon` snippet to display a decorative leading icon.                               |
 
 </div>
 

@@ -1,7 +1,10 @@
 <script lang="ts">
   import * as Combobox from '../../src/lib/combobox.js'
 
-  let { status = 'idle' }: { status?: 'idle' | 'loading' | 'error' } = $props()
+  let {
+    status = 'idle',
+    size
+  }: { size?: 'sm' | number; status?: 'idle' | 'loading' | 'error' } = $props()
   let value = $state<string | null>('west')
   const items = [
     { value: 'west', label: 'West Library', keywords: ['books'] },
@@ -12,7 +15,11 @@
 
 <form>
   <Combobox.Root {items} {status} bind:value name="collection">
-    <Combobox.Input aria-label="Collection" triggerLabel="Show collections" />
+    <Combobox.Input
+      {size}
+      aria-label="Collection"
+      triggerLabel="Show collections"
+    />
     <Combobox.Content empty="No collections found.">
       {#snippet children(item)}
         {item.label}{#if item.disabled}

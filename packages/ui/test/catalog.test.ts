@@ -212,6 +212,19 @@ test('a multiple select renders its selected label and submits its value before 
   assert.match(body, /name="layers"/)
 })
 
+test('compact selects and comboboxes use the small height only for fine pointers', () => {
+  for (const component of [CatalogSelect, CatalogCombobox]) {
+    const { body } = render(component, { props: { size: 'sm' } })
+    assert.match(body, /pointer-fine:h-\(--allmaps-ui-control-height-sm\)/)
+    assert.doesNotMatch(body, / size="sm"/)
+    assert.doesNotMatch(render(component).body, /control-height-sm/)
+  }
+  assert.match(
+    render(CatalogCombobox, { props: { size: 12 } }).body,
+    / size="12"/
+  )
+})
+
 test('the north arrow exposes its action and describes wrapped directions before hydration', () => {
   const { body } = render(NorthArrow, {
     props: {
