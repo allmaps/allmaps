@@ -65,6 +65,16 @@ point follows shadcn-svelte's composable API, uses UI SDK for behavior and
 Phosphor icons, and imports its own CSS. It does not require an app to scan the
 package for Tailwind classes. See [the Select README](src/lib/components/ui/select/README.md).
 
+### Place search
+
+Import `Geocoder` and `createGeocodeEarthProvider` from `@allmaps/ui/geocoder`
+to search for places with the shared Combobox. The `onselect` callback receives
+the selected feature directly. See the [Geocoder playground](https://ui.allmaps.org/components/geocoder)
+for setup and custom providers.
+
+The original `Geocoder` from `@allmaps/ui` still uses its existing providers and
+passes a `CustomEvent` to `onselect`.
+
 ### Range slider
 
 `RangeSlider` uses the foreground color for the selected range. Set

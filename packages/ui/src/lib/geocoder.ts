@@ -9,3 +9,9 @@ export {
 }
 
 export type { GeocoderGeoJsonFeature }
+
+export { default as Geocoder } from './components/ui/geocoder/geocoder.svelte'
+export {
+  createGeocodeEarthProvider,
+  type PlaceSearchProvider
+} from './shared/geocoder/place-search.js'
