@@ -1,0 +1,54 @@
+---
+title: Geocoder
+description: Search for a place by name and select its coordinates or bounds.
+sections: [Playground, Usage, Props]
+---
+
+import ComponentPage from '../../../starlight/components/ComponentPage.astro'
+import GeocoderPlayground from '../../../starlight/components/GeocoderPlayground.svelte'
+
+<ComponentPage>
+<div slot="playground">
+
+<GeocoderPlayground client:load />
+
+</div>
+<div slot="usage">
+
+The playground searches Geocode Earth.
+Use the arrow keys to browse results and press Enter to select a place.
+
+For local development, set `PUBLIC_GEOCODE_EARTH_KEY` in the repository root’s `.env.localhost.local` file. In your own app, pass a public browser key to the provider.
+
+```svelte
+<script lang="ts">
+  import { Geocoder, createGeocodeEarthProvider } from '@allmaps/ui/geocoder'
+
+  let { apiKey }: { apiKey: string } = $props()
+  const providers = $derived([createGeocodeEarthProvider(apiKey)])
+</script>
+
+<Geocoder
+  {providers}
+  onselect={(place) => console.log(place.geometry.coordinates)}
+/>
+```
+
+Results follow provider order and include up to five places per provider.
+For a custom source, implement `PlaceSearchProvider` and give each result a
+unique `properties.id` prefixed with the provider ID. Pass the supplied
+`AbortSignal` to your requests so typing a new query cancels the previous one.
+
+</div>
+<div slot="props">
+
+| Prop             | Behavior                                                                                                                                                                          |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `providers`      | Each provider implements `search(query, signal)` and returns a promise of `GeocoderGeoJsonFeature[]`.                                                                             |
+| `providerLabels` | Map provider IDs to pill text, e.g. `{ ge: 'Geocode Earth' }`. Omitted IDs have no pill. Pass `{}` to hide all pills. By default, names appear when there are multiple providers. |
+| `onselect`       | Receives the selected feature with its point, optional `bbox` and provider metadata.                                                                                              |
+| `label`          | Accessible name and placeholder. Defaults to “Search places”.                                                                                                                     |
+| `open`           | Bind to control the results popup.                                                                                                                                                |
+
+</div>
+</ComponentPage>
