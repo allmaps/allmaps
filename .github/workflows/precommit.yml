@@ -16,21 +16,46 @@ concurrency:
   group: precommit-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  HUSKY: '0'
+  WRANGLER_SEND_METRICS: 'false'
+  TURBO_TELEMETRY_DISABLED: '1'
+
 jobs:
-  precommit:
-    name: Precommit
+  plan:
+    name: Select validation tasks
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      HUSKY: '0'
-      WRANGLER_SEND_METRICS: 'false'
-      TURBO_TELEMETRY_DISABLED: '1'
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-          # The PR merge commit and its first parent cover the whole PR.
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/setup@c9883cc79df532ad1a7b81bf9ab944ceb090d65c # v2.0.0
+        with:
+          install: false
+      - run: pnpm --filter @allmaps/allmaps install --frozen-lockfile
+      - run: node --test scripts/precommit.test.js
+      - id: plan
+        run: node scripts/precommit.js --plan >> "$GITHUB_OUTPUT"
+
+  validation:
+    name: Validate (${{ matrix.name }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -42,15 +67,35 @@ jobs:
       - uses: taiki-e/install-action@wasm-pack
       - run: rustup target add wasm32-unknown-unknown
       - run: pnpm install --frozen-lockfile
-      - uses: actions/cache@v5
+      # Turbo hashes each task's dependencies. A lockfile edit should not
+      # discard every unrelated task. Only publish complete base branch caches.
+      - uses: actions/cache/restore@v5
+        id: turbo
         with:
           path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json', 'tsconfig*.json', 'scripts/**') }}-${{ github.sha }}
+          key: turbo-${{ runner.os }}-${{ hashFiles('turbo.json', 'tsconfig*.json', 'scripts/**') }}-${{ github.sha }}
           restore-keys: |
-            turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'turbo.json', 'tsconfig*.json', 'scripts/**') }}-
-      - name: Test workspace selection
-        run: node --test scripts/precommit.test.js
+            turbo-${{ runner.os }}-${{ hashFiles('turbo.json', 'tsconfig*.json', 'scripts/**') }}-
       - name: Run precommit
+        env:
+          TASKS: ${{ toJSON(matrix.tasks) }}
         run: node scripts/precommit.js
       - name: Check generated documentation and source files
         run: git diff --exit-code HEAD
+      - uses: actions/cache/save@v5
+        if: github.event_name == 'push' && steps.turbo.outputs.cache-hit != 'true'
+        with:
+          path: .turbo/cache
+          key: ${{ steps.turbo.outputs.cache-primary-key }}
+
+  precommit:
+    name: Precommit
+    needs: [plan, validation]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all validation tasks to pass
+        env:
+          PLAN: ${{ needs.plan.result }}
+          VALIDATION: ${{ needs.validation.result }}
+        run: test "$PLAN" = success && test "$VALIDATION" = success
