@@ -10,10 +10,12 @@
   let {
     ref = $bindable(null),
     class: className,
+    size,
     icon,
     children: renderChildren,
     ...rest
   }: WithElementRef<ComponentProps<typeof SelectTrigger>, HTMLButtonElement> & {
+    size?: 'default' | 'sm'
     icon?: Snippet
   } = $props()
 </script>
@@ -24,7 +26,12 @@
     () => ref,
     (node) => (ref = node)
   )}
-  class={['allmaps-ui allmaps-select-trigger', className]}
+  class={[
+    'allmaps-ui allmaps-select-trigger',
+    size === 'sm' &&
+      'pointer-fine:h-(--allmaps-ui-control-height-sm) pointer-fine:px-2 pointer-fine:py-1 pointer-fine:rounded-[5px]',
+    className
+  ]}
 >
   {#snippet children(state)}
     {#if icon}

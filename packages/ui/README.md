@@ -34,6 +34,12 @@ The library build writes the publishable Svelte package to `dist/`.
 
 ## New shared controls
 
+Use `size="sm"` on `Select.Trigger` or `Combobox.Input` to fit a compact
+toolbar. With a fine pointer the height drops from 40px to 32px. Touch
+controls keep the default height.
+
+<img src="./docs/compact-controls.png" width="559" alt="Default and small sizes of the Select and Combobox controls" />
+
 The UI SDK-backed Select is available alongside the existing Allmaps Select:
 
 ```svelte

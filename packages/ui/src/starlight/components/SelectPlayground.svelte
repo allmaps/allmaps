@@ -12,6 +12,7 @@
 
   export function formatUsage({
     selection = { type: 'single', value: 'Map' } as Selection,
+    size = 'default',
     align = 'start',
     disabled = false,
     showIcons = false
@@ -53,7 +54,7 @@
     return svelteExample(
       script,
       `<Select.Root type="${selection.type}" bind:value placeholder="Choose…"${disabled ? ' disabled' : ''}>
-  <Select.Trigger aria-label="Resource">${showIcons ? '\n    {#snippet icon()}{#if SelectedIcon}<SelectedIcon size={16} />{/if}{/snippet}' : ''}
+  <Select.Trigger${size === 'sm' ? ' size="sm"' : ''} aria-label="Resource">${showIcons ? '\n    {#snippet icon()}{#if SelectedIcon}<SelectedIcon size={16} />{/if}{/snippet}' : ''}
     <Select.Value${multiple ? ' maxLabels={1}' : ''} />
   </Select.Trigger>
   <Select.Content align="${align}">
@@ -77,6 +78,7 @@ ${items}
   const triggerId = $props.id()
   let selection = $state<Selection>({ type: 'single', value: 'Map' })
   let align = $state<'start' | 'center' | 'end'>('start')
+  let size = $state<'default' | 'sm'>('default')
   let disabled = $state(false)
   let showIcons = $state(false)
 
@@ -106,6 +108,7 @@ ${items}
         size={16}
       />{/if}{/snippet}
   <Select.Trigger
+    {size}
     id={triggerId}
     icon={showIcons && SelectedIcon ? selectedIcon : undefined}
   >
@@ -124,7 +127,9 @@ ${items}
   </Select.Content>
 {/snippet}
 
-<Playground usage={formatUsage({ selection, align, disabled, showIcons })}>
+<Playground
+  usage={formatUsage({ selection, size, align, disabled, showIcons })}
+>
   {#snippet preview()}
     <div class="grid w-40 max-w-full gap-1.5 text-sm">
       <label for={triggerId}>Resource</label>
@@ -150,6 +155,11 @@ ${items}
     </div>
   {/snippet}
   {#snippet controls()}
+    <PlaygroundSelect
+      label="Size"
+      options={['default', 'sm']}
+      bind:value={size}
+    />
     <PlaygroundSelect
       label="Align"
       options={['start', 'center', 'end']}
