@@ -87,6 +87,20 @@ test('split the real UI task graph without losing consumers or generated docs', 
   assert.equal(jobs.filter((job) => job.name.startsWith('apps-')).length, 3)
 })
 
+test('isolated API tests build the processing worker dependencies', () => {
+  const { tasks } = JSON.parse(
+    execFileSync(
+      'pnpm',
+      ['exec', 'turbo', 'run', '@allmaps/test-apis#test', '--dry=json'],
+      { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }
+    )
+  )
+  const builds = new Set()
+  for (const task of tasks) builds.add(task.taskId)
+  assert.ok(builds.has('@allmaps/analyze#build'))
+  assert.ok(builds.has('@allmaps/prominent-colors#build'))
+})
+
 test('pushes and merge groups run the complete validation', () => {
   for (const event of ['push', 'merge_group']) {
     const output = execFileSync(
