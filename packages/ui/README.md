@@ -322,6 +322,38 @@ loader or imported alongside the image. The screenshot tool provides
 [preparation and highlight documentation](../../tools/screenshots/README.md#preparing-a-page-and-capturing-highlight-targets)
 for the complete workflow and examples.
 
+## IIIF metadata
+
+Use `@allmaps/ui/metadata` to prepare georeferenced maps for display without
+loading a component. For example, given an array of georeferenced maps, you
+can group them and derive a title for the first map.
+
+```ts
+import {
+  getMapsHierarchy,
+  getMapTitleParts,
+  getOrganizationSummary
+} from '@allmaps/ui/metadata'
+
+const hierarchy = getMapsHierarchy(maps)
+const title = getMapTitleParts(maps[0]).join(' — ')
+const summary = getOrganizationSummary(maps)
+```
+
+`getMapsHierarchy` groups images by canvas and manifest. Standalone canvases
+and images stay at the top level. Pass invalid annotations as a second argument
+to group errors with the affected images. Annotations without a resource are
+skipped.
+
+`getMapTitleParts` accepts an optional catalog title and falls back to IIIF
+labels or the annotation identifier. `getOrganizationSummary` accepts a
+selected map ID. Without a selection it returns a common provider or, among
+multiple providers, one covering at least 60% of all maps.
+
+Use `parseRichTextValue` for metadata values containing links, spans or line
+breaks. Render its text and link labels as plain text. Only absolute HTTP,
+HTTPS and mailto links are supported. Unsupported markup falls back to text.
+
 ## Shared map example helpers
 
 `@allmaps/ui/examples/source` provides `exampleCode`, `exampleSource`, and

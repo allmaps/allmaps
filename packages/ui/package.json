@@ -142,6 +142,11 @@
       "svelte": "./dist/otp-input.js",
       "default": "./dist/otp-input.js"
     },
+    "./metadata": {
+      "types": "./dist/metadata.d.ts",
+      "svelte": "./dist/metadata.js",
+      "default": "./dist/metadata.js"
+    },
     "./map-control": {
       "types": "./dist/map-control.d.ts",
       "svelte": "./dist/map-control.js",
@@ -260,6 +265,7 @@
   "dependencies": {
     "@allmaps/annotation": "workspace:^",
     "@allmaps/id": "workspace:^",
+    "@allmaps/iiif-inspector": "workspace:^",
     "@allmaps/iiif-parser": "workspace:^",
     "@allmaps/leaflet": "workspace:^",
     "@allmaps/maplibre": "workspace:^",
