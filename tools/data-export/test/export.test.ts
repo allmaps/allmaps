@@ -146,7 +146,15 @@ test('both modes generate identical tile input and only full writes downloads', 
     DATA_EXPORT_OUTPUT_DIR: tiles
   })
   const filename = 'maps-flattened.geojson'
-  const inputs = [filename, 'maps.ndjson']
+  const inputs = [filename, 'maps.ndjson', 'organizations.json']
+  assert.deepEqual(
+    JSON.parse(await readFile(join(tiles, 'organizations.json'), 'utf8')),
+    [
+      { id: 'org', name: 'Example', slug: 'example', plan: 'supporter' },
+      { id: 'lab', name: 'Lab', slug: 'lab', plan: 'innovator' },
+      { id: 'other', name: 'Other', slug: 'other', plan: null }
+    ]
+  )
   assert.deepEqual((await readdir(tiles)).sort(), inputs)
   const input = await readFile(join(tiles, filename), 'utf8')
   const { features } = JSON.parse(input)
@@ -279,13 +287,23 @@ test('a PMTiles upload leaves the weekly download unchanged', async (t) => {
   await writeFile(join(output, 'maps-bounds.pmtiles'), 'old bounds')
   await writeFile(join(output, 'partner-domains.json'), 'stale')
   await writeFile(join(output, 'maps-filter.json.gz'), 'old index')
+  await writeFile(join(output, 'organizations.json'), '[{"id":"old"}]')
   upload('full')
+  assert.equal(
+    await readFile(join(destination, 'organizations.json'), 'utf8'),
+    '[{"id":"old"}]'
+  )
   assert.ok(!(await readdir(destination)).includes('partner-domains.json'))
   await writeFile(join(output, download), 'temporary input')
   await writeFile(join(output, 'maps.pmtiles'), 'updated')
   await writeFile(join(output, 'maps-bounds.pmtiles'), 'updated bounds')
   await writeFile(join(output, 'maps-filter.json.gz'), 'updated index')
+  await writeFile(join(output, 'organizations.json'), '[]')
   upload('pmtiles')
+  assert.equal(
+    await readFile(join(destination, 'organizations.json'), 'utf8'),
+    '[]'
+  )
   const files = await readdir(destination)
   assert.ok(!files.includes('maps-filter.json.gz'))
   assert.ok(!files.includes('maps-bounds.pmtiles'))

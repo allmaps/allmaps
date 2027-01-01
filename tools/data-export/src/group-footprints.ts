@@ -194,7 +194,6 @@ if (process.argv[1] === import.meta.filename) {
   const collection = JSON.parse(await readFile(process.argv[2], 'utf8'))
   const data = await readTileData(process.argv[3])
   for (const { properties } of collection.features) {
-    if (!properties.isPartner) delete properties.organizationId
     Object.assign(properties, sourceBands(data.get(properties.id)?.counts))
   }
   function* lines() {

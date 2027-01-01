@@ -147,7 +147,7 @@ jobs:
         run: pnpm --filter @allmaps/data-export run pmtiles
       - name: Check generated files
         run: |
-          files=(maps.pmtiles maps.ndjson maps-flattened.geojson)
+          files=(maps.pmtiles organizations.json maps.ndjson maps-flattened.geojson)
           if [[ "$DATA_EXPORT_MODE" == full ]]; then
             files+=(maps.json maps.geojson maps.geojsonl annotations.json domains-counted.json files.json)
           fi

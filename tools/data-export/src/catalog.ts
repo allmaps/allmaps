@@ -120,12 +120,11 @@ export async function appendCatalog(
           hasThumbnail,
           hasAnalysisIssues,
           prominentColor,
+          organizationId,
           resourceId,
           resourceWidth,
           resourceHeight
         } = p
-        // Only partners participate in filtering and aggregate counts.
-        const organizationId = p.isPartner ? p.organizationId : undefined
         const metadata = data.get(id)
         const counts = metadata?.counts
         count(totals, {
@@ -158,7 +157,7 @@ export async function appendCatalog(
             ...counts,
             year,
             area,
-            organizationId: p.organizationId,
+            organizationId,
             organizationName: p.organizationName,
             hasThumbnail,
             hasAnalysisIssues,

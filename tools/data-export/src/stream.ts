@@ -142,6 +142,9 @@ export async function streamMaps({
         await onRow(normalizeExportRow(row))
       }
     }
+    return await client`
+      select id, name, slug, plan from organizations order by lower(name), id
+    `
   } finally {
     await client.end()
   }

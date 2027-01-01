@@ -26,25 +26,31 @@ test('point-only heat input preserves density, outlines and catalog details', as
     [1, 1]
   ]
   const geometry = { type: 'Polygon', coordinates: [ring] }
-  const id = 'https://annotations.allmaps.org/maps/abc'
   const resource = { id: 'https://example.org/image' }
-  const properties = {
-    id,
+  const organizations = ['library', 'partner']
+  const maps = organizations.map((organizationId) => ({
+    id: 'https://annotations.allmaps.org/maps/' + organizationId,
     resourceId: resource.id,
     modified: 1,
     area: 3000,
-    organizationId: 'partner',
-    isPartner: true
-  }
+    organizationId,
+    isPartner: organizationId === 'partner'
+  }))
   await writeFile(
     join(directory, 'maps.ndjson'),
-    JSON.stringify({ id, resource, geoMask: geometry })
+    maps
+      .map(({ id }) => JSON.stringify({ id, resource, geoMask: geometry }))
+      .join('\n')
   )
   await writeFile(
     join(directory, 'maps-flattened.geojson'),
     JSON.stringify({
       type: 'FeatureCollection',
-      features: [{ type: 'Feature', properties, geometry }]
+      features: maps.map((properties) => ({
+        type: 'Feature',
+        properties,
+        geometry
+      }))
     })
   )
   execFileSync('./scripts/pmtiles.sh', {
@@ -61,10 +67,28 @@ test('point-only heat input preserves density, outlines and catalog details', as
     return new VectorTile(new PbfReader(new Uint8Array(tile.data))).layers
   }
   const heat = await layers(0, 0, 0)
-  assert.equal(heat.small_maps.feature(0).properties.organizationId, 'partner')
+  function assertOrganizations(layer: (typeof heat)[string]) {
+    const features = Array.from(
+      { length: layer.length },
+      (_, index) => layer.feature(index).properties
+    )
+    assert.deepEqual(
+      features.map((feature) => feature.organizationId).sort(),
+      organizations
+    )
+    return features
+  }
+  assertOrganizations(heat.small_maps)
   assert.equal(heat.small_map_masks, undefined)
   const outlines = await layers(14, 8237, 8146)
-  assert.equal(outlines.masks_local.feature(0).properties.id, id)
   const catalog = await layers(16, 0, 0)
-  assert.equal(catalog.details.feature(0).properties.id, id)
+  for (const layer of [outlines.masks_local, catalog.details]) {
+    const features = assertOrganizations(layer)
+    for (const { id, organizationId } of maps) {
+      assert.equal(
+        features.find((feature) => feature.id === id)?.organizationId,
+        organizationId
+      )
+    }
+  }
 })
