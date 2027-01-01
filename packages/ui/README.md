@@ -125,6 +125,13 @@ Use `Button` for actions and `Toggle` for options that stay pressed. For a menu
 trigger, import `mapButtonClass` from `@allmaps/ui/map-control` and pass it
 to the trigger’s `class` prop.
 
+### Map pin
+
+`@allmaps/ui/location` exports the decorative `MapPin` and `MapPinShadow`
+SVG components. They accept SVG attributes and default to widths of 32 and 48
+pixels, respectively. Anchor the pin at its bottom center and the shadow at its
+left center. Omit the shadow for an inline icon.
+
 ### User location
 
 `@allmaps/ui/location` provides `LocationState`, the `LocateUser` buttons and
