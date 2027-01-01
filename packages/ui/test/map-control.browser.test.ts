@@ -10,12 +10,37 @@ const { Button } = await import('../src/lib/button.ts')
 const { Toggle } = await import('../src/lib/toggle.ts')
 const { OpacitySlider } = await import('../src/lib/opacity-slider.ts')
 const { MapControl } = await import('../src/lib/map-control.ts')
-const { LocateUser, LocationState } = await import('../src/lib/location.ts')
+const { LocateUser, LocationState, MapPin, MapPinShadow } =
+  await import('../src/lib/location.ts')
 const { UserLocation } = await import('../src/lib/maplibre.ts')
 
 after(() => {
   browserSvelteLoader.deregister()
   dom.window.close()
+})
+
+test('map pins are decorative and accept SVG sizing and styling', async () => {
+  for (const [component, width] of [
+    [MapPin, 32],
+    [MapPinShadow, 48]
+  ] as const) {
+    const target = document.createElement('div')
+    const pin = mount(component, { target })
+    const svg = target.querySelector('svg')!
+    assert.equal(svg.getAttribute('aria-hidden'), 'true')
+    assert.equal(svg.getAttribute('width'), String(width))
+    await unmount(pin)
+
+    const custom = mount(component, {
+      target,
+      props: { width: 'auto', height: 20, class: 'block' }
+    })
+    const resized = target.querySelector('svg')!
+    assert.equal(resized.getAttribute('width'), 'auto')
+    assert.equal(resized.getAttribute('height'), '20')
+    assert.ok(resized.classList.contains('block'))
+    await unmount(custom)
+  }
 })
 
 test('map controls share a named container without losing individual buttons', async () => {
