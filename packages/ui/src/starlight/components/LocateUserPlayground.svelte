@@ -37,6 +37,7 @@ ${
   import { LocateUser, LocationState } from '$lib/location.js'
   import { MapControl } from '$lib/map-control.js'
   import { UserLocation } from '$lib/maplibre.js'
+  import { basemapStyle } from '@allmaps/basemap'
   import { Map, setWorkerUrl } from 'maplibre-gl'
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
   import 'maplibre-gl/dist/maplibre-gl.css'
@@ -78,7 +79,7 @@ ${
       setWorkerUrl(workerUrl)
       const instance = new Map({
         container,
-        style: 'https://tiles.openfreemap.org/styles/positron',
+        style: basemapStyle(),
         center: [4.895, 52.37],
         zoom: 13,
         attributionControl: { compact: true },
