@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack, tick } from 'svelte'
 
+  import * as maplibregl from 'maplibre-gl'
   import { Map as MapLibreMap } from 'maplibre-gl'
 
   import { basemapStyle, addTerrain, removeTerrain } from '@allmaps/basemap'
@@ -165,7 +166,6 @@
 
     if (mapLoaded) {
       if (terrain) {
-        // @ts-expect-error incorrect MapLibre types
         addTerrain(map, maplibregl)
         terrainAdded = true
       } else if (terrainAdded) {
@@ -768,12 +768,10 @@
 
     map = new MapLibreMap({
       container,
-      // @ts-expect-error incorrect MapLibre types
-      style: basemapStyle('en'),
+      style: basemapStyle(),
       maxPitch: 0,
       bearingSnap: 0,
       attributionControl: false,
-      navigationControl: false,
       bounds: bbox,
       fitBoundsOptions: {
         padding: PADDING
