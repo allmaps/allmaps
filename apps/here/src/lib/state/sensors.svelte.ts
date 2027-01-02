@@ -43,15 +43,7 @@ export class SensorsState {
     this.#abortController = new AbortController()
 
     if (browser) {
-      if ('geolocation' in navigator) {
-        this.#watchId = navigator.geolocation.watchPosition(
-          this.#handlePosition.bind(this),
-          this.#handleError.bind(this),
-          positionOptions
-        )
-      } else {
-        this.#errorState.error = new Error('Geolocation API is not available')
-      }
+      this.watchPosition()
 
       if (window.DeviceOrientationEvent) {
         window.addEventListener(
@@ -63,13 +55,36 @@ export class SensorsState {
     }
   }
 
-  #handlePosition(position: GeolocationPosition) {
+  watchPosition() {
+    if (!navigator.geolocation) {
+      this.#errorState.error = new Error('Geolocation API is not available')
+      return
+    }
+
+    this.#clearWatch()
     this.#errorState.geolocationPositionError = undefined
-    this.#position = position
+
+    // Ignore callbacks queued by a previous watch before a retry.
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        if (this.#watchId !== watchId) return
+        this.#errorState.geolocationPositionError = undefined
+        this.#position = position
+      },
+      (error) => {
+        if (this.#watchId !== watchId) return
+        this.#errorState.geolocationPositionError = error
+      },
+      positionOptions
+    )
+    this.#watchId = watchId
   }
 
-  #handleError(err: GeolocationPositionError) {
-    this.#errorState.geolocationPositionError = err
+  #clearWatch() {
+    if (this.#watchId !== undefined) {
+      navigator.geolocation.clearWatch(this.#watchId)
+      this.#watchId = undefined
+    }
   }
 
   #handleDeviceOrientation(event: DeviceOrientationEvent) {
@@ -126,9 +141,7 @@ export class SensorsState {
   }
 
   destroy() {
-    if (this.#watchId !== undefined) {
-      navigator.geolocation.clearWatch(this.#watchId)
-    }
+    this.#clearWatch()
     this.#abortController.abort()
   }
 }

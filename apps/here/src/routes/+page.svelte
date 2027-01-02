@@ -5,20 +5,18 @@
 
   import { blue } from '@allmaps/tailwind'
 
-  import { Loading, Collection } from '@allmaps/ui'
+  import { Collection } from '@allmaps/ui'
 
   import { getTitle, getDescription } from '$lib/shared/head.js'
 
   import { getMapsState } from '$lib/state/maps.svelte.js'
-  import { getSensorsState } from '$lib/state/sensors.svelte.js'
-  import { getErrorState } from '$lib/state/error.svelte.js'
   import { getUiState } from '$lib/state/ui.svelte.js'
 
   import Title from '$lib/components/Title.svelte'
   import Thumbnail from '$lib/components/Thumbnail.svelte'
   import DotsPattern from '$lib/components/DotsPattern.svelte'
   import Footer from '$lib/components/Footer.svelte'
-  import GeolocationError from '$lib/components/GeolocationError.svelte'
+  import NearbyMapsStatus from '$lib/components/NearbyMapsStatus.svelte'
   import Route from '$lib/components/Route.svelte'
 
   import type { PageProps } from './$types.js'
@@ -28,20 +26,7 @@
   let { data }: PageProps = $props()
 
   const mapsState = getMapsState()
-  const sensorsState = getSensorsState()
-  const errorState = getErrorState()
   const uiState = getUiState()
-
-  let waitingForPositionTimeout = $state(false)
-  let waitingForPosition = $derived(
-    !sensorsState.position &&
-      !errorState.geolocationPositionError &&
-      !waitingForPositionTimeout
-  )
-
-  let waitingForFetch = $derived(
-    mapsState.fetchCount === 0 && !waitingForPositionTimeout
-  )
 
   let ogImageUrl = $derived(`${page.url.href}allmaps-here.jpg`)
 
@@ -75,10 +60,6 @@
     if (uiState.mapsScrollTop) {
       setTimeout(() => restoreScrollTop(uiState.mapsScrollTop), 50)
     }
-
-    window.setTimeout(() => {
-      waitingForPositionTimeout = true
-    }, 5000)
   })
 </script>
 
@@ -132,13 +113,7 @@
 
 <section class="bg-blue-200 shrink-0 grow">
   <DotsPattern color={blue}>
-    {#if waitingForPosition || waitingForFetch}
-      <div class="h-full flex items-center justify-center">
-        <div class="bg-white p-2 rounded-xl drop-shadow-sm">
-          <Loading />
-        </div>
-      </div>
-    {:else if mapsState.maps.size > 0}
+    {#if mapsState.mapsFromCoordinates.size > 0}
       <div class="h-full flex flex-col">
         <section
           class="h-full px-3 py-6 flex flex-col gap-6 justify-between
@@ -160,23 +135,8 @@
           <Footer />
         {/if}
       </div>
-    {:else if errorState.geolocationPositionError}
-      <div class="h-full flex items-center justify-center p-2">
-        <GeolocationError />
-      </div>
     {:else}
-      <div class="h-full flex items-center justify-center p-2">
-        <div
-          class="bg-white px-3 py-2 rounded-xl drop-shadow-sm max-w-xs text-center space-y-2"
-        >
-          <p>No maps found around your location.</p>
-          <p class="text-gray-700 italic">
-            You can use <a class="underline" href="https://editor.allmaps.org/"
-              >Allmaps Editor</a
-            > to georeference maps and add them to Allmaps.
-          </p>
-        </div>
-      </div>
+      <NearbyMapsStatus />
     {/if}
   </DotsPattern>
 </section>
