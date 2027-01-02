@@ -55,6 +55,7 @@
   },
   "dependencies": {
     "@allmaps/annotation": "workspace:^",
+    "@allmaps/basemap": "workspace:^",
     "@allmaps/maplibre": "workspace:^",
     "@allmaps/project": "workspace:^",
     "@allmaps/stdlib": "workspace:^",
@@ -65,8 +66,7 @@
     "d3-geo": "catalog:",
     "maplibre-gl": "catalog:",
     "phosphor-svelte": "catalog:",
-    "pmtiles": "catalog:",
-    "protomaps-themes-base": "2.0.0-alpha.5"
+    "pmtiles": "catalog:"
   },
   "devDependencies": {
     "@allmaps/screenshots": "workspace:^",

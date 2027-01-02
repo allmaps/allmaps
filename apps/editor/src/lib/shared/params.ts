@@ -85,7 +85,7 @@ export const searchParams = {
   },
   basemapPresetId: {
     key: 'bg-preset',
-    default: 'protomaps'
+    default: 'survey'
   },
   backgroundGeoreferenceAnnotationUrl: {
     key: 'bg-annotation-url'

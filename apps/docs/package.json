@@ -49,6 +49,7 @@
   },
   "dependencies": {
     "@allmaps/annotation": "workspace:^",
+    "@allmaps/basemap": "workspace:^",
     "@allmaps/id": "workspace:^",
     "@allmaps/iiif-parser": "workspace:^",
     "@allmaps/io": "workspace:^",

@@ -74,17 +74,17 @@
       ready = false
       error = ''
       try {
-        const [maplibre, worker, response, geojsonResponse] = await Promise.all(
-          [
+        const [maplibre, { basemapStyle }, worker, response, geojsonResponse] =
+          await Promise.all([
             import('maplibre-gl'),
+            import('@allmaps/basemap'),
             import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'),
             fetch(annotationUrl, { signal: request.signal }),
             geojsonUrl
               ? fetch(geojsonUrl, { signal: request.signal })
               : undefined,
             import('maplibre-gl/dist/maplibre-gl.css')
-          ]
-        )
+          ])
         if (!response.ok)
           throw new Error('Could not load the Georeference Annotation.')
         const model = createCoordinateExample(await response.json())
@@ -240,7 +240,7 @@
             )
             return { center: new LngLat(...constrained.geographic), zoom }
           },
-          style: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json'
+          style: basemapStyle()
         })
         for (const map of [imageMap, geographicMap]) {
           map.addControl(
@@ -392,7 +392,7 @@
                 source: 'annotations',
                 layout: {
                   'text-field': ['get', 'text'],
-                  'text-font': ['Open Sans Regular'],
+                  'text-font': ['Roboto Regular'],
                   'text-size': 12,
                   'text-max-width': 10,
                   'text-allow-overlap': true

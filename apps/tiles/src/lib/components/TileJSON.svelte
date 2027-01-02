@@ -4,8 +4,6 @@
   import { Map, NavigationControl, AttributionControl } from 'maplibre-gl'
   import { basemapStyle } from '@allmaps/basemap'
 
-  import type { StyleSpecification } from 'maplibre-gl'
-
   import { getUiState } from '$lib/state/ui.svelte.js'
 
   import type { TileJSON } from '$lib/types.js'
@@ -22,8 +20,7 @@
   let container: HTMLDivElement
 
   onMount(() => {
-    // The shared basemap uses a separate version of the style-spec types.
-    const style = basemapStyle('en') as unknown as StyleSpecification
+    const style = basemapStyle()
     style.sources.allmaps = {
       type: 'raster',
       tiles: [tileJson.tiles[0]],

@@ -27,12 +27,14 @@
 
     async function load() {
       try {
-        const [maplibre, worker, response] = await Promise.all([
-          import('maplibre-gl'),
-          import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'),
-          fetch(url, { signal: controller.signal }),
-          import('maplibre-gl/dist/maplibre-gl.css')
-        ])
+        const [maplibre, { basemapStyle }, worker, response] =
+          await Promise.all([
+            import('maplibre-gl'),
+            import('@allmaps/basemap'),
+            import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'),
+            fetch(url, { signal: controller.signal }),
+            import('maplibre-gl/dist/maplibre-gl.css')
+          ])
         if (!response.ok) throw new Error('Could not load the GeoJSON.')
         const geojson: GeojsonFeatureCollection = await response.json()
         if (geojson.type !== 'FeatureCollection' || !geojson.features.length)
@@ -57,7 +59,7 @@
           maxPitch: 0,
           cooperativeGestures: true,
           attributionControl: { compact: true },
-          style: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json'
+          style: basemapStyle()
         })
         map.addControl(
           new NavigationControl({ showCompass: false }),
@@ -98,7 +100,7 @@
               source: 'features',
               layout: {
                 'text-field': ['get', 'text'],
-                'text-font': ['Open Sans Regular'],
+                'text-font': ['Roboto Regular'],
                 'text-size': 13,
                 'text-anchor': 'bottom',
                 'text-offset': [0, -0.7]

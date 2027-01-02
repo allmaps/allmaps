@@ -1,13 +1,8 @@
 <script lang="ts">
   import { onMount, createEventDispatcher } from 'svelte'
 
-  import {
-    Map as MapLibreMap,
-    addProtocol,
-    type Evented,
-    type StyleSpecification
-  } from 'maplibre-gl'
-  import getProtomapsTheme from 'protomaps-themes-base'
+  import { Map as MapLibreMap, addProtocol, type Evented } from 'maplibre-gl'
+  import { basemapStyle } from '@allmaps/basemap'
   import { Protocol } from 'pmtiles'
 
   import { WarpedMapLayer } from '@allmaps/maplibre'
@@ -32,26 +27,7 @@
 
   let container: HTMLElement
 
-  const style: StyleSpecification = {
-    version: 8 as const,
-    glyphs:
-      'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf',
-    sources: {
-      protomaps: {
-        type: 'vector',
-        tiles: [
-          'https://api.protomaps.com/tiles/v3/{z}/{x}/{y}.mvt?key=ca7652ec836f269a'
-        ],
-        maxzoom: 14,
-        attribution:
-          '<a href="https://protomaps.com">Protomaps</a> © <a href="https://openstreetmap.org">OpenStreetMap</a>'
-      }
-    },
-    layers: getProtomapsTheme(
-      'protomaps',
-      'light'
-    ) as unknown as StyleSpecification['layers']
-  }
+  const style = basemapStyle()
 
   $effect(() => {
     if (map && warpedMapLayer && showBasemap) {

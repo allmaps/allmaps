@@ -48,8 +48,7 @@ export function getStyle(basemap: BasemapPreset) {
 }
 
 export function getProtomapsStyle(): StyleSpecification {
-  // @ts-expect-error incorrect MapLibre types
-  return basemapStyle(getCurrentLocale())
+  return basemapStyle({ style: 'survey', lang: getCurrentLocale() })
 }
 
 export function getXyzLayerStyle(

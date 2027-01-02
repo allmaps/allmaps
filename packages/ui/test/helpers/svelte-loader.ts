@@ -14,7 +14,11 @@ export const svelteLoader = registerHooks({
         parentURL: new URL('../../src/lib/index.ts', import.meta.url).href
       }
     }
-    if (specifier.endsWith('?url') || specifier.endsWith('.css')) {
+    if (
+      specifier.endsWith('?url') ||
+      specifier.endsWith('?worker&url') ||
+      specifier.endsWith('.css')
+    ) {
       return {
         url: 'data:text/javascript,export default ' + JSON.stringify(specifier),
         shortCircuit: true

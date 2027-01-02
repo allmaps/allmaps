@@ -55,6 +55,7 @@ export default defineConfig({
       ],
       sidebar: [
         { label: 'Introduction', link: '/' },
+        { label: 'Basemap', link: '/basemap' },
         {
           label: 'Components',
           items: [{ autogenerate: { directory: 'components' } }]

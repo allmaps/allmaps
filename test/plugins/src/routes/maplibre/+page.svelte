@@ -68,8 +68,7 @@
 
     map = new MapLibreMap({
       container,
-      // @ts-expect-error MapLibre types are incompatible
-      style: basemapStyle('en'),
+      style: basemapStyle(),
       maxPitch: 0,
       bearingSnap: 0,
       hash: true,
