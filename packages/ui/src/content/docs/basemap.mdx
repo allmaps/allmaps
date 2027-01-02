@@ -1,6 +1,6 @@
 ---
 title: Basemap
-description: The Allmaps basemap package provides three MapLibre styles for viewing and georeferencing historical maps.
+description: The Allmaps basemap package provides four MapLibre styles for viewing and georeferencing historical maps.
 sections:
   - Playground
   - title: Usage
@@ -63,13 +63,13 @@ In the setup above, use `basemapStyle({ style: 'overlay' })`. Insert the histori
 </div>
 <div slot="options">
 
-| Option             | Effect                                                           |
-| ------------------ | ---------------------------------------------------------------- |
-| `style`            | Choose `'light'` (default), `'survey'` or `'overlay'`.           |
-| `lang`             | Request labels in a language such as `'nl'`. Defaults to `'en'`. |
-| `labels`           | Set to `false` to hide labels.                                   |
-| `tileJson`         | Use a custom TileJSON URL for Protomaps vector tiles.            |
-| `glyphs`, `sprite` | Supply your own glyph URL template or sprite base URL.           |
+| Option             | Effect                                                              |
+| ------------------ | ------------------------------------------------------------------- |
+| `style`            | Choose `'light'` (default), `'classic'`, `'survey'` or `'overlay'`. |
+| `lang`             | Request labels in a language such as `'nl'`. Defaults to `'en'`.    |
+| `labels`           | Set to `false` to hide labels.                                      |
+| `tileJson`         | Use a custom TileJSON URL for Protomaps vector tiles.               |
+| `glyphs`, `sprite` | Supply your own glyph URL template or sprite base URL.              |
 
 For relief, call `addRelief(style)` before passing the style to MapLibre. Try it in the Swiss Alps to see [Mapterhorn](https://mapterhorn.com/) hillshade.
 
