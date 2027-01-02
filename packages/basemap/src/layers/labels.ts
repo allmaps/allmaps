@@ -122,13 +122,6 @@ export function styleLabel(
     }
     layer.paint = {
       ...layer.paint,
-      'text-color': survey
-        ? major
-          ? '#4e595e'
-          : '#606b70'
-        : major
-          ? '#696f72'
-          : '#797d7c',
       'text-halo-color': '#fdfdfa',
       'text-halo-width': 1.5,
       'text-halo-blur': 0.4

@@ -2,9 +2,10 @@
 
 Generate MapLibre styles for viewing and georeferencing historical maps with [Protomaps](https://protomaps.com/) vector tiles.
 
-[Try Light, Survey and Overlay in the interactive basemap guide](https://ui.allmaps.org/basemap) and copy the code for your map.
+[Try Light, Classic, Survey and Overlay in the interactive basemap guide](https://ui.allmaps.org/basemap) and copy the code for your map.
 
 * **Light** is the default for viewing maps. Muted land and water colors keep historical imagery in focus.
+* **Classic** pairs turquoise water with cream land, soft greens and white roads, drawing on the original Allmaps palette.
 * **Survey** emphasizes building outlines, canals, landmarks and street names for finding matching points in Allmaps Editor.
 * **Overlay** draws streets, building outlines and labels above a white background. Insert historical imagery just above the background to see modern features on top.
 
@@ -31,6 +32,7 @@ const map = new Map({
 Choose a style and label language with an options object.
 
 ```js
+const classic = basemapStyle({ style: 'classic' })
 const survey = basemapStyle({ style: 'survey', lang: 'nl' })
 const unlabeled = basemapStyle({ labels: false })
 ```
@@ -87,14 +89,20 @@ MIT
   — preferred label language. Defaults to English
 * `sprite?` (`string`)
   — base URL of the sprite sheet
-* `style?` (`'light' | 'overlay' | 'survey'`)
-  — choose Light (default), Survey or Overlay
+* `style?` (`'classic' | 'light' | 'overlay' | 'survey'`)
+  — choose Light (default), Classic, Survey or Overlay
 * `tileJson?` (`string`)
   — TileJSON URL for the Protomaps vector source
 
 ### `BasemapStyle`
 
-A cartographic style for viewing, georeferencing or overlaying historical maps (`'light' | 'overlay' | 'survey'`).
+A cartographic style for viewing, georeferencing or overlaying historical maps.
+
+###### Type
+
+```ts
+'classic' | 'light' | 'overlay' | 'survey'
+```
 
 ### `addRelief(style)`
 

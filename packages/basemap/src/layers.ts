@@ -10,7 +10,8 @@ export function basemapLayers(
   palette: Palette,
   lang: string
 ): LayerSpecification[] {
-  const { land, building, water, survey } = palette
+  const { land, building, water, style } = palette
+  const survey = style === 'survey'
   const updated: LayerSpecification[] = []
   const administrative: LineLayerSpecification[] = []
   const roadCenters: LineLayerSpecification[] = []
@@ -64,7 +65,7 @@ export function basemapLayers(
       })
     }
     if (layer.type === 'fill' && layer.id === 'landuse_park') {
-      updated.push(...parkLayers(layer, survey))
+      updated.push(...parkLayers(layer, palette))
       continue
     }
     if (layer.type === 'line' && layer.id === 'roads_runway') {
@@ -88,13 +89,17 @@ export function basemapLayers(
       }
     }
     if (layer.type === 'line' && layer['source-layer'] === 'boundaries') {
-      administrative.unshift(...borders(layer))
+      administrative.unshift(...borders(layer, palette.borders))
       if (layer.id === 'boundaries') {
         updated.push({
           ...layer,
           id: 'local_boundaries',
           filter: ['>', 'kind_detail', 4],
-          paint: { ...layer.paint, 'line-color': '#b2b5b4', 'line-width': 0.65 }
+          paint: {
+            ...layer.paint,
+            'line-color': palette.borders.local,
+            'line-width': 0.65
+          }
         })
       }
       continue
@@ -137,8 +142,8 @@ export function basemapLayers(
       // Draw all street centers over their edges to keep junctions open.
       updated.push(
         ...roadCenters,
-        ...regionalHighways(layer.source, survey),
-        ...railLayers(layer, survey)
+        ...regionalHighways(layer.source, style),
+        ...railLayers(layer, palette.rail)
       )
       continue
     }
@@ -146,15 +151,18 @@ export function basemapLayers(
       layer.filter = ['==', 'kind', 'building']
       layer.paint = {
         // Houseboats share the building layer. Let a little water show through.
-        'fill-color': [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          12,
-          survey ? '#dcd7cb' : '#dddedb',
-          14,
-          building
-        ],
+        'fill-color':
+          style === 'classic'
+            ? building
+            : [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                12,
+                survey ? '#dcd7cb' : '#dddedb',
+                14,
+                building
+              ],
         'fill-opacity': [
           'interpolate',
           ['linear'],
@@ -175,7 +183,7 @@ export function basemapLayers(
           13,
           building,
           16,
-          '#b4b8b4'
+          palette.buildingOutline
         ]
       }
       if (survey) {
@@ -208,15 +216,12 @@ export function basemapLayers(
         continue
       }
     }
-    if (layer.id === 'landuse_pedestrian' && layer.type === 'fill') {
-      layer.paint = { 'fill-color': '#f6f7f4' }
-    }
     if (layer.type !== 'line' || !isStreetLayer(layer.id)) {
       updated.push(layer)
       continue
     }
 
-    addStreet(layer, survey, land, updated, roadCenters)
+    addStreet(layer, style, land, updated, roadCenters)
   }
   const firstLabel = updated.findIndex((layer) => layer.type === 'symbol')
   updated.splice(

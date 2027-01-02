@@ -7,11 +7,11 @@ export { overlayLayerId } from './overlay.js'
 export { addRelief, addTerrain, removeTerrain } from './terrain.js'
 
 /** A cartographic style for viewing, georeferencing or overlaying historical maps. */
-export type BasemapStyle = 'light' | 'survey' | 'overlay'
+export type BasemapStyle = 'light' | 'classic' | 'survey' | 'overlay'
 
 /** Settings for generating a MapLibre style. */
 export type BasemapOptions = {
-  /** Choose Light (default), Survey or Overlay. */
+  /** Choose Light (default), Classic, Survey or Overlay. */
   style?: BasemapStyle
   /** Preferred label language. Defaults to English. */
   lang?: string
@@ -65,7 +65,7 @@ export function basemapStyle(
       ? { lang: options, glyphs, sprite, tileJson }
       : options
   const { style = 'light', lang = 'en', labels = true } = settings
-  const palette = style === 'survey' ? palettes.survey : palettes.light
+  const palette = palettes[style === 'overlay' ? 'light' : style]
   const layers = basemapLayers(palette, labels ? lang : '')
   return {
     version: 8,

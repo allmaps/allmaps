@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec'
+import { assert, describe, expect, it } from 'vitest'
+import {
+  createExpression,
+  validateStyleMin
+} from '@maplibre/maplibre-gl-style-spec'
 import { addRelief, basemapStyle, overlayLayerId } from '../src/index.js'
 
-const styles = ['light', 'survey', 'overlay'] as const
+const styles = ['light', 'classic', 'survey', 'overlay'] as const
 
 describe.each(styles)('%s', (style) => {
   it('generates a valid localized style with optional relief', () => {
@@ -19,6 +22,31 @@ describe.each(styles)('%s', (style) => {
       ids.indexOf(style === 'overlay' ? overlayLayerId : 'water')
     )
     expect(basemapStyle({ style }).sources).not.toHaveProperty('mapterhorn')
+  })
+
+  it('distinguishes major road widths at regional zooms', () => {
+    const { layers } = basemapStyle({ style })
+    const road = layers.find((layer) => layer.id === 'roads_major')
+    const edge = layers.find((layer) => layer.id === 'roads_major_edge')
+    assert(road?.type === 'line' && edge?.type === 'line')
+    expect(edge.paint?.['line-gap-width']).toEqual(road.paint?.['line-width'])
+    for (const layer of [road, edge]) {
+      const width = createExpression(layer.paint?.['line-width'], 'line-width')
+      assert(width.result === 'success')
+      const widths = (zoom: number) =>
+        ['trunk', 'primary', 'secondary', 'tertiary'].map((kind) =>
+          width.value.evaluate(
+            { zoom },
+            { type: 2, properties: { kind_detail: kind } }
+          )
+        )
+      const [trunk, primary, secondary, tertiary] = widths(9.5)
+      expect(trunk).toBeGreaterThan(primary)
+      expect(primary).toBeGreaterThan(secondary)
+      expect(secondary).toBeGreaterThan(tertiary)
+      expect(tertiary).toBeGreaterThan(0)
+      expect(new Set(widths(12)).size).toBe(1)
+    }
   })
 
   it('can omit labels without losing geography', () => {
@@ -41,6 +69,16 @@ it('defaults to Light and accepts the legacy language and asset arguments', () =
     sources: { protomaps: { url: tileJson } }
   })
   expect(basemapStyle('fr', glyphs, sprite, tileJson)).toEqual(style)
+})
+
+it('pairs turquoise water with cream land in Classic', () => {
+  const { layers } = basemapStyle({ style: 'classic' })
+  expect(layers.find((layer) => layer.id === 'earth')?.paint).toMatchObject({
+    'fill-color': '#faf6eb'
+  })
+  expect(layers.find((layer) => layer.id === 'water')?.paint).toMatchObject({
+    'fill-color': '#90dce5'
+  })
 })
 
 it('adds building outlines, canals and landmarks in Survey', () => {

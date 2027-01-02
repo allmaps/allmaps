@@ -1,5 +1,10 @@
 import type { LineLayerSpecification } from 'maplibre-gl'
-export function railLayers(layer: LineLayerSpecification, survey: boolean) {
+import type { Palette } from '../colors.js'
+
+export function railLayers(
+  layer: LineLayerSpecification,
+  rail: Palette['rail']
+) {
   const result: LineLayerSpecification[] = []
   for (const main of [false, true]) {
     const track: LineLayerSpecification = {
@@ -26,13 +31,7 @@ export function railLayers(layer: LineLayerSpecification, survey: boolean) {
       ],
       layout: { 'line-join': 'round' },
       paint: {
-        'line-color': survey
-          ? main
-            ? '#a7afad'
-            : '#bcc4bf'
-          : main
-            ? '#d9dcda'
-            : '#dadeda',
+        'line-color': main ? rail.main : rail.local,
         'line-opacity': [
           'interpolate',
           ['linear'],
@@ -54,7 +53,7 @@ export function railLayers(layer: LineLayerSpecification, survey: boolean) {
       id: track.id + '_dashes',
       paint: {
         ...track.paint,
-        'line-color': '#f3f5f2',
+        'line-color': rail.dashes,
         'line-dasharray': [3, 3],
         'line-width': [
           'interpolate',
