@@ -3,6 +3,7 @@ import type {
   StyleSpecification,
   SymbolLayerSpecification
 } from 'maplibre-gl'
+import { placeHalo } from './layers/labels.js'
 import { isStreetLayer } from './layers/roads.js'
 
 /** Insert historical imagery before this layer when using Overlay. */
@@ -69,9 +70,13 @@ export function overlayLayers(
     label.paint = {
       ...layer.paint,
       'text-color': street ? '#414966' : '#232867',
-      'text-halo-color': '#ffffff',
-      'text-halo-width': street ? 1.8 : 2.2,
-      'text-halo-blur': 0.6
+      ...(street
+        ? {
+            'text-halo-color': '#ffffff',
+            'text-halo-width': 1.8,
+            'text-halo-blur': 0.6
+          }
+        : placeHalo('#ffffff'))
     }
     labels.push(label)
   }

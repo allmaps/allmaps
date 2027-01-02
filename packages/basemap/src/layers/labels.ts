@@ -7,6 +7,15 @@ function isCaseExpression(value: unknown): value is ExpressionSpecification {
   return Array.isArray(value) && value[0] === 'case' && value.length >= 4
 }
 
+// Use 80% opacity so relief and heatmaps show through the halo.
+export function placeHalo(background: string) {
+  return {
+    'text-halo-color': background + 'cc',
+    'text-halo-width': 1.5,
+    'text-halo-blur': 1
+  }
+}
+
 export function styleLabel(
   layer: SymbolLayerSpecification,
   survey: boolean,
@@ -18,24 +27,7 @@ export function styleLabel(
   if (layer.id === 'water_waterway_label')
     layer.filter = ['in', 'kind', 'river', 'stream', 'canal']
   if (layer['source-layer'] === 'places') {
-    // The land-colored halo blends into flat areas and masks shadows on slopes.
-    layer.paint = {
-      ...layer.paint,
-      'text-halo-width': [
-        'interpolate',
-        ['linear'],
-        ['zoom'],
-        5,
-        1.5,
-        8,
-        2.2,
-        12,
-        2.2,
-        15,
-        1.5
-      ],
-      'text-halo-blur': 0.7
-    }
+    layer.paint = { ...layer.paint, ...placeHalo(land) }
   }
   if (layer.id === 'places_locality') {
     // Keep the same symbol across tile zooms so towns don't fade out and
