@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { Map, setWorkerUrl } from 'maplibre-gl'
+  import { Map, NavigationControl, setWorkerUrl } from 'maplibre-gl'
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
   import 'maplibre-gl/dist/maplibre-gl.css'
   import {
@@ -9,11 +9,8 @@
     overlayLayerId,
     type BasemapStyle
   } from '@allmaps/basemap'
-  import MinusIcon from 'phosphor-svelte/lib/MinusIcon'
-  import PlusIcon from 'phosphor-svelte/lib/PlusIcon'
   import { Button } from '$lib/button.js'
   import { Checkbox } from '$lib/checkbox.js'
-  import { MapControl } from '$lib/map-control.js'
   import { SegmentedControl } from '$lib/segmented-control.js'
   import { playgroundUsage } from './playground-usage.js'
   import {
@@ -45,6 +42,7 @@
         dragRotate: false,
         attributionControl: { compact: true }
       })
+      instance.addControl(new NavigationControl({ showCompass: false }))
       instance.touchZoomRotate.disableRotation()
       instance
         .getCanvas()
@@ -117,27 +115,6 @@
         The interactive map requires WebGL. You can still change the example
         code using the controls.
       </p>
-    {:else}
-      <div class="absolute top-3 right-3">
-        <MapControl label="Map zoom" orientation="vertical">
-          <Button
-            variant="map"
-            iconOnly
-            aria-label="Zoom in"
-            onclick={() => map?.zoomIn()}
-          >
-            <PlusIcon aria-hidden="true" />
-          </Button>
-          <Button
-            variant="map"
-            iconOnly
-            aria-label="Zoom out"
-            onclick={() => map?.zoomOut()}
-          >
-            <MinusIcon aria-hidden="true" />
-          </Button>
-        </MapControl>
-      </div>
     {/if}
   </div>
   <div

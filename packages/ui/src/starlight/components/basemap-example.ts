@@ -51,7 +51,7 @@ map.on('load', () => {
 })`
     : ''
 
-  return `import { Map, setWorkerUrl } from 'maplibre-gl'
+  return `import { Map, NavigationControl, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { ${imports.join(', ')} } from '@allmaps/basemap'
@@ -65,5 +65,7 @@ const map = new Map({
   center: [${view.center.join(', ')}],
   zoom: ${view.zoom},
   style
-})${imagery}`
+})
+
+map.addControl(new NavigationControl({ showCompass: false }))${imagery}`
 }
