@@ -392,7 +392,7 @@
                 source: 'annotations',
                 layout: {
                   'text-field': ['get', 'text'],
-                  'text-font': ['Open Sans Regular'],
+                  'text-font': ['Roboto Regular'],
                   'text-size': 12,
                   'text-max-width': 10,
                   'text-allow-overlap': true

@@ -30,8 +30,14 @@ export async function addTerrain(
   if (map.getSource('terrain')) return
   const request = Symbol()
   pending.set(map, request)
+  // The insertion layer is ready at style.load. Other sources can still be
+  // loading tiles long after the map's one-time load event.
+  const styleReady =
+    map.getLayer('water') || map.getLayer(overlayLayerId)
+      ? undefined
+      : map.once('style.load')
   const { default: mlcontour } = await import('maplibre-contour')
-  if (!map.isStyleLoaded()) await map.once('load')
+  if (styleReady) await styleReady
   if (pending.get(map) !== request) return
   pending.delete(map)
   const demSource = new mlcontour.DemSource({

@@ -100,7 +100,7 @@
               source: 'features',
               layout: {
                 'text-field': ['get', 'text'],
-                'text-font': ['Open Sans Regular'],
+                'text-font': ['Roboto Regular'],
                 'text-size': 13,
                 'text-anchor': 'bottom',
                 'text-offset': [0, -0.7]
