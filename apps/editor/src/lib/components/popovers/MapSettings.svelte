@@ -12,7 +12,7 @@
   const urlState = getUrlState()
 
   let basemapPresetId = $state<BasemapPresetId>(
-    uiState.basemapPreset.value || 'protomaps'
+    uiState.basemapPreset.value || 'survey'
   )
 
   let backgroundGeoreferenceAnnotationUrl = $state(

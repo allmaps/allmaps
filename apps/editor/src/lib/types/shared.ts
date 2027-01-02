@@ -108,7 +108,7 @@ export type AllmapsPluginItem = {
 }
 
 export type BasemapPresetId =
-  'protomaps' | 'esri-world-topo' | 'esri-world-imagery' | 'osm'
+  'survey' | 'esri-world-topo' | 'esri-world-imagery' | 'osm'
 
 export type BasemapProtomapsPreset = {
   type: 'protomaps'
