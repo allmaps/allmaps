@@ -98,7 +98,6 @@
   <div class="flex flex-wrap items-center justify-between gap-2 p-3">
     <SegmentedControl
       aria-label="Basemap style"
-      class="[&_[data-checked]]:font-bold [&_[data-checked]]:text-foreground"
       items={[
         { value: 'light', label: 'Light' },
         { value: 'survey', label: 'Survey' },
@@ -119,28 +118,26 @@
         code using the controls.
       </p>
     {:else}
-      <MapControl
-        label="Map zoom"
-        orientation="vertical"
-        class="absolute top-3 right-3"
-      >
-        <Button
-          variant="map"
-          iconOnly
-          aria-label="Zoom in"
-          onclick={() => map?.zoomIn()}
-        >
-          <PlusIcon aria-hidden="true" />
-        </Button>
-        <Button
-          variant="map"
-          iconOnly
-          aria-label="Zoom out"
-          onclick={() => map?.zoomOut()}
-        >
-          <MinusIcon aria-hidden="true" />
-        </Button>
-      </MapControl>
+      <div class="absolute top-3 right-3">
+        <MapControl label="Map zoom" orientation="vertical">
+          <Button
+            variant="map"
+            iconOnly
+            aria-label="Zoom in"
+            onclick={() => map?.zoomIn()}
+          >
+            <PlusIcon aria-hidden="true" />
+          </Button>
+          <Button
+            variant="map"
+            iconOnly
+            aria-label="Zoom out"
+            onclick={() => map?.zoomOut()}
+          >
+            <MinusIcon aria-hidden="true" />
+          </Button>
+        </MapControl>
+      </div>
     {/if}
   </div>
   <div
@@ -150,7 +147,6 @@
       {#each Object.entries(locations) as [name, location] (name)}
         <Button
           variant="ghost"
-          class="px-2"
           onclick={() => map?.jumpTo(location)}
           disabled={!map}>{name}</Button
         >
