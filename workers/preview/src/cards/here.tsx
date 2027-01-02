@@ -178,7 +178,7 @@ export async function generateHereCard(
 
   const imageId = parsedMap.resource.id
 
-  const image = await cachedFetch(`${imageId}/info.json`).then((response) =>
+  const image = await cachedFetch(Image.getInfoUrl(imageId)).then((response) =>
     response.json()
   )
   const parsedImage = Image.parse(image)

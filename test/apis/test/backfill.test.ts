@@ -308,7 +308,7 @@ it('paces thumbnails by hostname within and between pages', async ({
     ...messages.slice(2, 100),
     messages[101]
   ])
-  expect(policy.skipped.get('shared.example')).toEqual({
+  expect(policy.summary.get('shared.example')).toMatchObject({
     reason: 'HTTP 429',
     deferred: 2
   })
@@ -383,7 +383,7 @@ it('counts failures per image across metadata and pixels and resets after recove
     fetch.mockResolvedValueOnce(new Response(body))
     await expect(publisher.publish()).rejects.toThrow()
   }
-  expect(policy.skipped.size).toBe(0)
+  expect(policy.defer(host)).toBe(false)
   const timeout = new DOMException('Timed out', 'TimeoutError')
   fetch.mockRejectedValueOnce(timeout)
   await expect(
@@ -396,7 +396,8 @@ it('counts failures per image across metadata and pixels and resets after recove
       )
     })
   ).rejects.toThrow()
-  expect(policy.skipped.get(host)?.reason).toBe('publisher timeout')
+  expect(policy.summary.get(host)?.reason).toBe('publisher timeout')
+  expect(policy.defer(host)).toBe(true)
   expect(new ThumbnailBackfillHosts().defer(host)).toBe(false)
 })
 
@@ -427,11 +428,11 @@ it.for([200, 403])(
       })
     ).toBe(false)
     expect(fetch).toHaveBeenCalledTimes(2)
-    expect(policy.skipped.get(publisher.host)).toEqual({
+    expect(policy.summary.get(publisher.host)).toMatchObject({
       reason: 'publisher challenge',
       deferred: 1
     })
-    expect(policy.skipped.has('library.example')).toBe(false)
+    expect(policy.defer('library.example')).toBe(false)
   }
 )
 
@@ -553,4 +554,105 @@ it('reads, clears and validates the R2 checkpoint', async ({
     'Invalid thumbnail backfill checkpoint'
   )
   await expect(checkpoint.load()).rejects.toThrow('HTTP 403')
+})
+
+it('rotates a scheduled scan and resumes on both sides of the boundary', async ({
+  onTestFinished
+}) => {
+  const { db, close } = await createTestContext()
+  onTestFinished(close)
+  const images = await insertThumbnailPages(db)
+  const pause = vi.spyOn(timers, 'setTimeout').mockResolvedValue(undefined)
+  onTestFinished(() => pause.mockRestore())
+  let saved: string | undefined
+  const checkpoint = {
+    load: async () => saved,
+    save: async (cursor?: string) => {
+      saved = cursor
+    }
+  }
+  const visited: string[] = []
+  const scan = (startAfter: string) =>
+    runBackfill(
+      db,
+      'thumbnails',
+      async (ids) => {
+        visited.push(...ids)
+      },
+      Infinity,
+      { checkpoint, startAfter, deadline: 1 }
+    )
+  expect(await scan(images[100].id)).toBe(1)
+  expect(visited).toEqual([images[101].id])
+  expect(await scan(images[50].id)).toBe(100)
+  expect(await scan(images[50].id)).toBe(1)
+  expect(saved).toBeUndefined()
+  expect(visited.sort()).toEqual(images.map((image) => image.id))
+})
+
+it('separates forbidden images from outages and retries after progressive pauses', async ({
+  onTestFinished
+}) => {
+  const policy = new ThumbnailBackfillHosts()
+  const host = 'iiif.example'
+  const fetch = vi.spyOn(globalThis, 'fetch')
+  let now = Date.now()
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+  onTestFinished(() => {
+    fetch.mockRestore()
+    clock.mockRestore()
+  })
+  async function attempt(status: number, headers?: HeadersInit) {
+    fetch.mockResolvedValueOnce(new Response(null, { status, headers }))
+    const result = policy.publish(async (request) => {
+      await request('https://' + host + '/image', {})
+    })
+    if (status === 200) expect(await result).toBe(true)
+    else await expect(result).rejects.toThrow('HTTP ' + status)
+  }
+  for (const status of [403, 403, 503, 200]) await attempt(status)
+  expect(policy.defer(host)).toBe(false)
+  for (let i = 0; i < 8; i++) await attempt(403)
+  expect(policy.defer(host)).toBe(true)
+  now += 5 * 60000
+  await attempt(200)
+  for (let i = 0; i < 3; i++) await attempt(503)
+  for (const minutes of [5, 15, 60]) {
+    now += minutes * 60000 - 1
+    expect(policy.defer(host)).toBe(true)
+    now++
+    expect(policy.defer(host)).toBe(false)
+    await attempt(503)
+  }
+  now += 86400000
+  expect(policy.defer(host)).toBe(true)
+  expect(policy.summary.get(host)).toEqual({
+    reason: 'HTTP 503',
+    completed: 2,
+    failed: 17,
+    deferred: 5
+  })
+})
+
+it('honors Retry-After for rate limits', async ({ onTestFinished }) => {
+  const policy = new ThumbnailBackfillHosts()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(0)
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(
+      new Response(null, { status: 429, headers: { 'Retry-After': '900' } })
+    )
+  onTestFinished(() => {
+    fetch.mockRestore()
+    clock.mockRestore()
+  })
+  await expect(
+    policy.publish(async (request) => {
+      await request('https://example.org/image', {})
+    })
+  ).rejects.toThrow('HTTP 429')
+  clock.mockReturnValue(899999)
+  expect(policy.defer('example.org')).toBe(true)
+  clock.mockReturnValue(900000)
+  expect(policy.defer('example.org')).toBe(false)
 })

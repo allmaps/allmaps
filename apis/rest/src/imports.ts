@@ -1,3 +1,4 @@
+import { Image } from '@allmaps/iiif-parser'
 import {
   findMatchingSource,
   manifestProcessingTasks
@@ -46,13 +47,8 @@ export async function submit(
 
     // Editor submits the exact document it checksummed. Image POSTs also accept
     // service base URLs, which need not redirect to their information document.
-    if (
-      resourceType === 'image' &&
-      !options.expectedId &&
-      !parsed.pathname.endsWith('/info.json')
-    ) {
-      parsed.pathname = parsed.pathname.replace(/\/$/, '') + '/info.json'
-      url = parsed.href
+    if (resourceType === 'image' && !options.expectedId) {
+      url = Image.getInfoUrl(parsed.href)
     }
     return { type: 'import', resourceType, url, checksum, ...options }
   })

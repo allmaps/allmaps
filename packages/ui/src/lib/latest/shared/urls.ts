@@ -1,3 +1,4 @@
+import { Image } from '@allmaps/iiif-parser'
 import { generateId } from '@allmaps/id'
 
 import type { GeoreferencedMap } from '@allmaps/annotation'
@@ -23,6 +24,6 @@ export async function getUrls(
     viewer: `${viewerBaseUrl.replace(/\/$/, '')}/?url=${encodeURIComponent(
       annotationUrl
     )}&map=${mapId}`,
-    editor: `${editorBaseUrl.replace(/\/$/, '')}/mask?url=${encodeURIComponent(imageUri)}/info.json`
+    editor: `${editorBaseUrl.replace(/\/$/, '')}/mask?url=${encodeURIComponent(Image.getInfoUrl(imageUri))}`
   }
 }

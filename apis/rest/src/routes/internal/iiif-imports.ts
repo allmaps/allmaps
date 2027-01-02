@@ -1,3 +1,4 @@
+import { Image } from '@allmaps/iiif-parser'
 import { t } from 'elysia'
 import { generateId } from '@allmaps/id'
 import { matchesServiceAuthorization } from '@allmaps/api-shared/service-auth'
@@ -25,10 +26,7 @@ export function createIiifImportRoutes(queue?: ProcessingQueue) {
         (body.type === 'image' && expectedId !== params.imageId)
       )
         return error(400, 'Source does not match edited image')
-      const url =
-        body.type === 'image'
-          ? body.uri.replace(/\/$/, '') + '/info.json'
-          : body.uri
+      const url = body.type === 'image' ? Image.getInfoUrl(body.uri) : body.uri
       return submit(
         db,
         queue,

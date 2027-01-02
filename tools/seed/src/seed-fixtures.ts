@@ -94,7 +94,7 @@ export async function createSeedFixtures(fixturePort = ports.iiif) {
       const manifestUri = `${baseUrl}/manifests/3/3/level2/${resource.fixtureId}.json`
       const annotationUri = `${baseUrl}/annotations/images/3/level2/${resource.fixtureId}.json`
       const [imageData, manifestData] = await Promise.all([
-        getIiifFixtureJson(`${uri}/info.json`),
+        getIiifFixtureJson(Image.getInfoUrl(uri)),
         getIiifFixtureJson(manifestUri)
       ])
       const image = Image.parse(imageData)

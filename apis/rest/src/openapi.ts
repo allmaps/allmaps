@@ -1,3 +1,4 @@
+import { Image } from '@allmaps/iiif-parser'
 import { t } from 'elysia'
 
 import {
@@ -99,7 +100,9 @@ export const archiveResponses = {
   404: { description: 'Resource not found.' }
 }
 
-const imageImportExample = { url: apiExamples.lynnImageService + '/info.json' }
+const imageImportExample = {
+  url: Image.getInfoUrl(apiExamples.lynnImageService)
+}
 const manifestImportExample = { url: apiExamples.lynnManifestUrl }
 export const organizationImageImportExample = {
   url: 'https://maps.example.org/iiif/3/atlas-sheet-007/info.json'

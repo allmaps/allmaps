@@ -1,3 +1,4 @@
+import { Image } from '@allmaps/iiif-parser'
 import { parseLanguageString } from '@allmaps/iiif-inspector'
 
 import type { GeoreferencedMap, PartOf, PartOfItem } from '@allmaps/annotation'
@@ -43,7 +44,7 @@ export function labelFromPartOfItem(item: PartOfItem) {
 }
 
 function normalizeIiifResourceId(id: string) {
-  return id.replace(/\/info\.json$/, '').replace(/\/$/, '')
+  return Image.getServiceUrl(id).replace(/\/$/, '')
 }
 
 function isImageServiceCanvas(map: GeoreferencedMap, canvas: PartOfItem) {

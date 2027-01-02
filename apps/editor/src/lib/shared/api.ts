@@ -50,7 +50,7 @@ export async function readImageInfo(
   const uri = selected?.uri ?? requested
   async function read(uri: string) {
     try {
-      return await superFetch(uri.replace(/\/$/, '') + '/info.json', { signal })
+      return await superFetch(Image.getInfoUrl(uri), { signal })
     } catch (error) {
       if (!selected || signal?.aborted) throw error
       const cached = await fetch(

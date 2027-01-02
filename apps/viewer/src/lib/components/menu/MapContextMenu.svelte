@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Image } from '@allmaps/iiif-parser'
   import { DropdownMenu } from 'bits-ui'
   import {
     BringMapsToFront as BringMapsToFrontIcon,
@@ -78,7 +79,7 @@
     if (manifestUri) {
       iiifContent = manifestUri
     } else if (imageUri) {
-      iiifContent = imageUri + '/info.json'
+      iiifContent = Image.getInfoUrl(imageUri)
     } else {
       return undefined
     }

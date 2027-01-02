@@ -51,6 +51,30 @@ type ImageConstructorOptions = {
   parsedCanvas?: CanvasType
 }
 
+function withImageIdentifier(
+  uri: string,
+  transform: (value: string) => string
+) {
+  // Preserve encoded identifiers and signed parameters without reserializing.
+  const [base] = uri.split('#', 1)
+  const index = base.indexOf('?')
+  if (index === -1) return transform(base)
+  const path = base.slice(0, index)
+  const query = base.slice(index + 1)
+  const identifier = /(^|&)iiif=/i.exec(query)
+  if (!identifier) return transform(path) + '?' + query
+  const start = identifier.index + identifier[0].length
+  const next = query.indexOf('&', start)
+  const end = next === -1 ? query.length : next
+  return (
+    path +
+    '?' +
+    query.slice(0, start) +
+    transform(query.slice(start, end)) +
+    query.slice(end)
+  )
+}
+
 function getImageUrlFormat(
   supportedFormats: string[],
   options?: ImageUrlOptions
@@ -390,7 +414,10 @@ export class EmbeddedImage {
       preferredFormats: options?.preferredFormats || this.preferredFormats
     })
 
-    return `${this.uri}/${urlRegion}/${urlSize}/0/${quality}.${format}`
+    return Image.getRequestUrl(
+      this.uri,
+      `${urlRegion}/${urlSize}/0/${quality}.${format}`
+    )
   }
 
   getImageRequest(
@@ -445,6 +472,43 @@ export class Image extends EmbeddedImage {
     if ('sizes' in parsedImage) {
       this.sizes = parsedImage.sizes
     }
+  }
+
+  /**
+   * Returns the info.json URL for a IIIF Image Service or its information document.
+   * @param uri - Image service URI
+   * @returns Image information URL
+   * @static
+   */
+  static getInfoUrl(uri: string) {
+    return Image.getRequestUrl(uri, 'info.json')
+  }
+
+  /**
+   * Appends a IIIF request to a service URI, including IIPImage query identifiers.
+   * @param uri - Image service URI
+   * @param request - Relative Image API request without a leading slash
+   * @returns Image request URL
+   * @static
+   */
+  static getRequestUrl(uri: string, request: string) {
+    return withImageIdentifier(
+      uri,
+      (value) =>
+        value.replace(/\/+$/, '').replace(/\/info\.json$/, '') + '/' + request
+    )
+  }
+
+  /**
+   * Removes the info.json suffix while preserving the service's query parameters.
+   * @param url - Image information URL or service URI
+   * @returns Image service URI
+   * @static
+   */
+  static getServiceUrl(url: string) {
+    return withImageIdentifier(url, (value) =>
+      value.replace(/\/info\.json\/?$/, '')
+    )
   }
 
   /**

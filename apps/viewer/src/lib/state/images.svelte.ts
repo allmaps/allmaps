@@ -198,7 +198,7 @@ export class ImagesState {
 
   async #fetchImageInfoFor(imageId: string) {
     this.#fetchingImageInfoIds.add(imageId)
-    const imageInfoUrl = `${imageId}/info.json`
+    const imageInfoUrl = Image.getInfoUrl(imageId)
 
     try {
       const imageInfo = await fetchImageInfo(imageId)

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Image } from '@allmaps/iiif-parser'
   import { Thumbnail } from '@allmaps/ui'
 
   import { getImageInfoState } from '$lib/state/image-info.svelte.js'
@@ -15,7 +16,7 @@
   let exampleUrl = $derived(
     example.manifestId && example.manifestId.length
       ? example.manifestId
-      : `${example.imageId}/info.json`
+      : Image.getInfoUrl(example.imageId)
   )
 </script>
 

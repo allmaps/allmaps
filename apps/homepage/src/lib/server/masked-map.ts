@@ -1,3 +1,4 @@
+import { Image } from '@allmaps/iiif-parser'
 import { parseAnnotation } from '@allmaps/annotation'
 import { error } from '@sveltejs/kit'
 import { createMaskedMap } from '$lib/masked-map.js'
@@ -29,7 +30,7 @@ export async function loadMaskedMap(
   const serviceUrl = map.resource.id.replace(/\/$/, '')
   // Prepare the partnership brochure's image limits on the server. If service
   // metadata is unavailable, use the annotation's dimensions and fallback limits.
-  const info = await fetch(`${serviceUrl}/info.json`, {
+  const info = await fetch(Image.getInfoUrl(serviceUrl), {
     signal: AbortSignal.timeout(15_000)
   })
     .then(async (response) => {

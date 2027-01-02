@@ -1008,7 +1008,7 @@ export class WarpedMap extends EventTarget {
           {
             mapIds: [this.mapId],
             imageId: resourceId,
-            imageInfoUrl: `${resourceId}/info.json`,
+            imageInfoUrl: Image.getInfoUrl(resourceId),
             ...errorData
           },
           WarpedMapEventType.IMAGEINFOFETCHERROR

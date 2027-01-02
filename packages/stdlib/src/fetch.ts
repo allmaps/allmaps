@@ -1,3 +1,4 @@
+import { Image } from '@allmaps/iiif-parser'
 import type { FetchFn } from '@allmaps/types'
 
 export type ResourceFetchErrorKind = 'network-or-cors' | 'http'
@@ -156,7 +157,7 @@ export async function fetchImageInfo(
   init?: RequestInit,
   fetchFn?: FetchFn
 ) {
-  return await fetchJson(`${imageUri}/info.json`, init, fetchFn)
+  return await fetchJson(Image.getInfoUrl(imageUri), init, fetchFn)
 }
 
 export async function fetchImageBitmap(

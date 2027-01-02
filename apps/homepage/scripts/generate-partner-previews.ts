@@ -1,3 +1,4 @@
+import { Image } from '@allmaps/iiif-parser'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -45,7 +46,9 @@ async function preparePreview(
     request(annotationUrl).then((response) => response.json()),
     selection.previewImageUrl
       ? Promise.resolve({})
-      : request(`${serviceUrl}/info.json`).then((response) => response.json())
+      : request(Image.getInfoUrl(serviceUrl)).then((response) =>
+          response.json()
+        )
   ])
   const maps = parseAnnotation(annotation)
   if (maps.length !== 1) {

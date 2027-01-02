@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Image } from '@allmaps/iiif-parser'
   import { onDestroy, untrack } from 'svelte'
   import FileImage from 'phosphor-svelte/lib/FileImageIcon'
   import ArrowUpRight from 'phosphor-svelte/lib/ArrowUpRightIcon'
@@ -296,7 +297,7 @@
               {/if}
               <a
                 class="text-[color:#ff56ba] inline-flex items-center gap-1 text-xs no-underline whitespace-nowrap hover:underline hover:[text-underline-offset:3px] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[color:#ff56ba] focus-visible:outline-offset-[3px]"
-                href={`${image.url}/info.json`}
+                href={Image.getInfoUrl(image.url)}
                 target="_blank"
                 rel="noreferrer"
                 aria-label={`IIIF details for ${image.filename}`}

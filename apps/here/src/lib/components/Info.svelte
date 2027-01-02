@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Image } from '@allmaps/iiif-parser'
   import {
     ArrowSquareOutIcon,
     CalendarIcon,
@@ -55,7 +56,7 @@
   )
   let editorUrl = $derived(
     `https://editor.allmaps.org/images?url=${encodeURIComponent(
-      `${map.resource.id}/info.json`
+      Image.getInfoUrl(map.resource.id)
     )}`
   )
 

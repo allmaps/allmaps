@@ -1197,6 +1197,47 @@ unknown
 Array<TileZoomLevel>
 ```
 
+### `Image.getInfoUrl(uri)`
+
+Returns the info.json URL for a IIIF Image Service or its information document.
+
+###### Parameters
+
+* `uri` (`string`)
+  * Image service URI
+
+###### Returns
+
+Image information URL (`string`).
+
+### `Image.getRequestUrl(uri, request)`
+
+Appends a IIIF request to a service URI, including IIPImage query identifiers.
+
+###### Parameters
+
+* `uri` (`string`)
+  * Image service URI
+* `request` (`string`)
+  * Relative Image API request without a leading slash
+
+###### Returns
+
+Image request URL (`string`).
+
+### `Image.getServiceUrl(url)`
+
+Removes the info.json suffix while preserving the service's query parameters.
+
+###### Parameters
+
+* `url` (`string`)
+  * Image information URL or service URI
+
+###### Returns
+
+Image service URI (`string`).
+
 ### `Image.parse(iiifImage, parseOptions)`
 
 Parses a IIIF image and returns an [Image](#new-imageparsedimage-options) containing the parsed version
