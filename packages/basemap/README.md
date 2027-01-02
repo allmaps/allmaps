@@ -2,7 +2,7 @@
 
 Generate MapLibre styles for viewing and georeferencing historical maps with [Protomaps](https://protomaps.com/) vector tiles.
 
-![Allmaps Light, Survey and Overlay showing the same streets in Amsterdam](https://github.com/allmaps/allmaps/blob/develop/packages/basemap/example.webp?raw=true)
+[Try Light, Survey and Overlay in the interactive basemap guide](https://ui.allmaps.org/basemap) and copy the code for your map.
 
 * **Light** is the default for viewing maps. Muted land and water colors keep historical imagery in focus.
 * **Survey** emphasizes building outlines, canals, landmarks and street names for finding matching points in Allmaps Editor.

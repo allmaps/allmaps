@@ -1,0 +1,61 @@
+---
+title: Basemap
+description: Explore Allmaps Light, Survey and Overlay and use them in a MapLibre map.
+---
+
+import BasemapPlayground from '../../starlight/components/BasemapPlayground.svelte'
+import UsageCode from '../../starlight/components/UsageCode.astro'
+import { formatUsage } from '../../starlight/components/basemap-example'
+
+Switch between the three styles from `@allmaps/basemap` to see how they draw the same place. Try **Relief** in the Swiss Alps or **Overlay** in Amsterdam.
+
+<BasemapPlayground client:load />
+
+## Choose a style
+
+- **Light** keeps the focus on your map. Its muted colors and white roads give historical imagery a quiet background. This is the default when you call `basemapStyle()`.
+- **Survey** helps you find control points in Allmaps Editor. Look for building corners, narrow canals, landmarks and street names.
+- **Overlay** draws modern roads, building outlines and labels above a historical map. Turn off **Historical Amsterdam** to see the features against white.
+
+## Use with MapLibre
+
+Install the packages and give the map a container with a height.
+
+```sh
+pnpm add @allmaps/basemap maplibre-gl
+```
+
+```html
+<div id="map" style="height: 400px"></div>
+```
+
+The example below uses Vite to load the MapLibre worker. The code follows your style, controls and map position.
+
+<UsageCode live language="javascript" title="JavaScript" code={formatUsage()} />
+
+## Labels and relief
+
+Labels use English by default. Pass a language code to request local translations, or set `labels: false` to hide labels. Call `addRelief` before passing the style to MapLibre to add [Mapterhorn](https://mapterhorn.com/) hillshade.
+
+```js
+import { addRelief, basemapStyle } from '@allmaps/basemap'
+
+const style = basemapStyle({ style: 'survey', lang: 'nl' })
+addRelief(style)
+```
+
+## Place a historical map underneath
+
+With Overlay, pass `overlayLayerId` as the second argument to `map.addLayer`. This places a raster or custom layer between the white background and the modern features. For example, if you already have a [WarpedMapLayer](https://github.com/allmaps/allmaps/tree/develop/packages/maplibre), add it once the map loads.
+
+```js
+import { overlayLayerId } from '@allmaps/basemap'
+
+map.on('load', () => {
+  map.addLayer(warpedMapLayer, overlayLayerId)
+})
+```
+
+The preview uses [a georeferenced map of Amsterdam](https://viewer.allmaps.org/?url=https://annotations.allmaps.org/maps/eaa990689f45a090) from the Universiteitsbibliotheek van Amsterdam. Outside the historical map's bounds, Overlay shows a white background.
+
+See the [basemap API reference](https://github.com/allmaps/allmaps/tree/develop/packages/basemap#api) for custom tile sources, fonts and sprites.
