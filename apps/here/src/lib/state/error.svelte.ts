@@ -46,13 +46,6 @@ export class ErrorState {
   get geolocationPositionError() {
     return this.#geolocationPositionError
   }
-
-  get userHasDeniedGeolocation() {
-    return this.#geolocationPositionError &&
-      this.#geolocationPositionError.code === 1
-      ? true
-      : false
-  }
 }
 
 export function setErrorState() {

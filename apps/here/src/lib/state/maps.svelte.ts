@@ -32,7 +32,7 @@ export class MapsState {
   #fetchCount = $state(0)
   #loading = $state(false)
 
-  #lastPosition = $state<GeolocationPosition>()
+  #lastPosition: GeolocationPosition | undefined
 
   #mapsFromCoordinates = $state<SvelteMap<string, GeoreferencedMap>>(
     new SvelteMap()
@@ -100,11 +100,11 @@ export class MapsState {
         }
       }
 
-      this.fetchMapsFromCoordinates(newPosition).catch(
-        (err) => (errorState.error = err)
-      )
-
-      this.#lastPosition = newPosition
+      this.fetchMapsFromCoordinates(newPosition).catch((err) => {
+        if (this.#lastPosition === newPosition) {
+          errorState.error = err
+        }
+      })
     })
   }
 
@@ -117,6 +117,7 @@ export class MapsState {
   }
 
   async fetchMapsFromCoordinates(position: GeolocationPosition) {
+    this.#lastPosition = position
     this.#loading = true
 
     const {
@@ -131,6 +132,10 @@ export class MapsState {
     const annotations = await fetchJson(url, {
       credentials: getMapQueryCredentials(this.#limit)
     })
+
+    // A newer position may have started another search while this one ran.
+    if (this.#lastPosition !== position) return
+
     const maps = parseAnnotation(annotations)
 
     this.#mapsFromCoordinates = new SvelteMap(
@@ -139,7 +144,6 @@ export class MapsState {
 
     this.#fetchCount += 1
     this.#loading = false
-    this.#lastPosition = position
 
     // Reset scroll position when new maps are loaded
     this.#uiState.mapsScrollTop = 0

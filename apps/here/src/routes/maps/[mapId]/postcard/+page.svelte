@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getSensorsState } from '$lib/state/sensors.svelte.js'
   import { getErrorState } from '$lib/state/error.svelte.js'
+  import GeolocationError from '$lib/components/GeolocationError.svelte'
 
   import { positionToGeoJsonPoint } from '$lib/shared/position.js'
   import { coordinatesToGeoJsonPoint } from '$lib/shared/geojson.js'
@@ -45,13 +46,8 @@
       />
     {/snippet}
   </Popover> -->
-{:else if errorState.geolocationPositionError}
-  <div
-    class="bg-red border-white border-3 text-white text-sm rounded-4xl
-          min-w-0 shrink px-3 py-1 place-self-end shadow-lg text-center"
-  >
-    Enable location services in your browser to see your location.
-  </div>
+{:else if !sensorsState.position && errorState.geolocationPositionError}
+  <GeolocationError error={errorState.geolocationPositionError} compact />
 {:else}
   <div></div>
 {/if}

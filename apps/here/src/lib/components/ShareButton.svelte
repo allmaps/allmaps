@@ -6,6 +6,7 @@
   import { getSensorsState } from '$lib/state/sensors.svelte.js'
   import { getResourceTransformerState } from '$lib/state/resource-transformer.svelte.js'
   import { getErrorState } from '$lib/state/error.svelte.js'
+  import GeolocationError from '$lib/components/GeolocationError.svelte'
 
   import { createRouteUrl, getFrom } from '$lib/shared/router.js'
   import { getAllmapsId } from '$lib/shared/ids.js'
@@ -62,12 +63,7 @@
     {/if}
   </div>
 {:else if errorState.geolocationPositionError}
-  <div
-    class="bg-red border-white border-3 text-white text-sm rounded-4xl
-          min-w-0 shrink px-3 py-1 place-self-end shadow-lg text-center"
-  >
-    Enable location services in your browser to see your location.
-  </div>
+  <GeolocationError error={errorState.geolocationPositionError} compact />
 {:else}
   <div></div>
 {/if}
