@@ -22,6 +22,14 @@ test('basemap controls update the example even without WebGL', async (t) => {
   const agent = createAgent()
   await tick()
   assert.match(get(playgroundUsage), /style: 'light'/)
+  const classic = await agent.act({
+    steps: [{ ref: 'Basemap style', action: 'setValue', args: ['classic'] }]
+  })
+  assert.ok(classic.ok, classic.error?.message)
+  await tick()
+  assert.match(get(playgroundUsage), /style: 'classic'/)
+  assert.match(document.body.textContent, /turquoise water/)
+
   const survey = await agent.act({
     steps: [
       { ref: 'Basemap style', action: 'setValue', args: ['survey'] },

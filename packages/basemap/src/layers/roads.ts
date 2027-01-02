@@ -3,12 +3,15 @@ import type {
   LayerSpecification,
   LineLayerSpecification
 } from 'maplibre-gl'
+import type { Palette } from '../colors.js'
 
 type Width = NonNullable<LineLayerSpecification['paint']>['line-width']
 
 const lightStreets = {
   surface: '#ffffff',
   edge: '#d0d4d1',
+  highwayEdge: '#c8ceca',
+  highwayMidpoint: '#afb7b4',
   regionalHighway: '#899896',
   regionalMajor: '#9eaaa7',
   regionalMinor: '#c0c8c5',
@@ -19,6 +22,7 @@ const lightStreets = {
 const surveyStreets = {
   ...lightStreets,
   edge: '#afb7b4',
+  highwayEdge: '#afb7b4',
   regionalHighway: '#7d8f8c',
   regionalMajor: '#909f9c',
   regionalMinor: '#a3afac',
@@ -26,11 +30,28 @@ const surveyStreets = {
   tunnel: '#d2d6d3'
 }
 
+const streets = {
+  light: lightStreets,
+  survey: surveyStreets,
+  classic: {
+    ...lightStreets,
+    edge: '#d8d1c2',
+    highwayEdge: '#c2b9a5',
+    highwayMidpoint: '#958a74',
+    regionalHighway: '#a59c88',
+    regionalMajor: '#a59c88',
+    regionalMinor: '#d8d1c2',
+    path: '#c9c4b1',
+    tunnel: '#ded9cb'
+  }
+}
+
 export function regionalHighways(
   source: string,
-  survey: boolean
+  style: Palette['style']
 ): LineLayerSpecification[] {
-  const streetColors = survey ? surveyStreets : lightStreets
+  const survey = style === 'survey'
+  const streetColors = streets[style]
   // Motorways often continue as trunk roads through towns. At this scale
   // draw the entire route together, including ramps, bridges and tunnels.
   const highway: LineLayerSpecification = {
@@ -89,9 +110,9 @@ export function regionalHighways(
           ['linear'],
           ['zoom'],
           4,
-          survey ? streetColors.edge : '#c8ceca',
-          6.5,
-          '#afb7b4',
+          streetColors.highwayEdge,
+          style === 'classic' ? 6 : 6.5,
+          streetColors.highwayMidpoint,
           8,
           streetColors.regionalHighway
         ],
@@ -121,6 +142,27 @@ export function isStreetLayer(id: string) {
   )
 }
 
+// Protomaps groups trunk through tertiary roads together. Scale both the
+// center and the casing so smaller routes don't crowd regional maps.
+function regionalWidth(
+  trunk: number,
+  primary: number,
+  secondary: number,
+  tertiary: number
+): ExpressionSpecification {
+  return [
+    'match',
+    ['get', 'kind_detail'],
+    ['primary', 'primary_link'],
+    primary,
+    ['secondary', 'secondary_link'],
+    secondary,
+    ['tertiary', 'tertiary_link'],
+    tertiary,
+    trunk
+  ]
+}
+
 function roadWidth(major: boolean, service: boolean): Width {
   return [
     'interpolate',
@@ -131,9 +173,9 @@ function roadWidth(major: boolean, service: boolean): Width {
     7,
     major ? 0.6 : service ? 0.375 : 0.4,
     8,
-    major ? 1.05 : service ? 0.52 : 0.58,
+    major ? regionalWidth(1.05, 0.86, 0.7, 0.6) : service ? 0.52 : 0.58,
     9.5,
-    major ? 1.62 : service ? 0.67 : 0.79,
+    major ? regionalWidth(1.62, 1.3, 0.93, 0.65) : service ? 0.67 : 0.79,
     12,
     major ? 2.16 : service ? 1.14 : 1.44,
     // Rejoin the original street-level widths by zoom 14.
@@ -150,12 +192,13 @@ function roadWidth(major: boolean, service: boolean): Width {
 
 export function addStreet(
   layer: LineLayerSpecification,
-  survey: boolean,
+  style: Palette['style'],
   land: string,
   updated: LayerSpecification[],
   roadCenters: LineLayerSpecification[]
 ) {
-  const streetColors = survey ? surveyStreets : lightStreets
+  const streetColors = streets[style]
+  const classic = style === 'classic'
   const bridge = layer.id.includes('bridges')
   const tunnel = layer.id.includes('tunnels')
   const highway = layer.id.includes('highway')
@@ -233,29 +276,31 @@ export function addStreet(
   const width = roadWidth(major, path || layer.id.endsWith('service'))
   layer.paint = {
     'line-width': width,
-    'line-color': tunnel
-      ? major
-        ? [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            12,
-            '#acb4b1',
-            14,
-            streetColors.tunnel
-          ]
-        : streetColors.tunnel
-      : [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          major ? 7 : 8,
-          streetColors.edge,
-          major ? 8 : 11,
-          streetColors.surface
-        ]
+    'line-color': tunnel ? streetColors.tunnel : streetColors.surface
+  }
+  if (!classic && !tunnel) {
+    layer.paint['line-color'] = [
+      'interpolate',
+      ['linear'],
+      ['zoom'],
+      major ? 7 : 8,
+      streetColors.edge,
+      major ? 8 : 11,
+      streetColors.surface
+    ]
   }
   if (tunnel) {
+    if (!classic && major) {
+      layer.paint['line-color'] = [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        12,
+        '#acb4b1',
+        14,
+        streetColors.tunnel
+      ]
+    }
     updated.push(layer)
     return
   }
@@ -269,19 +314,22 @@ export function addStreet(
     id: layer.id + '_edge',
     layout: { 'line-join': 'round', 'line-cap': bridge ? 'butt' : 'round' },
     paint: {
-      'line-color': [
-        'interpolate',
-        ['linear'],
-        ['zoom'],
-        7,
-        streetColors.edge,
-        8,
-        regionalEdge,
-        12,
-        regionalEdge,
-        14,
-        streetColors.edge
-      ],
+      'line-color':
+        classic && !major
+          ? streetColors.edge
+          : [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              classic ? 6 : 7,
+              streetColors.edge,
+              8,
+              regionalEdge,
+              12,
+              regionalEdge,
+              classic ? 15 : 14,
+              streetColors.edge
+            ],
       'line-gap-width': width,
       'line-width': [
         'interpolate',
@@ -290,9 +338,9 @@ export function addStreet(
         7,
         0,
         8,
-        major ? 0.62 : 0,
+        major ? regionalWidth(0.62, 0.5, 0.35, 0.2) : 0,
         9.5,
-        major ? 0.75 : 0.2,
+        major ? regionalWidth(0.75, 0.6, 0.42, 0.27) : 0.2,
         12,
         highway ? 0.9 : major ? 0.78 : 0.5,
         14,

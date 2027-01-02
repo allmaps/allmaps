@@ -2,32 +2,34 @@ import type {
   FillLayerSpecification,
   LineLayerSpecification
 } from 'maplibre-gl'
+import type { Palette } from '../colors.js'
+
 export function parkLayers(
   layer: FillLayerSpecification,
-  survey: boolean
+  palette: Palette
 ): FillLayerSpecification[] {
   // Gardens include residential courtyards. Let the underlying land or park show through.
   const vegetation = [
     {
       id: 'lawns',
       kinds: ['grass', 'grassland', 'meadow'],
-      color: survey ? '#dcefe5' : '#e3e9e6'
+      color: palette.vegetation.lawn
     },
     {
       id: 'orchards_and_scrub',
       kinds: ['orchard', 'scrub'],
-      color: survey ? '#d2e7dc' : '#dce4e0'
+      color: palette.vegetation.scrub
     },
     {
       id: 'woods',
       kinds: ['wood', 'forest'],
-      color: survey ? '#c9ddd2' : '#d5ded9'
+      color: palette.vegetation.woods
     }
   ]
   return [
     {
       ...layer,
-      paint: { ...layer.paint, 'fill-color': survey ? '#eaf5ef' : '#ecf0ee' },
+      paint: { ...layer.paint, 'fill-color': palette.vegetation.park },
       filter: [
         'in',
         'kind',
@@ -42,6 +44,21 @@ export function parkLayers(
     {
       ...layer,
       id: 'other_landcover',
+      paint:
+        palette.style === 'classic'
+          ? {
+              ...layer.paint,
+              'fill-color': [
+                'match',
+                ['get', 'kind'],
+                'sand',
+                palette.protomaps.beach,
+                'glacier',
+                palette.landcover.glacier,
+                palette.protomaps.industrial
+              ]
+            }
+          : layer.paint,
       filter: [
         'in',
         'kind',
@@ -114,7 +131,8 @@ export function airportLines(
 }
 
 export function borders(
-  layer: LineLayerSpecification
+  layer: LineLayerSpecification,
+  colors: Palette['borders']
 ): LineLayerSpecification[] {
   const country = layer.id === 'boundaries_country'
   const border: LineLayerSpecification = {
@@ -124,7 +142,7 @@ export function borders(
       : ['all', ['>', 'kind_detail', 2], ['<=', 'kind_detail', 4]],
     layout: { 'line-join': 'round' },
     paint: {
-      'line-color': country ? '#898a94' : '#9e9fa8',
+      'line-color': country ? colors.country : colors.region,
       'line-width': [
         'interpolate',
         ['linear'],
@@ -156,7 +174,7 @@ export function borders(
     paint: {
       ...border.paint,
       'line-opacity': 0.65,
-      'line-color': '#f9faf7',
+      'line-color': colors.halo,
       'line-gap-width': border.paint?.['line-width'],
       'line-width': 0.8
     }

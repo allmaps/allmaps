@@ -18,6 +18,8 @@
   const descriptions = {
     light:
       'Light uses muted colors and white roads to keep historical imagery in focus.',
+    classic:
+      'Classic brings back the original Allmaps palette with turquoise water, cream land and soft greens.',
     survey:
       'Survey highlights building corners, canals and landmarks to help you place control points.',
     overlay:
@@ -86,15 +88,18 @@
   class="not-content overflow-hidden rounded-xl border border-border font-allmaps-ui text-foreground"
 >
   <div class="flex flex-wrap items-center justify-between gap-2 p-3">
-    <SegmentedControl
-      aria-label="Basemap style"
-      items={[
-        { value: 'light', label: 'Light' },
-        { value: 'survey', label: 'Survey' },
-        { value: 'overlay', label: 'Overlay' }
-      ]}
-      bind:value={style}
-    />
+    <div class="max-w-full overflow-x-auto">
+      <SegmentedControl
+        aria-label="Basemap style"
+        items={[
+          { value: 'light', label: 'Light' },
+          { value: 'classic', label: 'Classic' },
+          { value: 'survey', label: 'Survey' },
+          { value: 'overlay', label: 'Overlay' }
+        ]}
+        bind:value={style}
+      />
+    </div>
     <div class="flex flex-wrap items-center gap-x-4">
       <Checkbox bind:checked={labels}>Labels</Checkbox>
       <Checkbox bind:checked={relief}>Relief</Checkbox>
