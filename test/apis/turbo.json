@@ -2,6 +2,7 @@
   "extends": ["//"],
   "tasks": {
     "test": {
+      "dependsOn": ["build", "@allmaps/processing#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/tools/apis/src/**",
