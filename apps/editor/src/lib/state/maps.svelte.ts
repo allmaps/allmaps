@@ -16,10 +16,12 @@ import {
   isReplaceInstruction
 } from '$lib/shared/json1-operations.js'
 import {
+  getCompleteGcps,
   getIncompleteGcps,
   toDbMap3s,
   isGcpComplete
 } from '$lib/shared/maps.js'
+import { getTransformationGcpMinimum } from '$lib/shared/analyze.js'
 
 import { MapsEvents } from '$lib/shared/maps-events.js'
 
@@ -557,6 +559,15 @@ export class MapsState extends MapsEventTarget {
 
   get incompleteGcps() {
     return this.#incompleteGcps
+  }
+
+  get canSyncViews() {
+    const map = this.activeMap
+    return (
+      !!map &&
+      getCompleteGcps(map).length >=
+        getTransformationGcpMinimum(map.transformation)
+    )
   }
 
   disconnect() {

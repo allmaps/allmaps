@@ -33,6 +33,7 @@
     getFullMapId
   } from '$lib/shared/maps.js'
   import { MapsEvents } from '$lib/shared/maps-events.js'
+  import { syncViews } from '$lib/shared/sync-views.js'
   import { UiEvents } from '$lib/shared/ui-events.js'
   import {
     idStrategy,
@@ -50,6 +51,7 @@
   import type { LngLatBoundsLike } from 'maplibre-gl'
 
   import type { GcpTransformer } from '@allmaps/transform'
+  import type { WarpedMapLayer } from '@allmaps/maplibre'
   import type { Bbox } from '@allmaps/types'
 
   import Resource from '$lib/components/maplibre/Resource.svelte'
@@ -80,6 +82,8 @@
 
   let resourceMap = $state.raw<MapLibreMap>()
   let geoMap = $state.raw<MapLibreMap>()
+  let geoLayer = $state.raw<WarpedMapLayer>()
+  let renderedMapIds = $state<string[]>([])
 
   let resourceTransformer = $state.raw<GcpTransformer>()
   let resourceWarpedMapLayerBounds = $state.raw<LngLatBoundsLike>()
@@ -273,18 +277,28 @@
       )
       const geoGcpFeature = geoDraw?.getSnapshotFeature(event.detail.gcpId)
 
+      // A complete GCP has its own target in each pane, even when the fit is inexact.
+      const eventData = {
+        pairedMove: !!(resourceGcpFeature && geoGcpFeature)
+      }
       if (resourceGcpFeature) {
-        resourceMap?.flyTo({
-          center: resourceGcpFeature.geometry.coordinates as Point,
-          duration: MAPLIBRE_FIT_BOUNDS_DURATION
-        })
+        resourceMap?.flyTo(
+          {
+            center: resourceGcpFeature.geometry.coordinates as Point,
+            duration: MAPLIBRE_FIT_BOUNDS_DURATION
+          },
+          eventData
+        )
       }
 
       if (geoGcpFeature) {
-        geoMap?.flyTo({
-          center: geoGcpFeature.geometry.coordinates as Point,
-          duration: MAPLIBRE_FIT_BOUNDS_DURATION
-        })
+        geoMap?.flyTo(
+          {
+            center: geoGcpFeature.geometry.coordinates as Point,
+            duration: MAPLIBRE_FIT_BOUNDS_DURATION
+          },
+          eventData
+        )
       }
     } else if (event.detail.type === 'map') {
       const map = mapsState.getMapById(event.detail.mapId)
@@ -295,42 +309,32 @@
     }
   }
 
+  function getDrawBounds(draw: TerraDraw) {
+    return combineBboxes(
+      ...draw.getSnapshot().map((feature) => computeBbox(feature.geometry))
+    )
+  }
+
   function handleZoomToExtent() {
-    if (resourceMap && resourceDraw) {
-      const resourceFeatures = resourceDraw.getSnapshot()
+    const resourceBbox = resourceDraw && getDrawBounds(resourceDraw)
+    const resourceBounds =
+      resourceDraw && (resourceBbox ?? resourceWarpedMapLayerBounds)
+    const geoBounds = geoDraw && getDrawBounds(geoDraw)
 
-      const bboxes = resourceFeatures.map((feature) =>
-        computeBbox(feature.geometry)
+    // Each pane needs its own scale to fit the points, e.g. on a rotated map.
+    const eventData = { pairedMove: !!(resourceBounds && geoBounds) }
+    const options = { duration: 200, padding: MAPLIBRE_PADDING }
+    if (resourceBounds) {
+      resourceMap?.fitBounds(
+        resourceBounds,
+        resourceBbox
+          ? options
+          : { ...options, duration: MAPLIBRE_FIT_BOUNDS_DURATION },
+        eventData
       )
-      const bbox = combineBboxes(...bboxes)
-
-      if (bbox) {
-        resourceMap.fitBounds(bbox, {
-          duration: 200,
-          padding: MAPLIBRE_PADDING
-        })
-      } else if (resourceWarpedMapLayerBounds) {
-        resourceMap?.fitBounds(resourceWarpedMapLayerBounds, {
-          duration: MAPLIBRE_FIT_BOUNDS_DURATION,
-          padding: MAPLIBRE_PADDING
-        })
-      }
     }
-
-    if (geoMap && geoDraw) {
-      const resourceFeatures = geoDraw.getSnapshot()
-
-      const bboxes = resourceFeatures.map((feature) =>
-        computeBbox(feature.geometry)
-      )
-      const bbox = combineBboxes(...bboxes)
-
-      if (bbox) {
-        geoMap.fitBounds(bbox, {
-          duration: 200,
-          padding: MAPLIBRE_PADDING
-        })
-      }
+    if (geoBounds) {
+      geoMap?.fitBounds(geoBounds, options, eventData)
     }
   }
 
@@ -1025,6 +1029,37 @@
   }
 
   $effect(() => {
+    if (
+      !mapsReady ||
+      !mapsState.connected ||
+      !uiState.georeferenceOptions.syncViews
+    )
+      return
+    if (!mapsState.canSyncViews) {
+      uiState.georeferenceOptions.syncViews = false
+      return
+    }
+
+    const mapId = mapIds[0]
+    if (
+      !resourceMap ||
+      !geoMap ||
+      !resourceTransformer ||
+      !geoLayer ||
+      !renderedMapIds.includes(mapId)
+    )
+      return
+
+    const list = geoLayer.getWarpedMapList()
+    return syncViews(
+      resourceMap,
+      geoMap,
+      resourceTransformer,
+      () => list.getWarpedMap(mapId)?.projectedTransformer
+    )
+  })
+
+  $effect(() => {
     if (mapsState.activeGcpId) {
       makeGcpFeatureActive(mapsState.activeGcpId, true)
     }
@@ -1182,6 +1217,8 @@
 
   <Geo
     bind:geoMap
+    bind:warpedMapLayer={geoLayer}
+    onMapIdsChanged={(ids) => (renderedMapIds = ids)}
     {mapIds}
     initialViewport={geoViewport}
     onmoveend={handleMoveend}

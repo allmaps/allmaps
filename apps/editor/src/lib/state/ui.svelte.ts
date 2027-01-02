@@ -37,6 +37,7 @@ type ModalOpen = Modal | undefined
 type PopoverOpen = Popover | undefined
 
 type GeoreferenceOptions = {
+  syncViews: boolean
   warpedMapLayerOpacity: number
   renderMasks: boolean
   onlyRenderActiveMap: boolean
@@ -132,6 +133,7 @@ export class UiState extends UiEventTarget {
   #selectedAllmapsPluginId = $state<AllmapsPluginId>('maplibre')
 
   #georeferenceOptions = $state<GeoreferenceOptions>({
+    syncViews: false,
     warpedMapLayerOpacity: 0,
     renderMasks: true,
     onlyRenderActiveMap: true

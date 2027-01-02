@@ -188,6 +188,7 @@
   "terms_of_use_end": "By using Allmaps Editor, you're agreeing to publishing your edits as open data.",
   "opacity_label": "Opacity:",
   "show_mask": "Show mask",
+  "sync_views": "Sync views",
   "show_masks": "Show masks",
   "global_label": "Global:",
   "background_map_label": "Background map:",
