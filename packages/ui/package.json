@@ -227,6 +227,7 @@
     "deploy:production": "wrangler deploy"
   },
   "devDependencies": {
+    "@allmaps/basemap": "workspace:^",
     "@astrojs/check": "^0.9.9",
     "@astrojs/starlight": "^0.42.4",
     "@astrojs/starlight-tailwind": "^4.0.0",

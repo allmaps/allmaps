@@ -6,7 +6,7 @@
     "email": "brandon@protomaps.com",
     "url": "https://protomaps.com"
   },
-  "description": "Allmaps Basemap style for MapLibre",
+  "description": "Allmaps basemap styles for MapLibre",
   "type": "module",
   "exports": "./dist/index.js",
   "files": [
@@ -29,20 +29,22 @@
     "watch": "tsc --watch --noCheck",
     "build": "tsc --noCheck",
     "types": "tsc --noEmit",
+    "test": "vitest run",
     "lint": "prettier --ignore-path ../../.gitignore --check src && eslint src --ext .js,.ts",
     "format": "prettier --ignore-path ../../.gitignore --write src",
     "documentation": "remark . --output --use remark-api"
   },
   "license": "MIT",
   "devDependencies": {
-    "@maplibre/maplibre-gl-style-spec": "^19.3.1",
+    "@maplibre/maplibre-gl-style-spec": "^26.4.1",
     "@typescript/native": "catalog:",
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",
     "prettier": "catalog:",
     "remark-api": "catalog:",
     "remark-cli": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "dependencies": {
     "@protomaps/basemaps": "^5.0.1",

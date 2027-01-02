@@ -1,110 +1,90 @@
-export const ALLMAPS_FLAVOR = {
-  background: 'rgba(255, 252, 244, 1)',
-  earth: 'rgba(255, 252, 244, 1)',
-  park_a: '#e0eec9',
-  park_b: '#e0eec9',
-  hospital: 'rgba(255, 240, 240, 1)',
-  industrial: 'rgba(250, 245, 236, 1)',
-  school: 'rgba(255, 245, 229, 1)',
-  wood_a: '#d4ebcc',
-  wood_b: '#d4ebcc',
-  pedestrian: '#fffdf9',
-  scrub_a: '#e9eed9',
-  scrub_b: '#e9eed9',
-  glacier: '#ffffff',
-  sand: 'rgba(255, 245, 219, 1)',
-  beach: 'rgba(255, 239, 203, 1)',
-  aerodrome: 'rgba(245, 245, 249, 1)',
-  runway: 'rgba(193, 195, 217, 1)',
-  water: 'rgba(99, 216, 230, 1)',
-  pier: '#cdf1f0',
-  zoo: 'rgba(231, 244, 223, 1)',
-  military: 'rgba(246, 241, 231, 1)',
+import { WHITE, type Flavor } from '@protomaps/basemaps'
 
-  tunnel_other_casing: 'rgba(255, 252, 244, 1)',
-  tunnel_minor_casing: 'rgba(255, 252, 244, 1)',
-  tunnel_link_casing: 'rgba(255, 252, 244, 1)',
-  tunnel_medium_casing: 'rgba(255, 252, 244, 1)',
-  tunnel_major_casing: 'rgba(255, 252, 244, 1)',
-  tunnel_highway_casing: 'rgba(255, 252, 244, 1)',
-  tunnel_other: 'rgba(222, 220, 216, 1)',
-  tunnel_minor: 'rgba(222, 220, 216, 1)',
-  tunnel_link: 'rgba(222, 220, 216, 1)',
-  tunnel_medium: 'rgba(222, 220, 216, 1)',
-  tunnel_major: 'rgba(205, 204, 200, 1)',
-  tunnel_highway: 'rgba(205, 204, 200, 1)',
-
-  transit_pier: 'rgba(205, 241, 240, 1)',
-  buildings: 'rgba(241, 235, 221, 1)',
-
-  minor_service_casing: 'rgba(255, 252, 244, 1)',
-  minor_casing: 'rgba(255, 252, 244, 1)',
-  link_casing: 'rgba(255, 252, 244, 1)',
-  medium_casing: 'rgba(255, 252, 244, 1)',
-  major_casing_late: 'rgba(255, 252, 244, 1)',
-  highway_casing_late: 'rgba(255, 252, 244, 1)',
-  other: 'rgba(192, 192, 192, 1)',
-  minor_service: 'rgba(192, 192, 192, 1)',
-  minor_a: '#c0c0c0',
-  minor_b: '#c0c0c0',
-  link: 'rgba(192, 192, 192, 1)',
-  medium: 'rgba(192, 192, 192, 1)',
-  major_casing_early: 'rgba(255, 252, 244, 1)',
-  major: 'rgba(170, 170, 170, 1)',
-  highway_casing_early: 'rgba(255, 252, 244, 1)',
-  highway: 'rgba(170, 170, 170, 1)',
-
-  railway: 'rgba(192, 192, 192, 1)',
-  boundaries: '#bfad81',
-  waterway_label: 'rgba(67, 145, 155, 1)',
-
-  bridges_other_casing: 'rgba(255, 252, 244, 1)',
-  bridges_minor_casing: 'rgba(255, 252, 244, 1)',
-  bridges_link_casing: 'rgba(255, 252, 244, 1)',
-  bridges_medium_casing: 'rgba(255, 252, 244, 1)',
-  bridges_major_casing: 'rgba(255, 252, 244, 1)',
-  bridges_highway_casing: 'rgba(255, 252, 244, 1)',
-  bridges_other: 'rgba(192, 192, 192, 1)',
-  bridges_minor: 'rgba(192, 192, 192, 1)',
-  bridges_link: 'rgba(192, 192, 192, 1)',
-  bridges_medium: 'rgba(192, 192, 192, 1)',
-  bridges_major: 'rgba(169, 169, 169, 1)',
-  bridges_highway: 'rgba(169, 169, 169, 1)',
-
-  roads_label_minor: 'rgba(138, 137, 134, 1)',
-  roads_label_minor_halo: 'rgba(255, 252, 244, 1)',
-  roads_label_major: 'rgba(123, 122, 119, 1)',
-  roads_label_major_halo: 'rgba(255, 252, 244, 1)',
-  ocean_label: 'rgba(67, 145, 155, 1)',
-  peak_label: 'rgba(119, 111, 93, 1)',
-  subplace_label: 'rgba(169, 167, 163, 1)',
-  subplace_label_halo: 'rgba(255, 252, 244, 1)',
-  city_label: '#5c5c5c',
-  city_label_halo: '#fffcf4',
-  state_label: 'rgba(169, 164, 154, 1)',
-  state_label_halo: 'rgba(0,0,0,0)',
-  country_label: 'rgba(143, 140, 133, 1)',
-
-  address_label: '#5c5c5c',
-  address_label_halo: 'rgba(255, 252, 244, 1)',
-
-  regular: 'Roboto Regular',
-  bold: 'Roboto Medium',
-  italic: 'Roboto Italic',
-
+// Muted tints of the Allmaps UI palette in packages/tailwind/src/colors.ts.
+// Blue for water, green for vegetation and warm yellow for land and buildings.
+// Keep the colors static so MapLibre can use the style without the UI stylesheet.
+const light = {
+  survey: false,
+  land: '#f5f4f2',
+  water: '#c6d2d3',
+  park: '#e0e7e3',
+  wood: '#d6deda',
+  building: '#e6e5e1',
   landcover: {
-    grassland: 'rgba(224, 238, 205, 1)',
-    barren: 'rgba(247, 243, 218, 1)',
-    urban_area: 'rgba(255, 247, 228, 1)',
-    farmland: 'rgba(230, 237, 209, 1)',
-    glacier: 'rgba(255, 249, 235, 1)',
-    scrub: 'rgba(238, 238, 193, 1)',
-    forest: 'rgba(209, 233, 188, 1)'
+    forest: '#dee6e2',
+    grassland: '#e9efec',
+    scrub: '#e2ebe6',
+    farmland: '#f4f2ee',
+    urban_area: '#e7e6e3',
+    barren: '#edeae2',
+    glacier: '#ffffff'
   }
 }
 
-export const TERRAIN_COLORS = {
-  hillshade_shadow_color: 'rgba(76, 63, 34, 1)',
-  hillshade_accent_color: 'rgba(98, 105, 189, 1)',
-  contour_line_color: 'black'
+export const palettes = {
+  light,
+  survey: {
+    ...light,
+    survey: true,
+    land: '#fbf9f5',
+    water: '#aad5da',
+    park: '#d5eade',
+    wood: '#c9ddd2',
+    building: '#e8e2d4',
+    landcover: {
+      forest: '#cfe5d9',
+      grassland: '#e2f1e9',
+      scrub: '#d8ebe1',
+      farmland: '#f9f4e6',
+      urban_area: '#eae4d7',
+      barren: '#f1e9d3',
+      glacier: '#ffffff'
+    }
+  }
+}
+
+export type Palette = (typeof palettes)[keyof typeof palettes]
+
+export function flavor(palette: Palette): Flavor {
+  const { land, park, wood, building, water, survey } = palette
+  return {
+    ...WHITE,
+    aerodrome: '#e9ece8',
+    runway: '#fcfdfc',
+    landcover: palette.landcover,
+    background: land,
+    earth: land,
+    water,
+    pier: land,
+    park_a: park,
+    park_b: park,
+    wood_a: wood,
+    wood_b: wood,
+    scrub_a: park,
+    scrub_b: park,
+    zoo: park,
+    industrial: '#efefeb',
+    school: land,
+    hospital: land,
+    pedestrian: '#fbfaf7',
+    beach: '#eee9dc',
+    buildings: building,
+    boundaries: '#a9aaa9',
+    railway: survey ? '#797c7e' : '#adb0af',
+    regular: 'Roboto Regular',
+    bold: 'Roboto Medium',
+    italic: 'Roboto Italic',
+    city_label: '#303439',
+    country_label: '#41464a',
+    state_label: '#73777a',
+    subplace_label: '#737779',
+    ocean_label: '#506d70',
+    roads_label_major: '#515559',
+    roads_label_minor: survey ? '#56595a' : '#777975',
+    city_label_halo: land,
+    subplace_label_halo: land,
+    state_label_halo: land,
+    roads_label_major_halo: land,
+    roads_label_minor_halo: land
+  }
 }
