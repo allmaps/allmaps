@@ -1,7 +1,7 @@
 import type { BasemapStyle } from '@allmaps/basemap'
 import type { RasterSourceSpecification } from 'maplibre-gl'
 
-export type View = { center: [number, number]; zoom: number }
+type View = { center: [number, number]; zoom: number }
 
 export const locations: Record<string, View> = {
   Amsterdam: { center: [4.8887, 52.3678], zoom: 15.65 },
@@ -22,18 +22,33 @@ export const historicalMap = {
 export function formatUsage(
   style: BasemapStyle = 'light',
   labels = true,
-  relief = false,
-  historical = false,
-  view = locations.Amsterdam
+  relief = false
 ) {
-  const imports = ['basemapStyle']
-  if (relief) imports.push('addRelief')
-  if (historical) imports.push('overlayLayerId')
   const options = [`style: '${style}'`]
   if (!labels) options.push('labels: false')
+  return `import { basemapStyle${relief ? ', addRelief' : ''} } from '@allmaps/basemap'
 
-  const imagery = historical
-    ? `
+const style = basemapStyle({ ${options.join(', ')} })${relief ? '\naddRelief(style)' : ''}`
+}
+
+export const setupExample = `import { Map, NavigationControl, setWorkerUrl } from 'maplibre-gl'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import { basemapStyle } from '@allmaps/basemap'
+
+setWorkerUrl(workerUrl)
+
+const style = basemapStyle()
+const map = new Map({
+  container: 'map',
+  center: [${locations.Amsterdam.center.join(', ')}],
+  zoom: ${locations.Amsterdam.zoom},
+  style
+})
+
+map.addControl(new NavigationControl({ showCompass: false }))`
+
+export const historicalExample = `import { overlayLayerId } from '@allmaps/basemap'
 
 map.on('load', () => {
   map.addSource('amsterdam', {
@@ -49,23 +64,3 @@ map.on('load', () => {
     overlayLayerId
   )
 })`
-    : ''
-
-  return `import { Map, NavigationControl, setWorkerUrl } from 'maplibre-gl'
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
-import 'maplibre-gl/dist/maplibre-gl.css'
-import { ${imports.join(', ')} } from '@allmaps/basemap'
-
-setWorkerUrl(workerUrl)
-
-const style = basemapStyle({ ${options.join(', ')} })${relief ? '\naddRelief(style)' : ''}
-
-const map = new Map({
-  container: 'map',
-  center: [${view.center.join(', ')}],
-  zoom: ${view.zoom},
-  style
-})
-
-map.addControl(new NavigationControl({ showCompass: false }))${imagery}`
-}

@@ -39,6 +39,11 @@ test('basemap controls update the example even without WebGL', async (t) => {
   })
   assert.ok(overlay.ok, overlay.error?.message)
   await tick()
-  assert.match(get(playgroundUsage), /overlayLayerId/)
-  assert.match(get(playgroundUsage), /allmaps\.xyz/)
+  assert.match(get(playgroundUsage), /style: 'overlay', labels: false/)
+  assert.doesNotMatch(
+    get(playgroundUsage),
+    /overlayLayerId|allmaps\.xyz|new Map/
+  )
+  assert.match(document.body.textContent, /In Amsterdam, a historical map/)
+  assert.equal(document.querySelectorAll('[role="checkbox"]').length, 2)
 })

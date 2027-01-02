@@ -13,12 +13,16 @@
   import { Checkbox } from '$lib/checkbox.js'
   import { SegmentedControl } from '$lib/segmented-control.js'
   import { playgroundUsage } from './playground-usage.js'
-  import {
-    formatUsage,
-    historicalMap,
-    locations,
-    type View
-  } from './basemap-example.js'
+  import { formatUsage, historicalMap, locations } from './basemap-example.js'
+
+  const descriptions = {
+    light:
+      'Light uses muted colors and white roads to keep historical imagery in focus.',
+    survey:
+      'Survey highlights building corners, canals and landmarks to help you place control points.',
+    overlay:
+      'Overlay draws streets and building outlines on white. In Amsterdam, a historical map appears underneath.'
+  }
 
   let container: HTMLDivElement
   let map = $state.raw<Map>()
@@ -26,10 +30,6 @@
   let style = $state<BasemapStyle>('light')
   let labels = $state(true)
   let relief = $state(false)
-  let historical = $state(true)
-  let view = $state.raw<View>(locations.Amsterdam)
-  let inAmsterdam = $state(true)
-  const showHistory = $derived(style === 'overlay' && inAmsterdam && historical)
 
   onMount(() => {
     try {
@@ -47,14 +47,6 @@
       instance
         .getCanvas()
         .setAttribute('aria-label', 'Basemap preview. Pan to explore.')
-      instance.on('moveend', () => {
-        inAmsterdam = instance.getBounds().intersects(historicalMap.bounds)
-        const { lng, lat } = instance.getCenter()
-        view = {
-          center: [Number(lng.toFixed(6)), Number(lat.toFixed(6))],
-          zoom: Number(instance.getZoom().toFixed(2))
-        }
-      })
       const resize = new ResizeObserver(() => instance.resize())
       resize.observe(container)
       map = instance
@@ -71,7 +63,7 @@
     if (!map) return
     const next = basemapStyle({ style, labels })
     if (relief) addRelief(next)
-    if (showHistory) {
+    if (style === 'overlay') {
       next.sources.amsterdam = historicalMap
       const index = next.layers.findIndex(
         (layer) => layer.id === overlayLayerId
@@ -86,7 +78,7 @@
   })
 
   $effect(() => {
-    playgroundUsage.set(formatUsage(style, labels, relief, showHistory, view))
+    playgroundUsage.set(formatUsage(style, labels, relief))
   })
 </script>
 
@@ -117,22 +109,15 @@
       </p>
     {/if}
   </div>
-  <div
-    class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 text-sm"
-  >
-    <div class="flex flex-wrap items-center gap-1">
-      {#each Object.entries(locations) as [name, location] (name)}
-        <Button
-          variant="ghost"
-          onclick={() => map?.jumpTo(location)}
-          disabled={!map}>{name}</Button
-        >
-      {/each}
-    </div>
-    {#if style === 'overlay' && inAmsterdam}
-      <Checkbox bind:checked={historical}>Historical Amsterdam</Checkbox>
-    {:else}
-      <span class="tabular-nums">Zoom {view.zoom.toFixed(1)}</span>
-    {/if}
+  <div class="flex flex-wrap items-center gap-1 px-3 py-2">
+    {#each Object.entries(locations) as [name, location] (name)}
+      <Button
+        variant="ghost"
+        onclick={() => map?.jumpTo(location)}
+        disabled={!map}>{name}</Button
+      >
+    {/each}
   </div>
 </div>
+
+<p aria-live="polite">{descriptions[style]}</p>
